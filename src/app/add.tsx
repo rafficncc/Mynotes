@@ -1,8 +1,8 @@
 import { ask } from '../components/Dialog';
 import { t } from '../i18n';
 import { router, useLocalSearchParams, useNavigation } from 'expo-router';
-import { useEffect, useMemo, useState } from 'react';
-import { Image, Modal, Pressable, Switch, Text, View } from 'react-native';
+import { useEffect, useMemo, useState, type ReactNode } from 'react';
+import { Image, Modal, Pressable, ScrollView, Switch, Text, TextInput, View } from 'react-native';
 import { DateField } from '../components/DateField';
 import { toast } from '../components/Toast';
 import { policyBills } from '../logic/trackers';
@@ -16,7 +16,7 @@ import { ACCOUNT_TYPE_ICON, canPayFrom } from '../logic/balances';
 import { emiInterest } from '../logic/payments';
 import { cardCycleInfo, recommendCards } from '../logic/creditCard';
 import { addDays, formatShortDate, parseDate, toISODate } from '../logic/dates';
-import { normalize } from '../logic/text';
+import { autoCategory, shopHistory, suggestShops, topCategories, type ShopHint } from '../logic/autofill';
 import { matchAccount } from '../logic/receipt';
 import { takeScanDraft } from '../store/scanDraft';
 import type { TxnType } from '../logic/types';
@@ -62,6 +62,8 @@ export default function AddTransaction() {
       bill?.accountId ??
       (emi && !emiIsTransfer ? emi.accountId : undefined) ??
       matchAccount(receipt?.payment, accounts) ??
+      // Otherwise the account used most recently
+      [...store.transactions].sort((a, b) => b.date.localeCompare(a.date) || b.createdAt.localeCompare(a.createdAt)).find((t) => t.type === (params.type ?? 'expense') && accounts.some((a) => a.id === t.accountId && canPayFrom(a)))?.accountId ??
       accounts[0]?.id ??
       '',
   );
@@ -75,7 +77,6 @@ export default function AddTransaction() {
   const [date, setDate] = useState(existing?.date ?? receipt?.date ?? toISODate(new Date()));
   const [note, setNote] = useState(existing?.note ?? (emiIsTransfer ? `${emi!.name} EMI` : receipt ? `Scanned bill${receipt.items.length ? ` · ${receipt.items.length} items` : ''}` : ''));
   const [item, setItem] = useState(existing?.item ?? '');
-  const [showMore, setShowMore] = useState(!!(existing?.item || existing?.note || existing?.warrantyUntil));
   const [photo, setPhoto] = useState(existing?.photoUri ?? scan?.uri ?? '');
   const [viewPhoto, setViewPhoto] = useState(false);
   const [warranty, setWarranty] = useState(existing?.warrantyUntil ?? '');
@@ -90,6 +91,14 @@ export default function AddTransaction() {
     existing ? existing.eventId ?? '' : store.events.find((e) => !e.closed && e.startDate <= toISODate(new Date()) && (!e.endDate || e.endDate >= toISODate(new Date())))?.id ?? '',
   );
 
+  // Auto-fill: what the user picked themselves is never overwritten.
+  const [catTouched, setCatTouched] = useState(!!(existing || bill || emi || params.categoryId || receipt?.categoryId));
+  const [catAuto, setCatAuto] = useState(false);
+  const [accTouched, setAccTouched] = useState(!!(existing || params.accountId || params.to || bill?.accountId || emi || receipt?.payment));
+  const [sheet, setSheet] = useState<null | 'category' | 'account' | 'to' | 'member'>(null);
+  const [shopFocus, setShopFocus] = useState(false);
+  const [moreOpen, setMoreOpen] = useState(!!(existing?.photoUri || existing?.item || existing?.note || existing?.warrantyUntil || existing?.eventId || existingEmi || scan?.uri));
+
   useEffect(() => {
     navigation.setOptions({ title: existing ? t('Edit transaction') : bill ? `Pay ${bill.name}` : emi ? `Pay ${emi.name} EMI` : receipt ? 'Scanned bill' : 'Add transaction' });
   }, [navigation, existing, bill, emi, receipt]);
@@ -100,22 +109,32 @@ export default function AddTransaction() {
   const people = useMemo(() => personBalances(store.transactions).map((p) => p.person), [store.transactions]);
   const categories = store.categories.filter((c) => (type === 'income' ? c.kind === 'income' : c.kind !== 'income'));
 
-  // Merchants used before, most frequent first – tapping one also picks its usual category.
-  const merchants = useMemo(() => {
-    const m = new Map<string, { name: string; count: number; categoryId?: string }>();
-    for (const t of store.transactions) {
-      if (!t.merchant || t.type !== type) continue;
-      const k = normalize(t.merchant);
-      const cur = m.get(k) ?? { name: t.merchant, count: 0, categoryId: t.categoryId };
-      cur.count++;
-      m.set(k, cur);
-    }
-    const q = normalize(merchant);
-    return [...m.values()]
-      .filter((x) => !q || normalize(x.name).includes(q))
-      .sort((a, b) => b.count - a.count)
-      .slice(0, 6);
-  }, [store.transactions, type, merchant]);
+  // Shops (or payers) used before; typing shows matches, and picking one fills the rest.
+  const shops = useMemo(() => shopHistory(store.transactions, type), [store.transactions, type]);
+  const suggestions = shopFocus && type !== 'transfer' ? suggestShops(shops, merchant) : [];
+  const quick = useMemo(() => topCategories(store.transactions, store.categories, type), [store.transactions, store.categories, type]);
+  const onShop = (v: string) => {
+    setMerchant(v);
+    if (catTouched) return;
+    const guess = autoCategory(v, store.transactions, store.categories, type);
+    setCategoryId(guess ?? '');
+    setCatAuto(!!guess);
+  };
+  const applyShop = (h: ShopHint) => {
+    setMerchant(h.name);
+    setShopFocus(false);
+    if (!catTouched && h.categoryId) { setCategoryId(h.categoryId); setCatAuto(true); }
+    if (!accTouched && h.accountId && accounts.some((a) => a.id === h.accountId && canPayFrom(a))) setAccountId(h.accountId);
+    if (!existing && h.memberId) setMemberId(h.memberId);
+    if (h.amount && !amount) setAmount(String(h.amount));
+  };
+  const onNote = (v: string) => {
+    setNote(v);
+    if (catTouched || categoryId) return;
+    const guess = autoCategory(v, store.transactions, store.categories, type);
+    if (guess) { setCategoryId(guess); setCatAuto(true); }
+  };
+  const pickCategory = (id: string) => { setCategoryId(id); setCatTouched(true); setCatAuto(false); setSheet(null); };
 
   const cardTip = useMemo(() => {
     if (type !== 'expense') return null;
@@ -130,7 +149,7 @@ export default function AddTransaction() {
     return { good: false, id: best.account.id, text: `Pay with ${best.account.name} to keep this money for ${best.freeDays} more days (if you clear the bill in full).` };
   }, [type, store.accounts, store.settings.payCardsInFull, balances, date, amt, accountId]);
 
-  const save = async () => {
+  const save = async (addAnother = false) => {
     if (fxOn && (!fxAmt || !fxR)) return ask('Enter the foreign amount and the exchange rate');
     if (!amt || amt <= 0) return ask('Enter an amount');
     if (amt > 99_999_999_999) return ask('That amount looks too large', 'Please check the number you entered.');
@@ -205,6 +224,21 @@ export default function AddTransaction() {
     } else if (existingEmi && !emiOn) {
       store.deleteEmi(existingEmi.id);
     }
+    if (addAnother) {
+      // Keep type, account and date; clear the rest for the next entry.
+      setAmount('');
+      setMerchant('');
+      setNote('');
+      setItem('');
+      setPhoto('');
+      setWarranty('');
+      setSplitWith([]);
+      setCategoryId('');
+      setCatTouched(false);
+      setCatAuto(false);
+      toast(`${type === 'income' ? 'Income' : 'Expense'} saved. Add the next one`);
+      return;
+    }
     router.back();
     notifyBalance(accountId, existing ? 'Saved' : type === 'income' ? 'Income added' : type === 'transfer' ? 'Transfer saved' : 'Expense saved');
   };
@@ -218,14 +252,11 @@ export default function AddTransaction() {
   };
 
   // Expenses and income use spendable accounts; transfers can also move money into investments, loans, etc.
-  const accountChips = (selected: string, onSelect: (id: string) => void, exclude?: string) => (
-    <ChipRow>
-      {accounts.filter((a) => a.id !== exclude && (type === 'transfer' || canPayFrom(a) || a.id === selected)).map((a) => (
-        <Chip key={a.id} label={a.name} icon={ACCOUNT_TYPE_ICON[a.type]} selected={selected === a.id} onPress={() => onSelect(a.id)} />
-      ))}
-      <Chip label="New" icon="add" onPress={() => router.push('/account-form')} />
-    </ChipRow>
-  );
+  const choosable = (selected: string, exclude?: string) => accounts.filter((a) => a.id !== exclude && (type === 'transfer' || canPayFrom(a) || a.id === selected));
+  const accName = (id: string) => accounts.find((a) => a.id === id);
+  const cat = store.categories.find((c) => c.id === categoryId);
+  const member = store.members.find((m) => m.id === memberId);
+  const simple = !existing && !bill && !emi && !receipt && !policy;
 
   // Credit card bills to pay: a transfer to the card, so the purchases (already counted) aren't counted again as spending.
   const cardBills = type === 'transfer' && !existing
@@ -247,228 +278,348 @@ export default function AddTransaction() {
   const currencyMismatch = receipt?.currency && receipt.currency !== store.settings.currencyCode;
 
   return (
-    <Screen>
-      {receipt ? (
-        <Card style={{ backgroundColor: colors.infoSoft, padding: 12 }}>
-          <Row style={{ alignItems: 'flex-start' }}>
-            {scan?.uri ? <Image source={{ uri: scan.uri }} style={{ width: 54, height: 72, borderRadius: 6, backgroundColor: colors.border }} /> : <Icon name="receipt-outline" color={colors.info} />}
-            <View style={{ flex: 1, gap: 2 }}>
-              <Text style={[styles.itemTitle, { color: colors.info }]}>Scanned bill: check the details</Text>
-              <Text style={styles.insightText}>
-                Saved as one expense for the bill total. Found: {[receipt.merchant && 'shop', receipt.date && 'date', receipt.total && 'total', receipt.payment && 'payment'].filter(Boolean).join(', ') || 'nothing certain'}.
-              </Text>
-              {receipt.totalConfidence === 'low' ? (
-                <Text style={[styles.insightText, { color: colors.warning, fontWeight: '700' }]}>No “Total” line found. Please check the amount.</Text>
-              ) : null}
-              {!receipt.total ? <Text style={[styles.insightText, { color: colors.warning, fontWeight: '700' }]}>Couldn’t read the total. Please type it in.</Text> : null}
-              {!receipt.date ? <Text style={styles.hint}>No date found, so today is used.</Text> : null}
-              {currencyMismatch ? <Text style={[styles.insightText, { color: colors.warning }]}>This bill looks like it is in {receipt.currency}, not {store.settings.currencyCode}.</Text> : null}
-            </View>
-          </Row>
-        </Card>
-      ) : !existing && type === 'expense' && !bill && !emi ? (
-        <ChipRow>
-          <Chip label={t('Scan a bill instead')} icon="scan-outline" onPress={() => router.replace('/scan')} />
-          <Chip label={t('Speak it instead')} icon="mic-outline" onPress={() => router.replace('/voice')} />
-        </ChipRow>
-      ) : null}
-
-      <ChipRow>
-        {TYPES.map((t) => (
-          <Chip key={t.key} label={t.label} icon={t.icon} selected={type === t.key} onPress={() => setType(t.key)} />
-        ))}
-      </ChipRow>
-
-      {fxOn ? (
-        <Card style={{ padding: 12 }}>
-          <ChipRow>
-            {CURRENCIES.filter((c) => c.code !== store.settings.currencyCode).slice(0, 12).map((c) => (
-              <Chip key={c.code} label={c.code} selected={fxCurrency === c.code} onPress={() => { setFxCurrency(c.code); setFxRate(lastRate(store.transactions, c.code)?.toString() ?? ''); }} />
-            ))}
-          </ChipRow>
-          <Row style={{ alignItems: 'flex-start' }}>
-            <View style={{ flex: 1 }}><Field label={`Amount in ${fxCurrency}`} value={fxAmount} onChangeText={setFxAmount} keyboardType="decimal-pad" placeholder="0" /></View>
-            <View style={{ flex: 1 }}><Field label={`1 ${fxCurrency} = ? ${store.settings.currencyCode}`} value={fxRate} onChangeText={setFxRate} keyboardType="decimal-pad" placeholder="rate" /></View>
-          </Row>
-          <Text style={[styles.itemTitle, { color: colors.primary }]}>= {money(amt)}</Text>
-          <Chip label="Back to my currency" icon="close" onPress={() => setFxOn(false)} />
-        </Card>
-      ) : (
-        <Field label={t('Amount')} value={amount} onChangeText={setAmount} keyboardType="decimal-pad" placeholder="0" autoFocus={!existing && !params.amount && !receipt} style={[styles.input, { fontSize: 28, fontWeight: '700' }]} />
-      )}
-      {!fxOn && type !== 'transfer' ? <Chip label={t('Paid in another currency')} icon="globe-outline" onPress={() => setFxOn(true)} /> : null}
-
-      <Text style={styles.label}>{type === 'transfer' ? 'From' : type === 'income' ? 'Received in' : 'Paid with'}</Text>
-      {accountChips(accountId, setAccountId)}
-
-      {cardTip ? (
-        <Card style={{ backgroundColor: cardTip.good ? colors.successSoft : colors.infoSoft, padding: 12 }}>
-          <Row>
-            <Icon name={cardTip.good ? 'checkmark-circle' : 'card'} color={cardTip.good ? colors.success : colors.info} />
-            <Text style={[styles.insightText, { flex: 1 }]}>{cardTip.text}</Text>
-          </Row>
-          {!cardTip.good && cardTip.id ? <Chip label="Use this card" onPress={() => setAccountId(cardTip.id!)} /> : null}
-        </Card>
-      ) : null}
-
-      {type === 'transfer' ? (
-        <>
-          {cardBills.length ? (
-            <Card style={{ padding: 12 }}>
-              <Text style={styles.itemTitle}>Pay a credit card bill</Text>
-              {cardBills.map((b) => (
-                <ChipRow key={b.card.id}>
-                  <Text style={[styles.itemSub, { alignSelf: 'center' }]}>{b.card.name}:</Text>
-                  {b.due > 0 ? <Chip label={`Bill ${money(b.due)} · due ${formatShortDate(b.dueDate)}`} icon="card" selected={toAccountId === b.card.id && amt === b.due} onPress={() => payCard(b.card.id, b.due)} /> : null}
-                  <Chip label={`Full ${money(b.outstanding)}`} selected={toAccountId === b.card.id && amt === b.outstanding && b.outstanding !== b.due} onPress={() => payCard(b.card.id, b.outstanding)} />
-                </ChipRow>
-              ))}
-              <Text style={styles.hint}>Card bill payments are not counted in “Spent this cycle”: the purchases on the card were already counted when you made them.</Text>
-            </Card>
-          ) : null}
-          <Text style={styles.label}>{t('To')}</Text>
-          {accountChips(toAccountId, setToAccountId, accountId)}
-          <Text style={styles.hint}>Use transfers for ATM withdrawals, paying credit card bills, or moving money to a wallet.</Text>
-        </>
-      ) : (
-        <>
-          <Field label={type === 'income' ? 'From (payer)' : 'Shop / merchant'} value={merchant} onChangeText={setMerchant} placeholder={type === 'income' ? 'e.g. Employer' : 'e.g. FreshMart'} />
-          {merchants.length > 0 && normalize(merchant) !== normalize(merchants[0]?.name ?? '') ? (
-            <ChipRow>
-              {merchants.map((m) => (
-                <Chip key={m.name} label={m.name} onPress={() => { setMerchant(m.name); if (!categoryId && m.categoryId) setCategoryId(m.categoryId); }} />
-              ))}
-            </ChipRow>
-          ) : null}
-          <Text style={styles.label}>{t('Category')}</Text>
-          <ChipRow>
-            {categories.map((c) => (
-              <Chip key={c.id} label={c.name} icon={c.icon} color={c.color} selected={categoryId === c.id} onPress={() => setCategoryId(c.id)} />
-            ))}
-            <Chip label={t('New category')} icon="add" onPress={() => router.push(`/categories?kind=${type === 'income' ? 'income' : 'want'}`)} />
-          </ChipRow>
-        </>
-      )}
-
-      {store.members.length > 1 ? (
-        <>
-          <Text style={styles.label}>{t('For whom')}</Text>
-          <ChipRow>
-            <Chip label={t('Whole family')} selected={!memberId} onPress={() => setMemberId('')} />
-            {store.members.map((m) => (
-              <Chip key={m.id} label={m.name} icon="person-outline" selected={memberId === m.id} onPress={() => setMemberId(m.id)} />
-            ))}
-          </ChipRow>
-        </>
-      ) : null}
-
-      <DateField label={t('Date')} value={date} onChange={setDate} />
-
-      {type !== 'transfer' && store.events.some((e) => !e.closed || e.id === eventId) ? (
-        <>
-          <Text style={styles.label}>{t('Event or trip')}</Text>
-          <ChipRow>
-            <Chip label={t('None')} selected={!eventId} onPress={() => setEventId('')} />
-            {store.events.filter((e) => !e.closed || e.id === eventId).map((e) => (
-              <Chip key={e.id} label={e.name} icon="flag-outline" selected={eventId === e.id} onPress={() => setEventId(e.id)} />
-            ))}
-          </ChipRow>
-        </>
-      ) : null}
-
-      {type === 'expense' ? (
-        <Card style={{ padding: 12 }}>
-          <Row>
-            {photo ? (
-              <Pressable onPress={() => setViewPhoto(true)} accessibilityRole="button" accessibilityLabel="View bill photo">
-                <Image source={{ uri: photo }} style={{ width: 54, height: 72, borderRadius: 6, backgroundColor: colors.border }} />
-              </Pressable>
-            ) : (
-              <Icon name="image-outline" color={colors.muted} />
-            )}
-            <View style={{ flex: 1 }}>
-              <Text style={styles.itemTitle}>{t('Bill photo')}</Text>
-              <Text style={styles.itemSub}>{photo ? 'Kept with this expense as proof of purchase.' : 'Optional. Keep the bill as proof of purchase or for warranty.'}</Text>
-            </View>
-          </Row>
-          <ChipRow>
-            <Chip label={photo ? 'Retake' : 'Take photo'} icon="camera-outline" onPress={async () => { try { const u = await pickImage('camera'); if (u) setPhoto(u); } catch (e) { ask('Camera', (e as Error).message); } }} />
-            <Chip label={t('From gallery')} icon="images-outline" onPress={async () => { const u = await pickImage('library'); if (u) setPhoto(u); }} />
-            {photo ? <Chip label={t('Remove')} icon="trash-outline" onPress={() => setPhoto('')} /> : null}
-          </ChipRow>
-        </Card>
-      ) : null}
-
-      {type === 'expense' && !existing ? (
-        <Card style={{ padding: 12 }}>
-          <Text style={styles.itemTitle}>{t('Split this bill')}</Text>
-          <Text style={styles.itemSub}>
-            {splitWith.length
-              ? `Split equally with ${splitWith.length} ${splitWith.length === 1 ? 'person' : 'people'}: your share ${money(splitEqually(amt, splitWith).mine)}, each owes you ${money(splitEqually(amt, splitWith).each)}.`
-              : 'Paid for others too? Their shares are added to Lend & borrow as money they owe you.'}
-          </Text>
-          <ChipRow>
-            {[...new Set([...people, ...splitWith])].map((p) => (
-              <Chip key={p} label={p} icon="person-outline" selected={splitWith.includes(p)} onPress={() => setSplitWith((l) => (l.includes(p) ? l.filter((x) => x !== p) : [...l, p]))} />
-            ))}
-          </ChipRow>
-          <Row>
-            <View style={{ flex: 1 }}><Field label="" value={splitName} onChangeText={setSplitName} placeholder="Add a name" /></View>
-            <Chip label="Add" icon="add" onPress={() => { const n = splitName.trim(); if (n && !splitWith.includes(n)) setSplitWith([...splitWith, n]); setSplitName(''); }} />
-          </Row>
-        </Card>
-      ) : null}
-
-      {type === 'expense' && store.accounts.find((a) => a.id === accountId)?.type === 'credit_card' ? (
-        <Card style={{ padding: 12 }}>
-          <Row style={{ justifyContent: 'space-between' }}>
-            <View style={{ flex: 1 }}>
-              <Text style={styles.itemTitle}>Converted to EMI?</Text>
-              <Text style={styles.itemSub}>The card bill will then include only the monthly instalment.</Text>
-            </View>
-            <Switch value={emiOn} onValueChange={setEmiOn} trackColor={{ true: colors.primary }} />
-          </Row>
-          {emiOn ? (
-            <>
-              <ChipRow>
-                {[3, 6, 9, 12, 18, 24].map((m) => (
-                  <Chip key={m} label={`${m} months`} selected={emiMonths === m} onPress={() => setEmiMonths(m)} />
-                ))}
-              </ChipRow>
-              <Field label="Interest rate % per year (0 for no-cost EMI)" value={emiRate} onChangeText={setEmiRate} keyboardType="decimal-pad" />
-              {amt > 0 ? (
-                <Text style={[styles.insightText, { color: colors.success, fontWeight: '700' }]}>
-                  {money(emiAmount(amt, parseFloat(emiRate) || 0, emiMonths))} × {emiMonths} months
-                  {(parseFloat(emiRate) || 0) > 0 ? ` · interest ${money(emiAmount(amt, parseFloat(emiRate) || 0, emiMonths) * emiMonths - amt)}` : ''}
+    <View style={{ flex: 1, backgroundColor: colors.bg }}>
+      <Screen>
+        {receipt ? (
+          <Card style={{ backgroundColor: colors.infoSoft, padding: 12 }}>
+            <Row style={{ alignItems: 'flex-start' }}>
+              {scan?.uri ? <Image source={{ uri: scan.uri }} style={{ width: 54, height: 72, borderRadius: 6, backgroundColor: colors.border }} /> : <Icon name="receipt-outline" color={colors.info} />}
+              <View style={{ flex: 1, gap: 2 }}>
+                <Text style={[styles.itemTitle, { color: colors.info }]}>Scanned bill: check the details</Text>
+                <Text style={styles.insightText}>
+                  Saved as one expense for the bill total. Found: {[receipt.merchant && 'shop', receipt.date && 'date', receipt.total && 'total', receipt.payment && 'payment'].filter(Boolean).join(', ') || 'nothing certain'}.
                 </Text>
-              ) : null}
+                {receipt.totalConfidence === 'low' ? <Text style={[styles.insightText, { color: colors.warning, fontWeight: '700' }]}>No “Total” line found. Please check the amount.</Text> : null}
+                {!receipt.total ? <Text style={[styles.insightText, { color: colors.warning, fontWeight: '700' }]}>Couldn’t read the total. Please type it in.</Text> : null}
+                {!receipt.date ? <Text style={styles.hint}>No date found, so today is used.</Text> : null}
+                {currencyMismatch ? <Text style={[styles.insightText, { color: colors.warning }]}>This bill looks like it is in {receipt.currency}, not {store.settings.currencyCode}.</Text> : null}
+              </View>
+            </Row>
+          </Card>
+        ) : null}
+
+        {/* Type: one segmented row; scan and voice as small shortcuts */}
+        <Row style={{ gap: 6 }}>
+          {TYPES.map((x) => {
+            const on = type === x.key;
+            const tone = x.key === 'expense' ? colors.danger : x.key === 'income' ? colors.success : colors.info;
+            return (
+              <Pressable key={x.key} onPress={() => { setType(x.key); if (!catTouched) { setCategoryId(''); setCatAuto(false); } }} accessibilityRole="tab" accessibilityState={{ selected: on }} style={{ flex: 1, paddingVertical: 9, borderRadius: 12, borderWidth: 1.5, borderColor: on ? tone : colors.border, backgroundColor: on ? tone + '1f' : colors.card, alignItems: 'center' }}>
+                <Text style={{ color: on ? tone : colors.muted, fontWeight: '800', fontSize: 14 }}>{x.label}</Text>
+              </Pressable>
+            );
+          })}
+          {simple && type === 'expense' ? (
+            <>
+              <Pressable onPress={() => router.replace('/scan')} accessibilityRole="button" accessibilityLabel={t('Scan a bill instead')} style={{ padding: 9, borderRadius: 12, backgroundColor: colors.card, borderWidth: 1, borderColor: colors.border }}>
+                <Icon name="scan-outline" color={colors.primary} />
+              </Pressable>
+              <Pressable onPress={() => router.replace('/voice')} accessibilityRole="button" accessibilityLabel={t('Speak it instead')} style={{ padding: 9, borderRadius: 12, backgroundColor: colors.card, borderWidth: 1, borderColor: colors.border }}>
+                <Icon name="mic-outline" color={colors.primary} />
+              </Pressable>
             </>
           ) : null}
-        </Card>
-      ) : null}
+        </Row>
 
-      {!showMore ? (
-        <Chip label={t('Add item, warranty & note')} icon="add" onPress={() => setShowMore(true)} />
-      ) : (
-        <>
-          {type === 'expense' ? (
-            <Field label="Item (optional)" value={item} onChangeText={setItem} placeholder="e.g. Washing machine" />
-          ) : null}
-          {type === 'expense' ? (
-            <DateField label="Warranty until (optional)" value={warranty} onChange={setWarranty} optional quick={false} hint="You’ll be reminded a month before the warranty ends." />
-          ) : null}
-          <Field label={t('Note')} value={note} onChangeText={setNote} placeholder="Optional" />
-        </>
-      )}
+        {/* Amount */}
+        {fxOn ? (
+          <Card style={{ padding: 12 }}>
+            <ChipRow>
+              {CURRENCIES.filter((c) => c.code !== store.settings.currencyCode).slice(0, 8).map((c) => (
+                <Chip key={c.code} label={c.code} selected={fxCurrency === c.code} onPress={() => { setFxCurrency(c.code); setFxRate(lastRate(store.transactions, c.code)?.toString() ?? ''); }} />
+              ))}
+            </ChipRow>
+            <Row style={{ alignItems: 'flex-start' }}>
+              <View style={{ flex: 1 }}><Field label={`Amount in ${fxCurrency}`} value={fxAmount} onChangeText={setFxAmount} keyboardType="decimal-pad" placeholder="0" /></View>
+              <View style={{ flex: 1 }}><Field label={`1 ${fxCurrency} = ? ${store.settings.currencyCode}`} value={fxRate} onChangeText={setFxRate} keyboardType="decimal-pad" placeholder="rate" /></View>
+            </Row>
+            <Row style={{ justifyContent: 'space-between' }}>
+              <Text style={[styles.itemTitle, { color: colors.primary }]}>= {money(amt)}</Text>
+              <Text style={{ color: colors.primary, fontWeight: '700' }} onPress={() => setFxOn(false)}>Back to {store.settings.currencyCode}</Text>
+            </Row>
+          </Card>
+        ) : (
+          <View style={{ flexDirection: 'row', alignItems: 'center', gap: 10, backgroundColor: colors.card, borderRadius: 16, borderWidth: 1, borderColor: colors.border, paddingHorizontal: 14 }}>
+            <TextInput
+              value={amount}
+              onChangeText={setAmount}
+              keyboardType="decimal-pad"
+              maxLength={12}
+              placeholder="0"
+              placeholderTextColor={colors.muted}
+              autoFocus={!existing && !params.amount && !receipt}
+              accessibilityLabel={t('Amount')}
+              style={{ flex: 1, minWidth: 0, fontSize: 32, fontWeight: '800', color: type === 'income' ? colors.success : type === 'expense' ? colors.text : colors.info, paddingVertical: 10 }}
+            />
+            {type !== 'transfer' ? (
+              <Pressable onPress={() => setFxOn(true)} hitSlop={8} accessibilityRole="button" accessibilityLabel={t('Paid in another currency')}>
+                <Row style={{ gap: 4 }}>
+                  <Icon name="globe-outline" size={16} color={colors.muted} />
+                  <Text style={{ color: colors.muted, fontSize: 12, fontWeight: '700' }}>{store.settings.currencyCode}</Text>
+                </Row>
+              </Pressable>
+            ) : null}
+          </View>
+        )}
 
+        {type === 'transfer' && cardBills.length ? (
+          <Card style={{ padding: 12, gap: 6 }}>
+            <Text style={styles.itemTitle}>Pay a credit card bill</Text>
+            {cardBills.map((b) => (
+              <ChipRow key={b.card.id}>
+                <Text style={[styles.itemSub, { alignSelf: 'center' }]}>{b.card.name}:</Text>
+                {b.due > 0 ? <Chip label={`Bill ${money(b.due)} · due ${formatShortDate(b.dueDate)}`} icon="card" selected={toAccountId === b.card.id && amt === b.due} onPress={() => payCard(b.card.id, b.due)} /> : null}
+                <Chip label={`Full ${money(b.outstanding)}`} selected={toAccountId === b.card.id && amt === b.outstanding && b.outstanding !== b.due} onPress={() => payCard(b.card.id, b.outstanding)} />
+              </ChipRow>
+            ))}
+          </Card>
+        ) : null}
+
+        {/* The form: one line per field */}
+        <View style={{ backgroundColor: colors.card, borderRadius: 16, borderWidth: 1, borderColor: colors.border, overflow: 'hidden' }}>
+          {type !== 'transfer' ? (
+            <>
+              <View style={rowStyle(true)}>
+                <Text style={labelStyle}>{type === 'income' ? 'From' : 'Shop'}</Text>
+                <TextInput
+                  value={merchant}
+                  onChangeText={onShop}
+                  onFocus={() => setShopFocus(true)}
+                  onBlur={() => setTimeout(() => setShopFocus(false), 200)}
+                  placeholder={type === 'income' ? 'e.g. Employer' : 'Shop or what it was for'}
+                  placeholderTextColor={colors.muted}
+                  accessibilityLabel={type === 'income' ? 'From (payer)' : 'Shop / merchant'}
+                  style={{ flex: 1, minWidth: 0, fontSize: 16, color: colors.text, paddingVertical: 4 }}
+                />
+              </View>
+              {suggestions.map((h) => (
+                <Pressable key={h.name} onPress={() => applyShop(h)} accessibilityRole="button" style={{ flexDirection: 'row', alignItems: 'center', gap: 10, paddingHorizontal: 14, paddingVertical: 8, backgroundColor: colors.primarySoft, borderTopWidth: 1, borderTopColor: colors.border }}>
+                  <Icon name="time-outline" size={16} color={colors.primary} />
+                  <View style={{ flex: 1 }}>
+                    <Text style={{ color: colors.text, fontWeight: '700' }} numberOfLines={1}>{h.name}</Text>
+                    <Text style={{ color: colors.muted, fontSize: 12 }} numberOfLines={1}>
+                      {[store.categories.find((c) => c.id === h.categoryId)?.name, accName(h.accountId ?? '')?.name, h.amount ? `usually ${money(h.amount)}` : null].filter(Boolean).join(' · ')}
+                    </Text>
+                  </View>
+                </Pressable>
+              ))}
+              <FormRow label={t('Category')} value={cat ? cat.name : 'Choose'} icon={cat?.icon ?? 'pricetag-outline'} color={cat?.color} badge={catAuto ? 'Auto' : undefined} onPress={() => setSheet('category')} />
+              <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={{ gap: 6, paddingHorizontal: 14, paddingBottom: 10 }}>
+                {quick.map((c) => (
+                  <Chip key={c.id} label={c.name.split(/ [&,]/)[0]} icon={c.icon} color={c.color} selected={categoryId === c.id} onPress={() => pickCategory(c.id)} />
+                ))}
+                <Chip label="More…" icon="grid-outline" onPress={() => setSheet('category')} />
+              </ScrollView>
+            </>
+          ) : null}
+          <FormRow label={type === 'transfer' ? 'From' : type === 'income' ? 'Into' : 'Paid with'} value={accName(accountId)?.name ?? 'Choose'} icon={ACCOUNT_TYPE_ICON[accName(accountId)?.type ?? 'bank']} onPress={() => setSheet('account')} />
+          {type === 'transfer' ? <FormRow label={t('To')} value={accName(toAccountId)?.name ?? 'Choose'} icon={ACCOUNT_TYPE_ICON[accName(toAccountId)?.type ?? 'bank']} onPress={() => setSheet('to')} /> : null}
+          {store.members.length > 1 ? <FormRow label="For" value={member?.name ?? t('Whole family')} icon="person-outline" onPress={() => setSheet('member')} /> : null}
+          <View style={[rowStyle(false), { paddingVertical: 6 }]}>
+            <Text style={labelStyle}>{t('Date')}</Text>
+            <View style={{ flex: 1 }}><DateField label="" value={date} onChange={setDate} quick={false} /></View>
+          </View>
+        </View>
+
+        {cardTip && !cardTip.good ? (
+          <Pressable onPress={() => cardTip.id && setAccountId(cardTip.id)} accessibilityRole="button" style={{ flexDirection: 'row', gap: 8, alignItems: 'center', backgroundColor: colors.infoSoft, borderRadius: 12, padding: 10 }}>
+            <Icon name="card" size={18} color={colors.info} />
+            <Text style={[styles.insightText, { flex: 1, fontSize: 13 }]}>{cardTip.text}{cardTip.id ? ' Tap to use it.' : ''}</Text>
+          </Pressable>
+        ) : null}
+        {type === 'transfer' ? <Text style={styles.hint}>Use transfers for ATM withdrawals, paying credit card bills, or moving money to a wallet. Card bill payments aren’t counted as spending again.</Text> : null}
+
+        {/* Everything optional, folded */}
+        <Pressable onPress={() => setMoreOpen((v) => !v)} accessibilityRole="button" accessibilityState={{ expanded: moreOpen }} style={{ flexDirection: 'row', alignItems: 'center', gap: 6, paddingVertical: 4 }}>
+          <Icon name={moreOpen ? 'chevron-up' : 'add-circle-outline'} size={18} color={colors.primary} />
+          <Text style={{ color: colors.primary, fontWeight: '800' }}>
+            {moreOpen ? 'Fewer options' : type === 'expense' ? 'More: note, bill photo, split, event, EMI' : type === 'income' ? 'More: note, event' : 'More: note'}
+          </Text>
+        </Pressable>
+
+        {moreOpen ? (
+          <>
+            <Field label={t('Note')} value={note} onChangeText={onNote} placeholder="Optional" />
+            {type !== 'transfer' && store.events.some((e) => !e.closed || e.id === eventId) ? (
+              <>
+                <Text style={styles.label}>{t('Event or trip')}</Text>
+                <ChipRow>
+                  <Chip label={t('None')} selected={!eventId} onPress={() => setEventId('')} />
+                  {store.events.filter((e) => !e.closed || e.id === eventId).map((e) => (
+                    <Chip key={e.id} label={e.name} icon="flag-outline" selected={eventId === e.id} onPress={() => setEventId(e.id)} />
+                  ))}
+                </ChipRow>
+              </>
+            ) : null}
+            {type === 'expense' ? (
+              <Card style={{ padding: 12 }}>
+                <Row>
+                  {photo ? (
+                    <Pressable onPress={() => setViewPhoto(true)} accessibilityRole="button" accessibilityLabel="View bill photo">
+                      <Image source={{ uri: photo }} style={{ width: 54, height: 72, borderRadius: 6, backgroundColor: colors.border }} />
+                    </Pressable>
+                  ) : (
+                    <Icon name="image-outline" color={colors.muted} />
+                  )}
+                  <View style={{ flex: 1 }}>
+                    <Text style={styles.itemTitle}>{t('Bill photo')}</Text>
+                    <Text style={styles.itemSub}>{photo ? 'Kept with this expense as proof of purchase.' : 'Optional. Keep the bill as proof of purchase or for warranty.'}</Text>
+                  </View>
+                </Row>
+                <ChipRow>
+                  <Chip label={photo ? 'Retake' : 'Take photo'} icon="camera-outline" onPress={async () => { try { const u = await pickImage('camera'); if (u) setPhoto(u); } catch (e) { ask('Camera', (e as Error).message); } }} />
+                  <Chip label={t('From gallery')} icon="images-outline" onPress={async () => { const u = await pickImage('library'); if (u) setPhoto(u); }} />
+                  {photo ? <Chip label={t('Remove')} icon="trash-outline" onPress={() => setPhoto('')} /> : null}
+                </ChipRow>
+              </Card>
+            ) : null}
+            {type === 'expense' && !existing ? (
+              <Card style={{ padding: 12 }}>
+                <Text style={styles.itemTitle}>{t('Split this bill')}</Text>
+                <Text style={styles.itemSub}>
+                  {splitWith.length
+                    ? `Split equally with ${splitWith.length} ${splitWith.length === 1 ? 'person' : 'people'}: your share ${money(splitEqually(amt, splitWith).mine)}, each owes you ${money(splitEqually(amt, splitWith).each)}.`
+                    : 'Paid for others too? Their shares are added to Lend & borrow as money they owe you.'}
+                </Text>
+                <ChipRow>
+                  {[...new Set([...people, ...splitWith])].map((p) => (
+                    <Chip key={p} label={p} icon="person-outline" selected={splitWith.includes(p)} onPress={() => setSplitWith((l) => (l.includes(p) ? l.filter((x) => x !== p) : [...l, p]))} />
+                  ))}
+                </ChipRow>
+                <Row>
+                  <View style={{ flex: 1 }}><Field label="" value={splitName} onChangeText={setSplitName} placeholder="Add a name" /></View>
+                  <Chip label="Add" icon="add" onPress={() => { const n = splitName.trim(); if (n && !splitWith.includes(n)) setSplitWith([...splitWith, n]); setSplitName(''); }} />
+                </Row>
+              </Card>
+            ) : null}
+            {type === 'expense' && accName(accountId)?.type === 'credit_card' ? (
+              <Card style={{ padding: 12 }}>
+                <Row style={{ justifyContent: 'space-between' }}>
+                  <View style={{ flex: 1 }}>
+                    <Text style={styles.itemTitle}>Converted to EMI?</Text>
+                    <Text style={styles.itemSub}>The card bill will then include only the monthly instalment.</Text>
+                  </View>
+                  <Switch value={emiOn} onValueChange={setEmiOn} trackColor={{ true: colors.primary }} />
+                </Row>
+                {emiOn ? (
+                  <>
+                    <ChipRow>
+                      {[3, 6, 9, 12, 18, 24].map((m) => (
+                        <Chip key={m} label={`${m} months`} selected={emiMonths === m} onPress={() => setEmiMonths(m)} />
+                      ))}
+                    </ChipRow>
+                    <Field label="Interest rate % per year (0 for no-cost EMI)" value={emiRate} onChangeText={setEmiRate} keyboardType="decimal-pad" />
+                    {amt > 0 ? (
+                      <Text style={[styles.insightText, { color: colors.success, fontWeight: '700' }]}>
+                        {money(emiAmount(amt, parseFloat(emiRate) || 0, emiMonths))} × {emiMonths} months
+                        {(parseFloat(emiRate) || 0) > 0 ? ` · interest ${money(emiAmount(amt, parseFloat(emiRate) || 0, emiMonths) * emiMonths - amt)}` : ''}
+                      </Text>
+                    ) : null}
+                  </>
+                ) : null}
+              </Card>
+            ) : null}
+            {type === 'expense' ? (
+              <>
+                <Field label="Item (optional)" value={item} onChangeText={setItem} placeholder="e.g. Washing machine" />
+                <DateField label="Warranty until (optional)" value={warranty} onChange={setWarranty} optional quick={false} hint="You’ll be reminded a month before the warranty ends." />
+              </>
+            ) : null}
+          </>
+        ) : null}
+
+        {existing ? <Button title={t('Delete')} variant="danger" icon="trash-outline" onPress={remove} /> : null}
+      </Screen>
+
+      {/* Save stays in view */}
+      <View style={{ flexDirection: 'row', gap: 8, padding: 12, paddingBottom: 16, backgroundColor: colors.bg, borderTopWidth: 1, borderTopColor: colors.border }}>
+        {simple && type !== 'transfer' ? (
+          <View style={{ flex: 1 }}><Button title="Save & add another" variant="secondary" onPress={() => save(true)} /></View>
+        ) : null}
+        <View style={{ flex: 1 }}><Button title={existing ? 'Save changes' : 'Save'} icon="checkmark" onPress={() => save()} /></View>
+      </View>
+
+      <Sheet
+        visible={sheet === 'category'}
+        title={t('Category')}
+        onClose={() => setSheet(null)}
+        items={categories.map((c) => ({ key: c.id, label: c.name, icon: c.icon, color: c.color }))}
+        selected={categoryId}
+        onPick={pickCategory}
+        footer={<Chip label={t('New category')} icon="add" onPress={() => { setSheet(null); router.push(`/categories?kind=${type === 'income' ? 'income' : 'want'}`); }} />}
+      />
+      <Sheet
+        visible={sheet === 'account' || sheet === 'to'}
+        title={sheet === 'to' ? t('To') : type === 'transfer' ? 'From' : type === 'income' ? 'Into' : 'Paid with'}
+        onClose={() => setSheet(null)}
+        items={choosable(sheet === 'to' ? toAccountId : accountId, sheet === 'to' ? accountId : undefined).map((a) => ({ key: a.id, label: a.name, icon: ACCOUNT_TYPE_ICON[a.type], sub: money(balances[a.id] ?? 0) }))}
+        selected={sheet === 'to' ? toAccountId : accountId}
+        onPick={(id) => { if (sheet === 'to') setToAccountId(id); else { setAccountId(id); setAccTouched(true); } setSheet(null); }}
+        footer={<Chip label="New account" icon="add" onPress={() => { setSheet(null); router.push('/account-form'); }} />}
+      />
+      <Sheet
+        visible={sheet === 'member'}
+        title="For whom"
+        onClose={() => setSheet(null)}
+        items={[{ key: '', label: t('Whole family'), icon: 'people-outline' }, ...store.members.map((m) => ({ key: m.id, label: m.name, icon: 'person-outline' }))]}
+        selected={memberId}
+        onPick={(id) => { setMemberId(id); setSheet(null); }}
+      />
       <Modal visible={viewPhoto} transparent animationType="fade" onRequestClose={() => setViewPhoto(false)}>
         <Pressable style={{ flex: 1, backgroundColor: '#000d', justifyContent: 'center' }} onPress={() => setViewPhoto(false)} accessibilityLabel="Close photo">
           {photo ? <Image source={{ uri: photo }} style={{ width: '100%', height: '85%' }} resizeMode="contain" /> : null}
         </Pressable>
       </Modal>
+    </View>
+  );
+}
 
-      <Button title={existing ? 'Save changes' : 'Save'} icon="checkmark" onPress={save} />
-      {existing ? <Button title={t('Delete')} variant="danger" icon="trash-outline" onPress={remove} /> : null}
-    </Screen>
+const labelStyle = { width: 86, color: colors.muted, fontSize: 14, fontWeight: '600' as const };
+const rowStyle = (first: boolean) => ({ flexDirection: 'row' as const, alignItems: 'center' as const, gap: 8, paddingHorizontal: 14, paddingVertical: 12, borderTopWidth: first ? 0 : 1, borderTopColor: colors.border });
+
+/** One line of the form: label on the left, current choice on the right; tap to change. */
+function FormRow({ label, value, icon, color, badge, onPress }: { label: string; value: string; icon: string; color?: string; badge?: string; onPress: () => void }) {
+  return (
+    <Pressable onPress={onPress} accessibilityRole="button" accessibilityLabel={`${label}: ${value}. Change`} style={rowStyle(false)}>
+      <Text style={labelStyle}>{label}</Text>
+      <Icon name={icon} size={18} color={color ?? colors.primary} />
+      <Text style={{ flex: 1, color: colors.text, fontSize: 16, fontWeight: '600' }} numberOfLines={1}>{value}</Text>
+      {badge ? (
+        <View style={{ backgroundColor: colors.primarySoft, borderRadius: 999, paddingHorizontal: 8, paddingVertical: 2 }}>
+          <Text style={{ color: colors.primary, fontSize: 11, fontWeight: '800' }}>{badge}</Text>
+        </View>
+      ) : null}
+      <Icon name="chevron-forward" size={16} color={colors.muted} />
+    </Pressable>
+  );
+}
+
+/** Bottom sheet with a 3-column grid of choices. */
+function Sheet({ visible, title, items, selected, onPick, onClose, footer }: { visible: boolean; title: string; items: { key: string; label: string; icon: string; color?: string; sub?: string }[]; selected: string; onPick: (key: string) => void; onClose: () => void; footer?: ReactNode }) {
+  return (
+    <Modal visible={visible} transparent animationType="slide" onRequestClose={onClose}>
+      <Pressable style={{ flex: 1, backgroundColor: '#0007' }} onPress={onClose} accessibilityLabel="Close" />
+      <View style={{ backgroundColor: colors.card, borderTopLeftRadius: 20, borderTopRightRadius: 20, maxHeight: '75%', paddingBottom: 16 }}>
+        <Row style={{ justifyContent: 'space-between', padding: 16, paddingBottom: 8 }}>
+          <Text style={{ color: colors.text, fontSize: 18, fontWeight: '800' }}>{title}</Text>
+          <Pressable onPress={onClose} hitSlop={10} accessibilityRole="button" accessibilityLabel="Close">
+            <Icon name="close" size={24} />
+          </Pressable>
+        </Row>
+        <ScrollView contentContainerStyle={{ flexDirection: 'row', flexWrap: 'wrap', paddingHorizontal: 10, gap: 8 }}>
+          {items.map((x) => {
+            const on = x.key === selected;
+            return (
+              <Pressable key={x.key || 'none'} onPress={() => onPick(x.key)} accessibilityRole="button" accessibilityState={{ selected: on }} style={{ width: '31.5%', minHeight: 78, borderRadius: 14, borderWidth: 1.5, borderColor: on ? colors.primary : colors.border, backgroundColor: on ? colors.primarySoft : colors.bg, alignItems: 'center', justifyContent: 'center', padding: 8, gap: 4 }}>
+                <Icon name={x.icon} size={20} color={x.color ?? colors.primary} />
+                <Text style={{ color: colors.text, fontSize: 12, fontWeight: '700', textAlign: 'center' }} numberOfLines={2}>{x.label}</Text>
+                {x.sub ? <Text style={{ color: colors.muted, fontSize: 10 }} numberOfLines={1}>{x.sub}</Text> : null}
+              </Pressable>
+            );
+          })}
+        </ScrollView>
+        {footer ? <View style={{ paddingHorizontal: 16, paddingTop: 10 }}>{footer}</View> : null}
+      </View>
+    </Modal>
   );
 }

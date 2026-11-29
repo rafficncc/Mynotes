@@ -326,7 +326,7 @@ function findItems(rows: string[], total?: number): ReceiptItem[] {
 
 /* ------------------------------ category ------------------------------ */
 
-const CATEGORY_HINTS: [RegExp, string][] = [
+export const CATEGORY_HINTS: [RegExp, string][] = [
   [/pharma|medical|chemist|drug|clinic|hospital|diagnostic|lab\b|health/i, 'health'],
   [/petrol|fuel|diesel|filling|service\s*station|indian\s*oil|iocl|bharat\s*petroleum|bpcl|hpcl|hindustan\s*petroleum|adnoc|enoc|eppco|shell|parking|toll|metro|uber|ola\b|careem|taxi/i, 'transport'],
   [/restaurant|cafe|caf[eé]|coffee|bakery|bakers|kitchen|dhaba|biryani|pizza|burger|food|eat|dine|grill|bistro|tea\b|juice|sweets|swiggy|zomato|talabat|deliveroo/i, 'dining'],
