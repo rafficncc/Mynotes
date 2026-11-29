@@ -1,13 +1,14 @@
 import { router, useLocalSearchParams } from 'expo-router';
 import { useMemo, useState } from 'react';
-import { FlatList, Pressable, Text, TextInput, View } from 'react-native';
+import { FlatList, Modal, Pressable, ScrollView, Text, TextInput, View } from 'react-native';
 import { GradientBg } from '../../components/GradientBg';
 import { Calendar, DateField } from '../../components/DateField';
 import { TxnRow } from '../../components/TxnRow';
 import { DonutChart } from '../../components/charts';
-import { Chip, Empty, Icon, styles } from '../../components/ui';
+import { Button, Chip, Icon, styles } from '../../components/ui';
+import { ACCOUNT_TYPE_ICON } from '../../logic/balances';
 import { spendByCategory } from '../../logic/analytics';
-import { cycleKeyOf, cycleLabel, formatDate, shiftMonthKey, toISODate } from '../../logic/dates';
+import { addDays, cycleBounds, cycleKeyOf, cycleLabel, diffDays, formatDate, shiftMonthKey, toISODate } from '../../logic/dates';
 import type { TxnType } from '../../logic/types';
 import { useAppData, useCycle, useMoney } from '../../store/hooks';
 import { colors } from '../../theme';
@@ -115,6 +116,32 @@ export default function Transactions() {
   const totalOut = base.filter((t) => t.type === 'expense').reduce((s, t) => s + t.amount, 0);
   const totalIn = base.filter((t) => t.type === 'income').reduce((s, t) => s + t.amount, 0);
 
+  // Day by day spending for the cycle shown (pulse bars, calendar heat map, day headers).
+  const todayIso = toISODate(new Date());
+  const cycleDays = useMemo(() => {
+    const b = cycleBounds(month, cycle.startDay);
+    const n = diffDays(b.end, b.start) + 1;
+    const spend = new Map<string, number>();
+    for (const t of data.transactions) if (t.type === 'expense' && cycleKeyOf(t.date, cycle.startDay) === month && (!accountId || t.accountId === accountId)) spend.set(t.date, (spend.get(t.date) ?? 0) + t.amount);
+    return Array.from({ length: n }, (_, i) => {
+      const iso = toISODate(addDays(b.start, i));
+      return { iso, spent: spend.get(iso) ?? 0, future: iso > todayIso };
+    });
+  }, [data.transactions, month, cycle.startDay, accountId, todayIso]);
+  const pastDays = cycleDays.filter((d) => !d.future);
+  const avgDay = pastDays.length ? pastDays.reduce((s, d) => s + d.spent, 0) / pastDays.length : 0;
+  const maxDay = Math.max(1, ...cycleDays.map((d) => d.spent));
+  const todaySpent = cycleDays.find((d) => d.iso === todayIso)?.spent;
+  const daysLeft = cycleDays.filter((d) => d.iso > todayIso).length;
+  const biggestDay = [...pastDays].sort((a, b) => b.spent - a.spent)[0]?.iso;
+  // A spend is "big" when it is well above this period's usual expense.
+  const sortedOut = base.filter((t) => t.type === 'expense').map((t) => t.amount).sort((a, b) => a - b);
+  const bigFrom = sortedOut.length >= 5 ? sortedOut[Math.floor(sortedOut.length / 2)] * 4 : Infinity;
+  const counts = { all: base.length, expense: base.filter((t) => t.type === 'expense').length, income: base.filter((t) => t.type === 'income').length, transfer: base.filter((t) => t.type === 'transfer').length };
+  const [chartTab, setChartTab] = useState<'categories' | 'calendar'>('categories');
+  const [accSheet, setAccSheet] = useState(false);
+  const showPulse = !range && !day;
+
   return (
     <View style={{ flex: 1, backgroundColor: colors.bg }}>
       <View style={{ paddingHorizontal: 16, paddingVertical: 10, gap: 8, backgroundColor: colors.card }}>
@@ -181,43 +208,70 @@ export default function Transactions() {
             {day ? <Chip label="Show the whole cycle" icon="close" onPress={() => setDay('')} /> : <Text style={styles.hint}>Tap a date to see that day. Red dot = money spent.</Text>}
           </View>
         ) : null}
-        {/* Out / In / Net strip in the Home card's colours */}
-        <View style={{ borderRadius: 14, overflow: 'hidden' }}>
+        {/* Spending pulse: totals plus one bar per day of the cycle */}
+        <View style={{ borderRadius: 18, overflow: 'hidden' }}>
           <GradientBg id="txbg" />
-          <View style={{ flexDirection: 'row', paddingVertical: 10 }}>
-            {(
-              [
-                ['Out', totalOut, '#FF9E8A', '−'],
-                ['In', totalIn, '#7EE3B5', '+'],
-                ['Net', totalIn - totalOut, '#FFD978', totalIn - totalOut < 0 ? '−' : '+'],
-              ] as const
-            ).map(([label, value, color, sign]) => (
-              <View key={label} style={{ flex: 1, alignItems: 'center' }}>
-                <Text style={{ color: '#ffffffaa', fontSize: 11 }}>{label}</Text>
-                <Text style={{ color, fontSize: 15, fontWeight: '800' }} numberOfLines={1}>
-                  {sign}
-                  {compact(Math.abs(value))}
+          <View pointerEvents="none" style={{ position: 'absolute', width: 160, height: 160, borderRadius: 80, backgroundColor: '#ffffff10', top: -70, right: -50 }} />
+          <View style={{ padding: 12, gap: 8 }}>
+            <View style={{ flexDirection: 'row' }}>
+              {(
+                [
+                  ['Spent', totalOut, '#FF9E8A', '−'],
+                  ['Received', totalIn, '#7EE3B5', '+'],
+                  ['Left', totalIn - totalOut, '#FFD978', totalIn - totalOut < 0 ? '−' : '+'],
+                ] as const
+              ).map(([label, value, color, sign]) => (
+                <View key={label} style={{ flex: 1, alignItems: 'center' }}>
+                  <Text style={{ color: '#ffffffaa', fontSize: 11 }}>{label}</Text>
+                  <Text style={{ color, fontSize: 16, fontWeight: '800' }} numberOfLines={1}>
+                    {sign}
+                    {compact(Math.abs(value))}
+                  </Text>
+                </View>
+              ))}
+            </View>
+            {showPulse ? (
+              <>
+                <View style={{ flexDirection: 'row', alignItems: 'flex-end', height: 44, gap: 2 }}>
+                  {cycleDays.map((d) => (
+                    <Pressable key={d.iso} onPress={() => !d.future && setDay(d.iso)} accessibilityRole="button" accessibilityLabel={`${formatDate(d.iso)}: ${money(d.spent)}`} style={{ flex: 1, height: '100%', justifyContent: 'flex-end' }}>
+                      <View style={{ height: `${d.future ? 6 : Math.max(6, (d.spent / maxDay) * 100)}%`, borderRadius: 3, backgroundColor: d.iso === todayIso ? '#FFD978' : d.future ? '#ffffff1a' : d.spent > avgDay * 1.5 ? '#FF9E8A' : '#ffffff8c' }} />
+                    </Pressable>
+                  ))}
+                </View>
+                <Text style={{ color: '#ffffffd9', fontSize: 12, textAlign: 'center' }}>
+                  {todaySpent !== undefined ? `Today ${money(todaySpent)} · ` : ''}usually {money(Math.round(avgDay))} a day{daysLeft ? ` · ${daysLeft} day${daysLeft === 1 ? '' : 's'} left` : ''}
                 </Text>
-              </View>
-            ))}
+              </>
+            ) : null}
           </View>
         </View>
         {searching ? <TextInput autoFocus value={query} onChangeText={setQuery} placeholder="Search shop, note, category…" placeholderTextColor={colors.muted} style={styles.input} /> : null}
-        <FlatList
-          horizontal
-          showsHorizontalScrollIndicator={false}
-          data={[{ id: '', name: 'All accounts' }, ...data.accounts.filter((a) => !a.archived)]}
-          keyExtractor={(a) => a.id || 'all'}
-          contentContainerStyle={{ gap: 8 }}
-          ListHeaderComponent={
-            <View style={{ flexDirection: 'row', gap: 8, marginRight: 8 }}>
-              {(['all', 'expense', 'income', 'transfer'] as const).map((t) => (
-                <Chip key={t} label={t === 'all' ? 'All' : t[0].toUpperCase() + t.slice(1)} selected={type === t} onPress={() => setType(t)} color={colors.info} />
-              ))}
-            </View>
-          }
-          renderItem={({ item }) => <Chip label={item.name} selected={accountId === item.id} onPress={() => setAccountId(item.id)} />}
-        />
+        {/* Filters: type with counts, and one accounts pill */}
+        <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={{ gap: 6 }}>
+          {(
+            [
+              ['all', 'All', colors.primary],
+              ['expense', 'Spent', colors.danger],
+              ['income', 'Received', colors.success],
+              ['transfer', 'Transfers', colors.info],
+            ] as const
+          ).map(([k, label, c]) => {
+            const on = type === k;
+            return (
+              <Pressable key={k} onPress={() => setType(k)} accessibilityRole="button" accessibilityState={{ selected: on }} style={{ flexDirection: 'row', alignItems: 'center', gap: 6, paddingHorizontal: 12, paddingVertical: 7, borderRadius: 999, backgroundColor: on ? c : `${c}1a` }}>
+                <Text style={{ color: on ? '#fff' : c, fontWeight: '700', fontSize: 13 }}>{label}</Text>
+                <View style={{ backgroundColor: on ? '#ffffff33' : `${c}26`, borderRadius: 999, paddingHorizontal: 6 }}>
+                  <Text style={{ color: on ? '#fff' : c, fontSize: 11, fontWeight: '800' }}>{counts[k]}</Text>
+                </View>
+              </Pressable>
+            );
+          })}
+          <Pressable onPress={() => setAccSheet(true)} accessibilityRole="button" style={{ flexDirection: 'row', alignItems: 'center', gap: 4, paddingHorizontal: 12, paddingVertical: 7, borderRadius: 999, borderWidth: 1, borderColor: accountId ? colors.primary : colors.border, backgroundColor: accountId ? colors.primarySoft : colors.card }}>
+            <Icon name="wallet-outline" size={14} color={colors.primary} />
+            <Text style={{ color: colors.text, fontWeight: '700', fontSize: 13 }}>{accountId ? acc(accountId)?.name : 'All accounts'} ▾</Text>
+          </Pressable>
+        </ScrollView>
       </View>
       <FlatList
         data={items}
@@ -231,14 +285,56 @@ export default function Transactions() {
               <View style={{ padding: 14, gap: 10 }}>
                 <Pressable onPress={() => setShowChart((v) => !v)} accessibilityRole="button" accessibilityState={{ expanded: showChart }} style={{ flexDirection: 'row', alignItems: 'center', gap: 10 }}>
                   <View style={{ flex: 1 }}>
-                    <Text style={{ color: '#fff', fontSize: 16, fontWeight: '800' }}>Where the money went</Text>
-                    <Text style={{ color: '#ffffffb3', fontSize: 12 }}>{byCat.length} categor{byCat.length === 1 ? 'y' : 'ies'} · tap one to filter</Text>
+                    <Text style={{ color: '#fff', fontSize: 16, fontWeight: '800' }}>{chartTab === 'calendar' ? 'Spending calendar' : 'Where the money went'}</Text>
+                    <Text style={{ color: '#ffffffb3', fontSize: 12 }}>{chartTab === 'calendar' ? 'Darker = more spent · tap a day' : `${byCat.length} categor${byCat.length === 1 ? 'y' : 'ies'} · tap one to filter`}</Text>
                   </View>
                   <View style={{ backgroundColor: '#ffffff26', borderRadius: 999, paddingHorizontal: 12, paddingVertical: 5 }}>
                     <Text style={{ color: '#fff', fontWeight: '700', fontSize: 12 }}>{showChart ? 'Hide ▴' : 'Show ▾'}</Text>
                   </View>
                 </Pressable>
-                {showChart ? (
+                {showChart && showPulse ? (
+                  <View style={{ flexDirection: 'row', gap: 6 }}>
+                    {(
+                      [
+                        ['categories', 'Categories', 'pie-chart-outline'],
+                        ['calendar', 'Calendar', 'calendar-outline'],
+                      ] as const
+                    ).map(([k, label, icon]) => (
+                      <Pressable key={k} onPress={() => setChartTab(k)} accessibilityRole="tab" accessibilityState={{ selected: chartTab === k }} style={{ flexDirection: 'row', gap: 4, alignItems: 'center', paddingHorizontal: 12, paddingVertical: 5, borderRadius: 999, backgroundColor: chartTab === k ? '#fff' : '#ffffff1f' }}>
+                        <Icon name={icon} size={13} color={chartTab === k ? '#1B1F5E' : '#fff'} />
+                        <Text style={{ color: chartTab === k ? '#1B1F5E' : '#fff', fontWeight: '700', fontSize: 12 }}>{label}</Text>
+                      </Pressable>
+                    ))}
+                  </View>
+                ) : null}
+                {showChart && showPulse && chartTab === 'calendar' ? (
+                  <View style={{ gap: 4 }}>
+                    <View style={{ flexDirection: 'row' }}>
+                      {['M', 'T', 'W', 'T', 'F', 'S', 'S'].map((w, i) => (
+                        <Text key={i} style={{ flex: 1, textAlign: 'center', color: '#ffffffaa', fontSize: 11, fontWeight: '700' }}>{w}</Text>
+                      ))}
+                    </View>
+                    <View style={{ flexDirection: 'row', flexWrap: 'wrap' }}>
+                      {/* Blank cells so the first day lands under its weekday (Monday first) */}
+                      {Array.from({ length: (new Date(`${cycleDays[0].iso}T00:00:00`).getDay() + 6) % 7 }, (_, i) => (
+                        <View key={`b${i}`} style={{ width: `${100 / 7}%`, height: 42 }} />
+                      ))}
+                      {cycleDays.map((d) => {
+                        const share = d.spent / maxDay;
+                        return (
+                          <Pressable key={d.iso} onPress={() => !d.future && setDay(d.iso)} accessibilityRole="button" accessibilityLabel={`${formatDate(d.iso)}: ${money(d.spent)}`} style={{ width: `${100 / 7}%`, height: 42, padding: 2 }}>
+                            <View style={{ flex: 1, borderRadius: 8, alignItems: 'center', justifyContent: 'center', borderWidth: d.iso === todayIso ? 2 : 0, borderColor: '#FFD978', backgroundColor: d.future ? '#ffffff0d' : d.spent ? `rgba(255,158,138,${0.25 + share * 0.75})` : '#7EE3B533' }}>
+                              <Text style={{ color: '#fff', fontSize: 12, fontWeight: '700' }}>{Number(d.iso.slice(8))}</Text>
+                              {!d.future && !d.spent ? <Text style={{ fontSize: 8 }}>🌿</Text> : null}
+                            </View>
+                          </Pressable>
+                        );
+                      })}
+                    </View>
+                    <Text style={{ color: '#ffffffb3', fontSize: 11, textAlign: 'center' }}>🌿 no-spend day · {pastDays.filter((d) => !d.spent).length} so far this cycle</Text>
+                  </View>
+                ) : null}
+                {showChart && (!showPulse || chartTab === 'categories') ? (
                   <View style={{ flexDirection: 'row', alignItems: 'center', gap: 10 }}>
                     <View>
                       <DonutChart
@@ -301,13 +397,19 @@ export default function Transactions() {
             </View>
           ) : undefined
         }
-        ListEmptyComponent={<Empty icon="receipt-outline" title="No transactions" text="Nothing matches this period and filter." />}
+        ListEmptyComponent={
+          <View style={{ alignItems: 'center', gap: 10, paddingVertical: 30 }}>
+            <View style={{ width: 84, height: 84, borderRadius: 42, backgroundColor: colors.primarySoft, alignItems: 'center', justifyContent: 'center' }}>
+              <Text style={{ fontSize: 40 }}>{day ? '🌿' : '🧾'}</Text>
+            </View>
+            <Text style={{ color: colors.text, fontSize: 17, fontWeight: '800' }}>{day ? 'Nothing spent this day' : 'Nothing here yet'}</Text>
+            <Text style={[styles.hint, { textAlign: 'center' }]}>{day ? 'A no-spend day. Nice!' : 'Nothing matches this period and filter.'}</Text>
+            <View style={{ width: 200 }}><Button title="Add one" icon="add" onPress={() => router.push('/add')} /></View>
+          </View>
+        }
         renderItem={({ item: x }) =>
           x.kind === 'day' ? (
-            <View style={{ flexDirection: 'row', justifyContent: 'space-between', paddingHorizontal: 4, paddingTop: 14, paddingBottom: 6 }}>
-              <Text style={{ fontSize: 13, fontWeight: '700', color: colors.muted }}>{dayLabel(x.date)}</Text>
-              {x.out ? <Text style={{ fontSize: 13, fontWeight: '600', color: colors.muted }}>−{money(x.out)}</Text> : null}
-            </View>
+            <DayHeader date={x.date} label={dayLabel(x.date)} out={x.out} avg={avgDay} biggest={x.date === biggestDay && x.out > 0} money={money} />
           ) : (
             <View
               style={{
@@ -319,12 +421,27 @@ export default function Transactions() {
                 borderBottomRightRadius: x.last ? 16 : 0,
               }}
             >
-              <TxnRow t={x.t} accounts={data.accounts} categories={data.categories} members={data.members} money={money} detailed hideDate />
+              <TxnRow t={x.t} accounts={data.accounts} categories={data.categories} members={data.members} money={money} detailed hideDate big={x.t.type === 'expense' && x.t.amount >= bigFrom} />
               {x.last ? null : <View style={{ height: 1, backgroundColor: colors.border, marginLeft: 52 }} />}
             </View>
           )
         }
       />
+      <Modal visible={accSheet} transparent animationType="slide" onRequestClose={() => setAccSheet(false)}>
+        <Pressable style={{ flex: 1, backgroundColor: '#0007' }} onPress={() => setAccSheet(false)} accessibilityLabel="Close" />
+        <View style={{ backgroundColor: colors.card, borderTopLeftRadius: 20, borderTopRightRadius: 20, padding: 16, gap: 6, maxHeight: '70%' }}>
+          <Text style={{ color: colors.text, fontSize: 18, fontWeight: '800', marginBottom: 4 }}>Show account</Text>
+          <ScrollView>
+            {[{ id: '', name: 'All accounts', type: 'bank' as const }, ...data.accounts.filter((a) => !a.archived && a.type !== 'people')].map((a) => (
+              <Pressable key={a.id || 'all'} onPress={() => { setAccountId(a.id); setAccSheet(false); }} accessibilityRole="button" style={{ flexDirection: 'row', alignItems: 'center', gap: 12, paddingVertical: 10, borderTopWidth: 1, borderTopColor: colors.border }}>
+                <Icon name={a.id ? ACCOUNT_TYPE_ICON[a.type] : 'apps-outline'} color={colors.primary} />
+                <Text style={{ flex: 1, color: colors.text, fontSize: 15, fontWeight: accountId === a.id ? '800' : '500' }}>{a.name}</Text>
+                {accountId === a.id ? <Icon name="checkmark-circle" color={colors.primary} /> : null}
+              </Pressable>
+            ))}
+          </ScrollView>
+        </View>
+      </Modal>
       <Pressable
         accessibilityRole="button"
         accessibilityLabel="Add transaction"
@@ -333,6 +450,43 @@ export default function Transactions() {
       >
         <Icon name="add" size={30} color="#fff" />
       </Pressable>
+    </View>
+  );
+}
+
+/** Day heading: calendar block, the day's spend and a bar against the usual day. */
+function DayHeader({ date, label, out, avg, biggest, money }: { date: string; label: string; out: number; avg: number; biggest: boolean; money: (n: number) => string }) {
+  const d = new Date(`${date}T00:00:00`);
+  const ratio = avg > 0 ? out / avg : 0;
+  const tone = !out ? colors.success : ratio <= 1 ? colors.success : ratio <= 1.5 ? colors.warning : colors.danger;
+  return (
+    <View style={{ flexDirection: 'row', alignItems: 'center', gap: 10, paddingTop: 16, paddingBottom: 8, paddingHorizontal: 2 }}>
+      <View style={{ width: 40, height: 44, borderRadius: 10, overflow: 'hidden', alignItems: 'center', justifyContent: 'center', backgroundColor: `${tone}22` }}>
+        <Text style={{ color: tone, fontSize: 9, fontWeight: '800', letterSpacing: 0.5 }}>{d.toLocaleDateString('en', { weekday: 'short' }).toUpperCase()}</Text>
+        <Text style={{ color: tone, fontSize: 17, fontWeight: '900', lineHeight: 20 }}>{d.getDate()}</Text>
+      </View>
+      <View style={{ flex: 1, gap: 4 }}>
+        <View style={{ flexDirection: 'row', alignItems: 'center', gap: 6 }}>
+          <Text style={{ fontSize: 14, fontWeight: '800', color: colors.text }}>{label}</Text>
+          {biggest ? (
+            <View style={{ backgroundColor: colors.dangerSoft, borderRadius: 999, paddingHorizontal: 6, paddingVertical: 1 }}>
+              <Text style={{ color: colors.danger, fontSize: 10, fontWeight: '800' }}>Biggest day</Text>
+            </View>
+          ) : null}
+          {!out ? (
+            <View style={{ backgroundColor: colors.successSoft, borderRadius: 999, paddingHorizontal: 6, paddingVertical: 1 }}>
+              <Text style={{ color: colors.success, fontSize: 10, fontWeight: '800' }}>No spending 🌿</Text>
+            </View>
+          ) : null}
+          <View style={{ flex: 1 }} />
+          {out ? <Text style={{ fontSize: 13, fontWeight: '800', color: colors.text }}>−{money(out)}</Text> : null}
+        </View>
+        {out && avg > 0 ? (
+          <View style={{ height: 4, borderRadius: 2, backgroundColor: colors.border, overflow: 'hidden' }}>
+            <View style={{ width: `${Math.min(100, (out / (avg * 2)) * 100)}%`, height: '100%', borderRadius: 2, backgroundColor: tone }} />
+          </View>
+        ) : null}
+      </View>
     </View>
   );
 }
