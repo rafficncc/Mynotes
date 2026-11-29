@@ -22,6 +22,7 @@ const groups = (): [string, Item[]][] => [
     [
       { icon: 'wallet-outline', title: t('Accounts'), subtitle: 'Savings, investments, credit cards, loans, real estate', href: '/accounts', color: colors.primary },
       { icon: 'people-outline', title: t('Lend & borrow'), subtitle: 'Who owes whom, split bills', href: '/people', color: colors.info },
+      { icon: 'home-outline', title: 'Who pays what', subtitle: 'Share bills with flatmates or family', href: '/split', color: colors.info },
       { icon: 'paper-plane-outline', title: t('Money sent home'), subtitle: 'Money you send to family in another country', href: '/remittance', color: colors.info },
       { icon: 'flag-outline', title: t('Events & trips'), subtitle: 'Budget for a wedding, trip or festival', href: '/events', color: colors.accent },
       { icon: 'trending-up-outline', title: t('Investments'), subtitle: 'Mutual funds, SIPs, stocks, FD, PPF, EPF, NPS, gold', href: '/investments', color: colors.success },
@@ -41,6 +42,7 @@ const groups = (): [string, Item[]][] => [
   [
     t('Plan & save'),
     [
+      { icon: 'help-circle-outline', title: 'Can I afford it?', subtitle: 'Check a big purchase against your real money', href: '/afford', color: colors.success },
       { icon: 'pie-chart-outline', title: t('Monthly budgets'), subtitle: 'Limits per category with early warnings', href: '/budgets', color: colors.accent },
       { icon: 'flag-outline', title: t('Savings goals'), subtitle: 'With automatic monthly saving', href: '/goals', color: colors.success },
       { icon: 'trophy-outline', title: t('Challenges & badges'), subtitle: 'No-spend weekend, 52-week challenge, streaks', href: '/challenges', color: colors.accent },

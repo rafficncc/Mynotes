@@ -132,5 +132,8 @@ export function categoryImpact(cycleTxns: Transaction[], budgets: { categoryId: 
   const same = cycleTxns.filter((t) => t.type === 'expense' && t.categoryId === categoryId);
   const before = same.reduce((s, t) => s + t.amount, 0);
   const limit = budgets.find((b) => b.categoryId === categoryId)?.monthlyLimit ?? 0;
-  return { before, after: before + amount, count: same.length + 1, limit, left: limit ? limit - before - amount : null };
+  const after = before + amount;
+  // Budget alert while spending: this entry leaves the category over budget (100) or at 80%+ of it (80).
+  const alert = !limit || amount <= 0 ? null : after > limit ? 100 : after >= limit * 0.8 ? 80 : null;
+  return { before, after, count: same.length + 1, limit, left: limit ? limit - after : null, alert: alert as 80 | 100 | null, pct: limit ? Math.round((after / limit) * 100) : 0 };
 }

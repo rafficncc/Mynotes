@@ -48,7 +48,10 @@ describe('auto-fill for new transactions', () => {
     expect(loggingStreak(days, '2026-11-30')).toBe(3); // nothing yet today: the streak still counts until tomorrow
     expect(loggingStreak(days, '2026-12-02')).toBe(0);
     const cycle = [t({ categoryId: 'dining', amount: 4000 }), t({ categoryId: 'dining', amount: 500 })];
-    expect(categoryImpact(cycle, [{ categoryId: 'dining', monthlyLimit: 5000 }], 'dining', 800)).toEqual({ before: 4500, after: 5300, count: 3, limit: 5000, left: -300 });
+    expect(categoryImpact(cycle, [{ categoryId: 'dining', monthlyLimit: 5000 }], 'dining', 800)).toEqual({ before: 4500, after: 5300, count: 3, limit: 5000, left: -300, alert: 100, pct: 106 });
+    expect(categoryImpact(cycle, [{ categoryId: 'dining', monthlyLimit: 5000 }], 'dining', 0).alert).toBeNull();
+    expect(categoryImpact([t({ categoryId: 'dining', amount: 3500 })], [{ categoryId: 'dining', monthlyLimit: 5000 }], 'dining', 600).alert).toBe(80);
+    expect(categoryImpact([t({ categoryId: 'dining', amount: 1000 })], [{ categoryId: 'dining', monthlyLimit: 5000 }], 'dining', 600).alert).toBeNull();
     expect(categoryImpact(cycle, [], 'dining', 800).left).toBeNull();
   });
 });

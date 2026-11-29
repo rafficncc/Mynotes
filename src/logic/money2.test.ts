@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { lastRate, PEOPLE_ACCOUNT_ID, personBalances, remittanceStats, splitEqually } from './money2';
+import { lastRate, PEOPLE_ACCOUNT_ID, personBalances, remittanceStats, sharedBill, splitEqually } from './money2';
 import type { Transaction } from './types';
 
 const t = (over: Partial<Transaction>): Transaction => ({ id: Math.random().toString(36), type: 'transfer', amount: 100, date: '2026-11-01', accountId: 'bank', createdAt: '', ...over });
@@ -30,5 +30,16 @@ describe('currency & remittance', () => {
     const s = remittanceStats(txns);
     expect(s).toMatchObject({ count: 2, sent: 3035, fees: 35, received: 67900, bestRate: 22.7, currency: 'INR' });
     expect(s.effectiveRate).toBeCloseTo(22.37, 2);
+  });
+});
+
+describe('who pays what', () => {
+  it('splits a shared bill paid by me or by a flatmate', () => {
+    const mePaid = sharedBill({ total: 900, payer: 'me', people: ['Anu', 'Ravi'], accountId: 'bank', date: '2026-11-20', what: 'Electricity' });
+    expect(mePaid.map((x) => [x.type, x.amount, x.person ?? '', x.toAccountId ?? ''])).toEqual([['expense', 300, '', ''], ['transfer', 300, 'Anu', PEOPLE_ACCOUNT_ID], ['transfer', 300, 'Ravi', PEOPLE_ACCOUNT_ID]]);
+    const anuPaid = sharedBill({ total: 900, payer: 'Anu', people: ['Anu', 'Ravi'], accountId: 'bank', date: '2026-11-20', what: 'Internet' });
+    expect(anuPaid.map((x) => [x.type, x.amount, x.person ?? '', x.accountId])).toEqual([['expense', 300, '', 'bank'], ['transfer', 300, 'Anu', PEOPLE_ACCOUNT_ID]]);
+    // Anu is owed my share; my bank balance is unchanged until I pay her back
+    expect(personBalances(anuPaid.map((x, i) => ({ ...x, id: String(i), createdAt: '' })))).toMatchObject([{ person: 'Anu', balance: -300 }]);
   });
 });

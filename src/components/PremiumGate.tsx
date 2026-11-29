@@ -3,6 +3,8 @@ import type { ComponentType } from 'react';
 import { Text, View } from 'react-native';
 import { GradientBg } from './GradientBg';
 import { FREE_MONTHLY, countUse, usesLeft, type UseKind } from '../logic/premium';
+import { savingsThisYear } from '../logic/savings';
+import { useAppData, useMoney } from '../store/hooks';
 import { useStore } from '../store/useStore';
 import { colors } from '../theme';
 import { ask } from './Dialog';
@@ -25,7 +27,10 @@ export function PremiumBadge({ id = 'pbadge' }: { id?: string }) {
 export function premiumOnly<P extends object>(Screen_: ComponentType<P>, title: string, text: string) {
   return function PremiumOnly(props: P) {
     const premium = useStore((s) => s.settings.premium);
+    const data = useAppData();
+    const { money } = useMoney();
     if (premium) return <Screen_ {...props} />;
+    const saved = savingsThisYear(data, new Date()).total;
     return (
       <Screen>
         <Card style={{ alignItems: 'center', gap: 10, paddingVertical: 28 }}>
@@ -36,6 +41,9 @@ export function premiumOnly<P extends object>(Screen_: ComponentType<P>, title: 
           <PremiumBadge />
           <Text style={[styles.sectionTitle, { textAlign: 'center' }]}>{title}</Text>
           <Text style={[styles.itemSub, { textAlign: 'center' }]}>{text}</Text>
+          {saved > 0 ? (
+            <Text style={{ color: colors.success, fontWeight: '800', textAlign: 'center' }}>💰 FamilyFin has saved you {money(saved)} this year</Text>
+          ) : null}
           <Text style={[styles.hint, { textAlign: 'center' }]}>Part of FamilyFin Premium. Try it free for 7 days with the yearly plan.</Text>
         </Card>
         <Button title="See Premium" icon="diamond-outline" onPress={() => router.push('/premium')} />

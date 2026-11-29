@@ -1,8 +1,10 @@
 /** Free-plan limits for scans and voice entries, counted per calendar month. */
 export const FREE_MONTHLY = 10;
+/** Free plan: Transactions shows this many spending cycles (the current one included). */
+export const FREE_HISTORY_CYCLES = 3;
 
 /** Screens that need Premium. */
-export const PREMIUM_ROUTES = ['/family', '/vault', '/investments', '/policies', '/remittance', '/events', '/reports', '/year', '/challenges', '/debts'];
+export const PREMIUM_ROUTES = ['/family', '/vault', '/investments', '/policies', '/remittance', '/events', '/reports', '/year', '/challenges', '/debts', '/afford'];
 
 export type UseKind = 'scans' | 'voice';
 export type Usage = { month: string; scans: number; voice: number };

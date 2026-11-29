@@ -1,4 +1,6 @@
+import { refreshAsync } from 'expo-auth-session';
 import Constants from 'expo-constants';
+import { Platform } from 'react-native';
 import type { AppData, GoogleAccount } from '../logic/types';
 
 /**
@@ -31,6 +33,22 @@ export async function fetchGoogleProfile(accessToken: string, expiresIn?: number
 export function tokenValid(g?: GoogleAccount): g is GoogleAccount & { accessToken: string } {
   return !!g?.accessToken && (g.expiresAt ?? 0) > Date.now() + 30_000;
 }
+
+/** A usable access token: the saved one, or a new one from the refresh token. Null means the user must sign in again. */
+export async function freshGoogle(g: GoogleAccount): Promise<(GoogleAccount & { accessToken: string }) | null> {
+  if (tokenValid(g)) return g;
+  const clientId = Platform.select({ android: googleIds.androidClientId, ios: googleIds.iosClientId, default: googleIds.webClientId });
+  if (!g.refreshToken || !clientId) return null;
+  try {
+    const r = await refreshAsync({ clientId, refreshToken: g.refreshToken }, { tokenEndpoint: 'https://oauth2.googleapis.com/token' });
+    return { ...g, accessToken: r.accessToken, refreshToken: r.refreshToken ?? g.refreshToken, expiresAt: Date.now() + (r.expiresIn ?? 3600) * 1000 };
+  } catch {
+    return null;
+  }
+}
+
+/** Daily auto-backup is due when the last backup is 20+ hours old. */
+export const backupDue = (lastBackup?: string, now = Date.now()) => !lastBackup || now - new Date(lastBackup).getTime() > 20 * 3600_000;
 
 async function driveRequest(token: string, url: string, init: RequestInit = {}) {
   const res = await fetch(url, { ...init, headers: { Authorization: `Bearer ${token}`, ...(init.headers ?? {}) } });

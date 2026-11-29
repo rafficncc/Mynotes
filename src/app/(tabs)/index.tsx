@@ -14,6 +14,8 @@ import { personBalances } from '../../logic/money2';
 import { netWorthHistory } from '../../logic/reports';
 import { savingsThisYear } from '../../logic/savings';
 import { safetyNet } from '../../logic/insights';
+import { weekStory } from '../../logic/coach';
+import { shareMonthlyReport } from '../../services/monthlyPdf';
 import { useAppData, useBalances, useCycle, useMoney } from '../../store/hooks';
 import { useStore } from '../../store/useStore';
 import { colors } from '../../theme';
@@ -43,7 +45,8 @@ export default function Home() {
   const { width } = useWindowDimensions();
   const chartW = Math.min(width, 760) - 64;
   const on = new Date();
-  const { key, startDay, label: cycleText, progress } = useCycle();
+  const { key, startDay, label: cycleText, progress, start: cycleStart } = useCycle();
+  const lastName = new Date(`${shiftMonthKey(key, -1)}-01T00:00:00`).toLocaleString('en', { month: 'long' });
   const [chart, setChart] = useState<'flow' | 'spend'>('flow');
 
   const view = useMemo(() => {
@@ -79,6 +82,15 @@ export default function Home() {
       upcoming: generateActions(data, on).filter((a) => a.status !== 'done' && a.amount).sort((a, b) => a.date.getTime() - b.date.getTime()),
       saved: savingsThisYear(data, on),
       safety: safetyNet(data, on),
+      week: weekStory(data.transactions, data.categories, on),
+      count: data.transactions.length,
+      // Days since the first entry, for the one-week trial offer
+      firstDays: data.transactions.length ? Math.floor((on.getTime() - new Date(`${data.transactions.reduce((m, t) => (t.date < m ? t.date : m), '9999')}T00:00:00`).getTime()) / 86400000) : 0,
+      // Budget alerts: categories at 80% or more of their limit this cycle
+      hot: data.budgets
+        .map((b) => ({ id: b.categoryId, name: data.categories.find((c) => c.id === b.categoryId)?.name ?? 'Budget', pct: b.monthlyLimit ? Math.round((sum(expenses(month).filter((t) => t.categoryId === b.categoryId)) / b.monthlyLimit) * 100) : 0 }))
+        .filter((b) => b.pct >= 80)
+        .sort((a, b) => b.pct - a.pct),
     };
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [data, balances, key, startDay]);
@@ -150,6 +162,61 @@ export default function Home() {
           </Card>
         </Pressable>
 
+        {/* Upgrade at the right moment: one week after the first entry, a one-time trial offer */}
+        {!data.settings.premium && !data.settings.trialOfferSeen && view.firstDays >= 7 ? (
+          <View style={{ borderRadius: 18, overflow: 'hidden' }}>
+            <GradientBg id="trialbg" colors={['#141A4A', '#3B2275', '#7A5A12']} />
+            <View style={{ padding: 14, gap: 6 }}>
+              <Row>
+                <Text style={{ fontSize: 26 }}>💎</Text>
+                <Text style={{ flex: 1, color: '#fff', fontWeight: '900', fontSize: 16 }}>One week with FamilyFin! 🎉</Text>
+                <Pressable onPress={() => updateSettings({ trialOfferSeen: true })} hitSlop={10} accessibilityRole="button" accessibilityLabel="Dismiss">
+                  <Icon name="close" size={18} color="#ffffffb3" />
+                </Pressable>
+              </Row>
+              <Text style={{ color: '#ffffffd9', fontSize: 13 }}>
+                You’ve logged {view.count} entries{view.saved.total > 0 ? ` and FamilyFin has saved you ${money(view.saved.total)}` : ''}. Try Premium free for 7 days: full history, reports, daily Drive backup and “Can I afford it?”.
+              </Text>
+              <Pressable onPress={() => { updateSettings({ trialOfferSeen: true }); router.push('/premium'); }} accessibilityRole="button" style={{ alignSelf: 'flex-start', backgroundColor: '#FFD978', borderRadius: 999, paddingHorizontal: 14, paddingVertical: 8, marginTop: 2 }}>
+                <Text style={{ color: '#5A3E00', fontWeight: '900' }}>Start free trial</Text>
+              </Pressable>
+            </View>
+          </View>
+        ) : null}
+
+        {/* Monthly money report: offered in the first week of each cycle */}
+        {progress.elapsed <= 7 && data.transactions.some((t) => t.date < toISODate(cycleStart)) ? (
+          <Pressable
+            onPress={() => (data.settings.premium ? shareMonthlyReport(data, money).catch(() => undefined) : router.push('/premium'))}
+            accessibilityRole="button"
+            accessibilityLabel="Open last month's money report"
+            style={{ borderRadius: 14, overflow: 'hidden' }}
+          >
+            <GradientBg id="monthrep" colors={['#6B4A07', '#B9860F']} />
+            <Row style={{ padding: 12, gap: 10 }}>
+              <Text style={{ fontSize: 22 }}>📰</Text>
+              <View style={{ flex: 1 }}>
+                <Text style={{ color: '#fff', fontWeight: '800' }}>Your {lastName} money report is ready</Text>
+                <Text style={{ color: '#ffffffd9', fontSize: 12 }}>Wins, budgets and tips for this month, as a PDF {data.settings.premium ? '' : '· 💎 Premium'}</Text>
+              </View>
+              <Icon name="chevron-forward" size={18} color="#fff" />
+            </Row>
+          </Pressable>
+        ) : null}
+
+        {/* Weekly story: one tap to "Where did it go?" */}
+        <Pressable onPress={() => router.push('/week')} accessibilityRole="button" accessibilityLabel="Where did it go? Your week" style={{ borderRadius: 14, overflow: 'hidden' }}>
+          <GradientBg id="weekhome" colors={['#3B2275', '#6E48C2']} />
+          <Row style={{ padding: 12, gap: 10 }}>
+            <Text style={{ fontSize: 22 }}>📖</Text>
+            <View style={{ flex: 1 }}>
+              <Text style={{ color: '#fff', fontWeight: '800' }}>Where did it go?</Text>
+              <Text style={{ color: '#ffffffcc', fontSize: 12 }}>Your last 7 days: {money(view.week.spent)}{view.week.change === null ? '' : view.week.change <= 0 ? ` · ${Math.abs(view.week.change)}% less 👏` : ` · ${view.week.change}% more`}</Text>
+            </View>
+            <Icon name="chevron-forward" size={18} color="#fff" />
+          </Row>
+        </Pressable>
+
         {view.saved.total > 0 ? (
           <Pressable
             accessibilityRole="button"
@@ -207,6 +274,20 @@ export default function Home() {
             );
           })}
         </View>
+
+        {view.hot.length ? (
+          <Pressable onPress={() => router.push('/budgets')} accessibilityRole="button" style={{ borderRadius: 18, overflow: 'hidden' }}>
+            <GradientBg id="hotbg" colors={view.hot[0].pct > 100 ? ['#7A1F33', '#C2414F'] : ['#6B4A07', '#B9860F']} />
+            <View style={{ padding: 14, flexDirection: 'row', alignItems: 'center', gap: 12 }}>
+              <Text style={{ fontSize: 28 }}>⚠️</Text>
+              <View style={{ flex: 1, gap: 2 }}>
+                <Text style={{ color: '#fff', fontWeight: '900', fontSize: 15 }}>{view.hot.some((b) => b.pct > 100) ? 'Over budget' : 'Budget running low'}</Text>
+                <Text style={{ color: '#ffffffd9', fontSize: 13 }} numberOfLines={2}>{view.hot.slice(0, 3).map((b) => `${b.name} ${b.pct}%`).join(' · ')}</Text>
+              </View>
+              <Icon name="chevron-forward" size={18} color="#fff" />
+            </View>
+          </Pressable>
+        ) : null}
 
         {view.budgetTotal > 0 ? (
           <Pressable onPress={() => router.push('/budgets')} accessibilityRole="button">

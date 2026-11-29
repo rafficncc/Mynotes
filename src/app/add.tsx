@@ -100,7 +100,7 @@ export default function AddTransaction() {
   const [sheet, setSheet] = useState<null | 'category' | 'account' | 'to' | 'member'>(null);
   const [shopFocus, setShopFocus] = useState(false);
   // After saving a new entry: a short celebration with the streak, today's total and the budget left.
-  const [done, setDone] = useState<null | { amount: number; type: TxnType; cat?: { name: string; icon: string; color: string }; streak: number; today: number; left: number | null; limit: number }>(null);
+  const [done, setDone] = useState<null | { amount: number; type: TxnType; cat?: { name: string; icon: string; color: string }; streak: number; today: number; left: number | null; limit: number; alert: 80 | 100 | null; pct: number }>(null);
   const [pop] = useState(() => new Animated.Value(0));
   const cycle = useCycle();
   const [moreOpen, setMoreOpen] = useState(!!(existing?.photoUri || existing?.item || existing?.note || existing?.warrantyUntil || existing?.eventId || existingEmi || scan?.uri));
@@ -243,7 +243,9 @@ export default function AddTransaction() {
       setCategoryId('');
       setCatTouched(false);
       setCatAuto(false);
-      toast(`${type === 'income' ? 'Income' : 'Expense'} saved. Add the next one`);
+      const hit = type === 'expense' && categoryId && !existing ? categoryImpact(inMonth(useStore.getState().transactions, cycle.key, cycle.startDay).filter((x) => x.id !== txnId), store.budgets, categoryId, amt) : null;
+      const cname = store.categories.find((x) => x.id === categoryId)?.name ?? 'This';
+      toast(hit?.alert === 100 ? `⚠️ Saved. ${cname} is now over budget (${hit.pct}%)` : hit?.alert === 80 ? `⚠️ Saved. ${cname} has used ${hit.pct}% of its budget` : `${type === 'income' ? 'Income' : 'Expense'} saved. Add the next one`);
       return;
     }
     if (simple) {
@@ -260,6 +262,8 @@ export default function AddTransaction() {
         today: all.filter((x) => x.date === today && x.type === 'expense').reduce((s2, x) => s2 + x.amount, 0),
         left: imp?.left ?? null,
         limit: imp?.limit ?? 0,
+        alert: imp?.alert ?? null,
+        pct: imp?.pct ?? 0,
       });
       return;
     }
@@ -504,6 +508,11 @@ export default function AddTransaction() {
               {money(impact.before)} + this {money(amt)} = <Text style={{ color: colors.text, fontWeight: '800' }}>{money(impact.after)}</Text>
               {impact.limit ? ` of ${money(impact.limit)} budget` : ''}
             </Text>
+            {impact.alert ? (
+              <Text style={{ color: impact.alert === 100 ? colors.danger : colors.warning, fontSize: 12, fontWeight: '800' }}>
+                {impact.alert === 100 ? `⚠️ ${cat.name} will be ${impact.pct}% of its budget. Can this wait?` : `⚠️ This takes ${cat.name} to ${impact.pct}% of its budget`}
+              </Text>
+            ) : null}
           </View>
         ) : null}
 
@@ -669,10 +678,21 @@ export default function AddTransaction() {
                     <Text style={{ color: '#fff', fontWeight: '700' }}>{done.cat.name}</Text>
                   </View>
                 ) : null}
+                {done.alert ? (
+                  <View style={{ alignSelf: 'stretch', backgroundColor: done.alert === 100 ? '#C2414F' : '#B9860F', borderRadius: 16, padding: 12, gap: 2 }}>
+                    <Text style={{ color: '#fff', fontWeight: '900', textAlign: 'center' }}>{done.alert === 100 ? `⚠️ ${done.cat?.name ?? 'This'} is over budget (${done.pct}%)` : `⚠️ ${done.pct}% of the ${done.cat?.name ?? ''} budget used`}</Text>
+                    <Text style={{ color: '#ffffffd9', fontSize: 12, textAlign: 'center' }}>{done.alert === 100 ? `You’re ${money(-(done.left ?? 0))} over for this cycle.` : `Only ${money(done.left ?? 0)} left for the rest of the cycle.`}</Text>
+                  </View>
+                ) : null}
                 <View style={{ alignSelf: 'stretch', backgroundColor: '#00000026', borderRadius: 16, padding: 12, gap: 8, marginTop: 4 }}>
                   {done.streak >= 2 ? <Text style={{ color: '#FFD978', fontWeight: '800', textAlign: 'center' }}>🔥 {done.streak}-day streak of keeping track. Keep going!</Text> : <Text style={{ color: '#FFD978', fontWeight: '800', textAlign: 'center' }}>✨ Great start. Log daily to build a streak</Text>}
+                  {!store.settings.premium && done.streak >= 7 && done.streak % 7 === 0 ? (
+                    <Pressable onPress={() => { setDone(null); router.replace('/premium'); }} accessibilityRole="button">
+                      <Text style={{ color: '#FFD978', textAlign: 'center', fontSize: 13 }}>{done.streak} days in a row! You’re a pro. <Text style={{ fontWeight: '900', textDecorationLine: 'underline' }}>💎 Try Premium free for 7 days</Text></Text>
+                    </Pressable>
+                  ) : null}
                   {done.type === 'expense' ? <Text style={{ color: '#fff', textAlign: 'center' }}>Spent today: <Text style={{ fontWeight: '800' }}>{money(done.today)}</Text></Text> : null}
-                  {done.left !== null ? (
+                  {done.left !== null && !done.alert ? (
                     <Text style={{ color: done.left < 0 ? '#FFB4A8' : '#7EE3B5', fontWeight: '700', textAlign: 'center' }}>
                       {done.left < 0 ? `${money(-done.left)} over the ${done.cat?.name ?? ''} budget` : `${money(done.left)} left in ${done.cat?.name ?? 'this'} budget`}
                     </Text>

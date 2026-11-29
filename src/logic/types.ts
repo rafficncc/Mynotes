@@ -342,6 +342,8 @@ export interface GoogleAccount {
   name?: string;
   photo?: string;
   accessToken?: string;
+  /** Lets daily auto-backup get a new access token without asking the user to sign in again. */
+  refreshToken?: string;
   /** epoch ms */
   expiresAt?: number;
   lastBackup?: string;
@@ -381,6 +383,10 @@ export interface Settings {
   /** Emergency fund target in months of expenses (default 6). */
   emergencyMonths?: number;
   /** Automatic monthly top-up of the emergency fund. */
+  /** Premium: back up to Google Drive once a day automatically */
+  autoBackup?: boolean;
+  /** The one-week Premium trial offer on Home was dismissed */
+  trialOfferSeen?: boolean;
   emergencyAuto?: { amount: number; day: number; fromId: string; toId: string; last?: string };
   /** Hour of day (0–23) for bill and document reminders. Default 9. */
   reminderHour?: number;

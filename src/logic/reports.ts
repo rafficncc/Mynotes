@@ -1,6 +1,6 @@
 import { expenses, FIXED_CATEGORY_IDS, incomes, spendByCategory, spendByMerchant, sum, type Slice } from './analytics';
 import { computeBalances, computeNetWorth } from './balances';
-import { addDays, monthLabel, parseDate, shiftMonthKey, toISODate } from './dates';
+import { addDays, cycleBounds, monthLabel, parseDate, shiftMonthKey, toISODate } from './dates';
 import type { Account, AppData, Category, Transaction } from './types';
 
 export const inRange = (txns: Transaction[], from: string, to: string) => txns.filter((t) => t.date >= from && t.date <= to);
@@ -152,4 +152,76 @@ export function reportHtml(data: AppData, from: string, to: string, title: strin
   <h2>Transactions (${list.length})</h2><table><tr><th>Date</th><th>Details</th><th>Category</th><th>Account</th><th class="r">Amount</th></tr>
   ${list.map((t) => `<tr><td>${t.date}</td><td>${esc(t.merchant ?? t.note ?? '')}</td><td>${esc(cat(t.categoryId))}</td><td>${esc(acc(t.accountId))}</td><td class="r">${t.type === 'income' ? '+' : '−'}${esc(money(t.amount))}</td></tr>`).join('')}</table>
   </body></html>`;
+}
+
+/** The monthly money report: last cycle vs the one before, budgets, shops, price rises and plain-English wins/tips. */
+export function monthlyReport(data: AppData, key: string, startDay = 1) {
+  const span = (k: string) => {
+    const b = cycleBounds(k, startDay);
+    return inRange(data.transactions, toISODate(b.start), toISODate(b.end));
+  };
+  const b = cycleBounds(key, startDay);
+  const now = span(key);
+  const prev = span(shiftMonthKey(key, -1));
+  const spent = sum(expenses(now));
+  const income = sum(incomes(now));
+  const spentBefore = sum(expenses(prev));
+  const cats = spendByCategory(expenses(now), data.categories);
+  const before = new Map(spendByCategory(expenses(prev), data.categories).map((c) => [c.key, c.value]));
+  const changes = cats.map((c) => ({ label: c.label, value: c.value, diff: c.value - (before.get(c.key) ?? 0) }));
+  const budgets = data.budgets.map((x) => {
+    const used = sum(expenses(now).filter((t) => t.categoryId === x.categoryId));
+    return { name: data.categories.find((c) => c.id === x.categoryId)?.name ?? 'Budget', used, limit: x.monthlyLimit };
+  });
+  const days = new Set(expenses(now).map((t) => t.date)).size;
+  const length = Math.round((b.end.getTime() - b.start.getTime()) / 86400000) + 1;
+  const wins: string[] = [];
+  const tips: string[] = [];
+  const drop = [...changes].sort((x, y) => x.diff - y.diff)[0];
+  const jump = [...changes].sort((x, y) => y.diff - x.diff)[0];
+  if (spentBefore && spent < spentBefore) wins.push(`You spent ${Math.round(((spentBefore - spent) / spentBefore) * 100)}% less than the month before.`);
+  if (drop && drop.diff < 0) wins.push(`${drop.label} went down the most.`);
+  if (income && spent < income) wins.push(`You kept ${Math.round(((income - spent) / income) * 100)}% of your income.`);
+  if (length - days >= 4) wins.push(`${length - days} days with no spending.`);
+  const over = budgets.filter((x) => x.used > x.limit);
+  if (over.length) tips.push(`Over budget: ${over.map((x) => x.name).join(', ')}. Set a slightly higher limit or plan for it next month.`);
+  if (jump && jump.diff > 0) tips.push(`${jump.label} went up the most. Check if that was planned.`);
+  if (income && spent >= income) tips.push('You spent all you earned. Try to keep at least 10% aside next month.');
+  return { key, from: toISODate(b.start), to: toISODate(b.end), spent, income, spentBefore, cats, changes, budgets, shops: spendByMerchant(expenses(now), 5), wins, tips, noSpendDays: length - days };
+}
+
+export function monthlyReportHtml(data: AppData, key: string, startDay: number, money: (n: number) => string, extra: { rises: { merchant: string; before: number; now: number; pct: number }[] }): string {
+  const r = monthlyReport(data, key, startDay);
+  const nw = computeNetWorth(data.accounts, computeBalances(data.accounts, data.transactions.filter((t) => t.date <= r.to)));
+  const name = `${parseDate(r.from).toLocaleString('en', { month: 'long' })} ${r.from.slice(0, 4)}`;
+  const pct = r.spentBefore ? Math.round(((r.spent - r.spentBefore) / r.spentBefore) * 100) : null;
+  const max = Math.max(1, ...r.cats.map((c) => c.value));
+  return `<!doctype html><html><head><meta charset="utf-8"><style>
+    body{font-family:-apple-system,Roboto,Arial,sans-serif;color:#1B1F24;margin:0;font-size:12px}
+    .hero{background:linear-gradient(135deg,#1B1F5E,#0E4D64,#0B6E4F);color:#fff;padding:28px 28px 22px}
+    .hero h1{margin:0;font-size:24px}.hero .m{opacity:.8}
+    .wrap{padding:6px 28px 28px}h2{font-size:15px;margin:22px 0 8px;color:#0B6E4F}
+    .grid{display:flex;gap:10px}.box{flex:1;background:#F4F6F8;border-radius:10px;padding:12px}
+    .big{font-size:18px;font-weight:800}.muted{color:#6B7280}.up{color:#C2414F}.down{color:#14915F}
+    table{width:100%;border-collapse:collapse}td{padding:6px;border-bottom:1px solid #E5E7EB}.r{text-align:right}
+    .bar{height:8px;border-radius:4px;background:#0B6E4F}.over{background:#C2414F}
+    .note{background:#E8F6EF;border-radius:10px;padding:10px 12px;margin:6px 0}.tip{background:#FDF3E1}
+  </style></head><body>
+  <div class="hero"><div class="m">FamilyFin · Monthly money report</div><h1>${esc(name)}</h1>
+    <div class="m">${parseDate(r.from).toDateString()} – ${parseDate(r.to).toDateString()}</div></div>
+  <div class="wrap">
+  <h2>At a glance</h2><div class="grid">
+    <div class="box"><div class="muted">Income</div><div class="big">${esc(money(r.income))}</div></div>
+    <div class="box"><div class="muted">Spent</div><div class="big">${esc(money(r.spent))}</div>${pct === null ? '' : `<div class="${pct > 0 ? 'up' : 'down'}">${pct > 0 ? '▲' : '▼'} ${Math.abs(pct)}% vs last month</div>`}</div>
+    <div class="box"><div class="muted">Kept</div><div class="big">${esc(money(r.income - r.spent))}</div></div>
+    <div class="box"><div class="muted">Net worth</div><div class="big">${esc(money(nw.net))}</div></div>
+  </div>
+  ${r.wins.length ? `<h2>🎉 Wins</h2>${r.wins.map((w) => `<div class="note">${esc(w)}</div>`).join('')}` : ''}
+  ${r.tips.length ? `<h2>💡 For next month</h2>${r.tips.map((w) => `<div class="note tip">${esc(w)}</div>`).join('')}` : ''}
+  <h2>Where the money went</h2><table>${r.changes.slice(0, 10).map((c) => `<tr><td style="width:34%">${esc(c.label)}</td><td style="width:38%"><div class="bar" style="width:${Math.round((c.value / max) * 100)}%"></div></td><td class="r">${esc(money(c.value))}</td><td class="r ${c.diff > 0 ? 'up' : 'down'}">${c.diff === 0 ? '' : `${c.diff > 0 ? '+' : '−'}${esc(money(Math.abs(c.diff)))}`}</td></tr>`).join('')}</table>
+  ${r.budgets.length ? `<h2>Budgets</h2><table>${r.budgets.map((x) => `<tr><td style="width:34%">${esc(x.name)}</td><td style="width:38%"><div class="bar ${x.used > x.limit ? 'over' : ''}" style="width:${Math.min(100, Math.round((x.used / Math.max(1, x.limit)) * 100))}%"></div></td><td class="r">${esc(money(x.used))} of ${esc(money(x.limit))}</td></tr>`).join('')}</table>` : ''}
+  ${r.shops.length ? `<h2>Top shops</h2><table>${r.shops.map((s) => `<tr><td>${esc(s.merchant)}</td><td class="muted">${s.count}×</td><td class="r">${esc(money(s.total))}</td></tr>`).join('')}</table>` : ''}
+  ${extra.rises.length ? `<h2>Prices that went up</h2><table>${extra.rises.map((p) => `<tr><td>${esc(p.merchant)}</td><td class="r">${esc(money(p.before))} → ${esc(money(p.now))}</td><td class="r up">+${p.pct}%</td></tr>`).join('')}</table>` : ''}
+  <p class="muted" style="margin-top:24px">Made by FamilyFin from your own entries. ${r.noSpendDays} no-spend days this month.</p>
+  </div></body></html>`;
 }

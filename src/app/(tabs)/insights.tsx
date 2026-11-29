@@ -19,8 +19,9 @@ import {
   spendByWeekday,
   sum,
 } from '../../logic/analytics';
-import { cycleBounds, diffDays, monthLabel, shiftMonthKey } from '../../logic/dates';
+import { cycleBounds, diffDays, formatShortDate, monthLabel, parseDate, shiftMonthKey } from '../../logic/dates';
 import { generateInsights, healthScore, totalPotentialSaving } from '../../logic/insights';
+import { priceRises } from '../../logic/coach';
 import { useAppData, useCycle, useMoney } from '../../store/hooks';
 import { colors } from '../../theme';
 
@@ -69,6 +70,7 @@ export default function Insights() {
       insights,
       potential: totalPotentialSaving(insights),
       health: healthScore(data, on),
+      rises: priceRises(data.transactions, on),
     };
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [data, range, key, startDay]);
@@ -130,6 +132,49 @@ export default function Insights() {
           <Text style={{ color: colors.primary, fontWeight: '700', textAlign: 'center' }}>{allTips ? 'Show fewer' : `Show all ${v.insights.length} suggestions`}</Text>
         </Pressable>
       ) : null}
+
+      {/* Regular payments that got dearer */}
+      {v.rises.length ? (
+        <>
+          <SectionTitle title="Prices that went up" />
+          <Card style={{ gap: 10 }}>
+            {v.rises.slice(0, 5).map((r) => (
+              <Row key={r.merchant} style={{ gap: 10 }}>
+                <View style={{ width: 34, height: 34, borderRadius: 11, backgroundColor: colors.dangerSoft, alignItems: 'center', justifyContent: 'center' }}>
+                  <Icon name="trending-up" size={18} color={colors.danger} />
+                </View>
+                <View style={{ flex: 1 }}>
+                  <Text style={styles.itemTitle} numberOfLines={1}>{r.merchant}</Text>
+                  <Text style={styles.hint}>{money(r.before)} → {money(r.now)} · last paid {formatShortDate(parseDate(r.date))}</Text>
+                </View>
+                <View style={{ backgroundColor: colors.dangerSoft, borderRadius: 999, paddingHorizontal: 8, paddingVertical: 2 }}>
+                  <Text style={{ color: colors.danger, fontWeight: '800', fontSize: 12 }}>+{r.pct}%</Text>
+                </View>
+              </Row>
+            ))}
+            <Text style={styles.hint}>Worth a call: ask for a better plan, or switch.</Text>
+          </Card>
+        </>
+      ) : null}
+
+      <Row style={{ gap: 10 }}>
+        <Pressable onPress={() => router.push('/week')} accessibilityRole="button" style={{ flex: 1, borderRadius: 16, overflow: 'hidden' }}>
+          <GradientBg id="insweek" colors={['#3B2275', '#6E48C2']} />
+          <View style={{ padding: 12, gap: 2 }}>
+            <Text style={{ fontSize: 20 }}>📖</Text>
+            <Text style={{ color: '#fff', fontWeight: '800' }}>Where did it go?</Text>
+            <Text style={{ color: '#ffffffcc', fontSize: 12 }}>Your week in 5 cards</Text>
+          </View>
+        </Pressable>
+        <Pressable onPress={() => router.push('/afford')} accessibilityRole="button" style={{ flex: 1, borderRadius: 16, overflow: 'hidden' }}>
+          <GradientBg id="insafford" colors={['#0B5D3B', '#14915F']} />
+          <View style={{ padding: 12, gap: 2 }}>
+            <Text style={{ fontSize: 20 }}>🤔</Text>
+            <Text style={{ color: '#fff', fontWeight: '800' }}>Can I afford it?</Text>
+            <Text style={{ color: '#ffffffcc', fontSize: 12 }}>Check a big purchase</Text>
+          </View>
+        </Pressable>
+      </Row>
 
       {/* Pace: are we spending faster than last cycle? */}
       <SectionTitle title="Spending pace" />

@@ -9,6 +9,7 @@ import { Button, Chip, Icon, styles } from '../../components/ui';
 import { ACCOUNT_TYPE_ICON } from '../../logic/balances';
 import { spendByCategory } from '../../logic/analytics';
 import { addDays, cycleBounds, cycleKeyOf, cycleLabel, diffDays, formatDate, shiftMonthKey, toISODate } from '../../logic/dates';
+import { FREE_HISTORY_CYCLES } from '../../logic/premium';
 import type { TxnType } from '../../logic/types';
 import { useAppData, useCycle, useMoney } from '../../store/hooks';
 import { colors } from '../../theme';
@@ -54,10 +55,15 @@ export default function Transactions() {
   const cat = (id?: string) => data.categories.find((c) => c.id === id);
   const acc = (id?: string) => data.accounts.find((a) => a.id === id);
 
+  // Free plan shows the last 3 cycles; older entries stay saved (and in balances), just hidden here.
+  const historyFrom = data.settings.premium ? '' : toISODate(cycleBounds(shiftMonthKey(cycle.key, -(FREE_HISTORY_CYCLES - 1)), cycle.startDay).start);
+  const inPeriod = (date: string) => (day ? date === day : range ? date >= range[0] && date <= range[1] : cycleKeyOf(date, cycle.startDay) === month);
+  const hidden = historyFrom ? data.transactions.filter((t) => t.date < historyFrom && inPeriod(t.date)).length : 0;
+
   const base = useMemo(() => {
     const q = query.trim().toLowerCase();
     return data.transactions
-      .filter((t) => (day ? t.date === day : range ? t.date >= range[0] && t.date <= range[1] : cycleKeyOf(t.date, cycle.startDay) === month))
+      .filter((t) => inPeriod(t.date) && t.date >= historyFrom)
       .filter((t) => type === 'all' || t.type === type)
       .filter((t) => !accountId || t.accountId === accountId || t.toAccountId === accountId)
       .filter((t) => {
@@ -67,7 +73,7 @@ export default function Transactions() {
       })
       .sort((a, b) => b.date.localeCompare(a.date) || b.createdAt.localeCompare(a.createdAt));
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [data, month, type, accountId, query, day, cycle.startDay, range?.[0], range?.[1]]);
+  }, [data, month, type, accountId, query, day, cycle.startDay, range?.[0], range?.[1], historyFrom]);
 
   // Dots on the calendar: red = spent, green = income only
   const marks = useMemo(() => {
@@ -388,6 +394,19 @@ export default function Transactions() {
                 ) : null}
               </View>
             </View>
+          ) : undefined
+        }
+        ListFooterComponent={
+          hidden ? (
+            <Pressable onPress={() => router.push('/premium')} accessibilityRole="button" style={{ marginTop: 12, borderRadius: 18, overflow: 'hidden' }}>
+              <GradientBg id="histlock" colors={['#141A4A', '#3B2275', '#7A5A12']} />
+              <View style={{ padding: 16, gap: 4, alignItems: 'center' }}>
+                <Text style={{ fontSize: 30 }}>🔒</Text>
+                <Text style={{ color: '#fff', fontWeight: '900', fontSize: 16, textAlign: 'center' }}>{hidden} older {hidden === 1 ? 'entry is' : 'entries are'} saved safely</Text>
+                <Text style={{ color: '#ffffffcc', fontSize: 13, textAlign: 'center' }}>The free plan shows the last {FREE_HISTORY_CYCLES} months. Premium shows your full history, any time.</Text>
+                <Text style={{ color: '#FFD978', fontWeight: '900', marginTop: 4 }}>💎 See Premium ›</Text>
+              </View>
+            </Pressable>
           ) : undefined
         }
         ListEmptyComponent={

@@ -2,19 +2,12 @@ import { ask } from './Dialog';
 import * as Google from 'expo-auth-session/providers/google';
 import * as WebBrowser from 'expo-web-browser';
 import { useEffect, useState } from 'react';
-import { ActivityIndicator, Text, View } from 'react-native';
+import { router } from 'expo-router';
+import { ActivityIndicator, Switch, Text, View } from 'react-native';
 import { formatDate, toISODate } from '../logic/dates';
-import {
-  backupToDrive,
-  fetchGoogleProfile,
-  GOOGLE_SCOPES,
-  googleConfigured,
-  googleIds,
-  restoreFromDrive,
-  tokenValid,
-} from '../services/google';
+import { backupDue, backupToDrive, fetchGoogleProfile, freshGoogle, GOOGLE_SCOPES, googleConfigured, googleIds, restoreFromDrive, tokenValid } from '../services/google';
 import { useAppData } from '../store/hooks';
-import { useStore } from '../store/useStore';
+import { selectData, useStore } from '../store/useStore';
 import { colors } from '../theme';
 import { Button, Icon, Row, styles } from './ui';
 
@@ -25,7 +18,12 @@ function GoogleSignInButton({ title, onSignedIn }: { title: string; onSignedIn?:
   const setGoogle = useStore((s) => s.setGoogle);
   const [busy, setBusy] = useState(false);
   // On Android, Google returns a code first; the library swaps it for a token and only then fills `response`.
-  const [request, response, promptAsync] = Google.useAuthRequest({ ...googleIds, scopes: GOOGLE_SCOPES, selectAccount: true });
+  const [request, response, promptAsync] = Google.useAuthRequest({
+    ...googleIds,
+    scopes: GOOGLE_SCOPES,
+    selectAccount: true,
+    extraParams: { access_type: 'offline' },
+  });
 
   useEffect(() => {
     if (response?.type === 'error') ask('Google sign-in failed', response.error?.message ?? 'Please try again.');
@@ -38,7 +36,11 @@ function GoogleSignInButton({ title, onSignedIn }: { title: string; onSignedIn?:
       })
       .then((g) => {
         const prev = useStore.getState().google;
-        setGoogle({ ...g, lastBackup: prev?.email === g.email ? prev.lastBackup : undefined });
+        setGoogle({
+          ...g,
+          refreshToken: auth.refreshToken ?? (prev?.email === g.email ? prev.refreshToken : undefined),
+          lastBackup: prev?.email === g.email ? prev.lastBackup : undefined,
+        });
         onSignedIn?.();
       })
       .catch((e: Error) => ask('Google sign-in failed', e.message))
@@ -53,13 +55,29 @@ export function GoogleConnectButton({ title = 'Continue with Google', onSignedIn
     return (
       <View style={{ gap: 6 }}>
         <Button title={title} icon="logo-google" variant="secondary" disabled onPress={() => undefined} />
-        <Text style={[styles.hint, { textAlign: 'center' }]}>
-          Google sign-in needs the app’s Google client IDs, which are added when the app is published. Everything else works without it.
-        </Text>
+        <Text style={[styles.hint, { textAlign: 'center' }]}>Google sign-in needs the app’s Google client IDs, which are added when the app is published. Everything else works without it.</Text>
       </View>
     );
   }
   return <GoogleSignInButton title={title} onSignedIn={onSignedIn} />;
+}
+
+let running = false;
+/** Premium daily backup: runs on app open and when the app goes to the background, at most once a day. Silent on failure. */
+export async function runAutoBackup() {
+  const st = useStore.getState();
+  if (running || !st.settings.premium || !st.settings.autoBackup || !st.google || !backupDue(st.google.lastBackup)) return;
+  running = true;
+  try {
+    const g = await freshGoogle(st.google);
+    if (!g) return; // Settings shows "Sign in again"
+    const at = await backupToDrive(g.accessToken, selectData(useStore.getState()));
+    useStore.getState().setGoogle({ ...g, lastBackup: at });
+  } catch {
+    // shortcut: offline or Drive errors are retried on the next open; no error screen for a background job
+  } finally {
+    running = false;
+  }
 }
 
 /** Google account + Drive backup / restore panel used in Settings. */
@@ -70,22 +88,50 @@ export function GoogleBackupPanel() {
   const replaceAll = useStore((s) => s.replaceAll);
   const [busy, setBusy] = useState<'backup' | 'restore' | null>(null);
 
+  const premium = data.settings.premium;
+  const auto = premium && !!data.settings.autoBackup;
+  const autoRow = (
+    <Row
+      style={{
+        backgroundColor: auto ? colors.successSoft : colors.bg,
+        borderRadius: 12,
+        padding: 10,
+      }}
+    >
+      <Icon name="time-outline" color={auto ? colors.success : colors.muted} />
+      <View style={{ flex: 1 }}>
+        <Text style={styles.itemTitle}>Back up every day {premium ? '' : '💎'}</Text>
+        <Text style={styles.hint}>
+          {premium ? (auto ? 'On. Saved quietly once a day when you use the app.' : 'Saves to your Drive once a day, without you doing anything.') : 'Premium: never lose your data, even if the phone is lost.'}
+        </Text>
+      </View>
+      <Switch
+        value={auto}
+        onValueChange={(v) => (premium ? useStore.getState().updateSettings({ autoBackup: v }) : router.push('/premium'))}
+        trackColor={{ true: colors.primary }}
+        accessibilityLabel="Back up every day"
+      />
+    </Row>
+  );
+
   if (!google) {
     return (
       <View style={{ gap: 8 }}>
         <Text style={styles.itemSub}>Sign in to back up to your Google Drive and restore on a new phone.</Text>
+        {autoRow}
         <GoogleConnectButton />
       </View>
     );
   }
 
-  const valid = tokenValid(google);
+  const valid = tokenValid(google) || !!google.refreshToken;
   const backup = async () => {
-    if (!tokenValid(google)) return;
     setBusy('backup');
     try {
-      const at = await backupToDrive(google.accessToken, data);
-      setGoogle({ ...google, lastBackup: at });
+      const g = await freshGoogle(google);
+      if (!g) throw new Error('Your Google sign-in has expired. Sign in again.');
+      const at = await backupToDrive(g.accessToken, data);
+      setGoogle({ ...g, lastBackup: at });
       ask('Backed up', 'Your data is saved in your Google Drive.');
     } catch (e) {
       ask('Backup failed', (e as Error).message);
@@ -94,14 +140,21 @@ export function GoogleBackupPanel() {
     }
   };
   const restore = async () => {
-    if (!tokenValid(google)) return;
     setBusy('restore');
     try {
-      const found = await restoreFromDrive(google.accessToken);
+      const g = await freshGoogle(google);
+      if (!g) throw new Error('Your Google sign-in has expired. Sign in again.');
+      const found = await restoreFromDrive(g.accessToken);
       if (!found) return ask('No backup found', 'There is no FamilyFin backup in this Google account yet.');
       ask('Restore backup?', `Backup from ${found.savedAt ? formatDate(toISODate(new Date(found.savedAt))) : 'unknown date'} will replace the data on this phone.`, [
         { text: 'Cancel', style: 'cancel' },
-        { text: 'Restore', style: 'destructive', onPress: () => { replaceAll({ ...found.data, google }); } },
+        {
+          text: 'Restore',
+          style: 'destructive',
+          onPress: () => {
+            replaceAll({ ...found.data, google });
+          },
+        },
       ]);
     } catch (e) {
       ask('Restore failed', (e as Error).message);
@@ -121,6 +174,7 @@ export function GoogleBackupPanel() {
           </Text>
         </View>
       </Row>
+      {autoRow}
       {valid ? (
         <>
           <Button title={busy === 'backup' ? 'Backing up…' : 'Back up to Google Drive'} icon="cloud-upload-outline" disabled={!!busy} onPress={backup} />

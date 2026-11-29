@@ -11,6 +11,7 @@ import { Button, Card, Chip, ChipRow, Row, Screen, Stat, styles } from '../compo
 import { currentCycleKey, cycleBounds, formatDate, monthLabel, shiftMonthKey, toISODate } from '../logic/dates';
 import { compareRanges, inRange, monthRange, netWorthHistory, rangeReport, reportHtml } from '../logic/reports';
 import { monthlyTotals, savingsRates, spendByMember, spendByMerchant, spendByPaymentMode } from '../logic/analytics';
+import { shareMonthlyReport } from '../services/monthlyPdf';
 import { useAppData, useMoney } from '../store/hooks';
 import { colors } from '../theme';
 
@@ -128,6 +129,7 @@ function Reports() {
             <DonutChart data={report.byCategory} centerLabel="Spent" centerValue={compact(report.expense)} format={money} />
           </Card>
           <Button title={busy ? 'Preparing…' : 'Share this report as PDF'} icon="document-text-outline" disabled={busy} onPress={pdf} />
+          <Button title="Last month’s money report (PDF)" variant="secondary" icon="newspaper-outline" disabled={busy} onPress={() => shareMonthlyReport(data, money).catch(() => ask('Could not create the PDF', 'Please try again.'))} />
         </>
       ) : null}
 

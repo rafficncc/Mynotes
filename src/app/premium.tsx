@@ -9,6 +9,8 @@ import * as Crypto from 'expo-crypto';
 import { FREE_PER_CATEGORY, LIMIT_CATEGORIES, limitUsage, premiumPrice } from '../logic/region';
 import { FREE_MONTHLY } from '../logic/premium';
 import { buyPremium, ownedPlan, storePrices, type Plan, type StorePrices } from '../services/purchases';
+import { savingsThisYear } from '../logic/savings';
+import { useAppData, useMoney } from '../store/hooks';
 import { useStore } from '../store/useStore';
 import { colors } from '../theme';
 
@@ -36,6 +38,9 @@ export default function Premium() {
   const [busy, setBusy] = useState(false);
   const [taps, setTaps] = useState(0);
   const [devCode, setDevCode] = useState('');
+  const data = useAppData();
+  const { money } = useMoney();
+  const saved = savingsThisYear(data, new Date()).total;
 
   // Only the SHA-256 of the code ships in the app, so the code can't be read from it.
   // shortcut: a determined person could patch the app to skip this; fine for a developer unlock.
@@ -134,6 +139,22 @@ export default function Premium() {
         </Row>
       ) : null}
       {settings.premium && settings.premiumPlan === 'yearly' ? <Text style={[styles.hint, { textAlign: 'center' }]}>Manage or cancel in Google Play → Payments & subscriptions.</Text> : null}
+
+      {!settings.premium && saved > 0 ? (
+        <View style={{ borderRadius: 20, overflow: 'hidden' }}>
+          <GradientBg id="premvalue" colors={['#0B5D3B', '#14915F']} />
+          <View style={{ padding: 16, gap: 6 }}>
+            <Text style={{ color: '#ffffffcc', fontSize: 13, fontWeight: '700' }}>💰 Value you already got</Text>
+            <Text style={{ color: '#fff', fontSize: 15 }}>
+              FamilyFin saved you <Text style={{ fontWeight: '900', fontSize: 20, color: '#FFD978' }}>{money(saved)}</Text> this year
+            </Text>
+            <Text style={{ color: '#fff', fontSize: 15 }}>
+              Premium costs <Text style={{ fontWeight: '900' }}>{label('yearly')}</Text> a year{premiumPrice(settings.currencyCode, 'yearly').amount < saved ? ', less than it has saved you.' : '.'}
+            </Text>
+            <Text style={{ color: '#ffffffb3', fontSize: 11 }}>From card rewards, interest-free card days and money left unspent in your budgets.</Text>
+          </View>
+        </View>
+      ) : null}
 
       {!settings.premium ? (
         <Card style={{ gap: 10 }}>

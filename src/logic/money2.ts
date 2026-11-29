@@ -86,3 +86,18 @@ export function txnSign(t: Transaction): -1 | 0 | 1 {
   if (t.accountId === PEOPLE_ACCOUNT_ID) return 1;
   return 0;
 }
+
+/**
+ * A bill shared equally between me and `people`, paid by me or by one of them.
+ * - I paid: my share is my expense; each other share is money they owe me (lent).
+ * - Someone else paid: my share is still my expense, and I now owe them that share (borrowed),
+ *   so my account balance doesn't change until I settle up.
+ */
+export function sharedBill(o: { total: number; payer: 'me' | string; people: string[]; accountId: string; date: string; what: string; categoryId?: string }): Omit<Transaction, 'id' | 'createdAt'>[] {
+  const { mine, each } = splitEqually(o.total, o.people);
+  const expense = { type: 'expense' as const, amount: o.payer === 'me' ? mine : each, date: o.date, accountId: o.accountId, categoryId: o.categoryId, merchant: o.what, note: `Shared with ${o.people.join(', ')}` };
+  if (o.payer === 'me') {
+    return [expense, ...o.people.map((p) => ({ type: 'transfer' as const, amount: each, date: o.date, accountId: o.accountId, toAccountId: PEOPLE_ACCOUNT_ID, person: p, note: `Share of ${o.what}` }))];
+  }
+  return [expense, { type: 'transfer', amount: each, date: o.date, accountId: PEOPLE_ACCOUNT_ID, toAccountId: o.accountId, person: o.payer, note: `${o.payer} paid ${o.what}` }];
+}

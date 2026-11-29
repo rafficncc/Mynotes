@@ -2,10 +2,11 @@ import { ownedPlan } from '../services/purchases';
 import * as QuickActions from 'expo-quick-actions';
 import { t } from '../i18n';
 import { DarkTheme, DefaultTheme, Stack, ThemeProvider } from 'expo-router';
-import { Platform } from 'react-native';
+import { AppState, Platform } from 'react-native';
 import { StatusBar } from 'expo-status-bar';
 import { useEffect, useRef } from 'react';
 import { DialogHost } from '../components/Dialog';
+import { runAutoBackup } from '../components/GoogleBackup';
 import { LockGate } from '../components/LockScreen';
 import { toast, ToastHost } from '../components/Toast';
 import { dueContributions } from '../logic/motivation';
@@ -31,6 +32,9 @@ function StartupTasks() {
       { id: 'scan', title: t('Scan a bill'), icon: Platform.OS === 'ios' ? 'symbol:doc.viewfinder' : null, params: { href: '/scan' } },
       { id: 'add', title: 'Add expense', icon: Platform.OS === 'ios' ? 'add' : null, params: { href: '/add?type=expense' } },
     ]).catch(() => undefined);
+    // Premium daily Google Drive backup: on open, and each time the app goes to the background
+    runAutoBackup();
+    const bg = AppState.addEventListener('change', (st) => st === 'background' && runAutoBackup());
     // Web preview only (flag set by the preview build script): always open with Premium on, even with older saved data.
     if (process.env.EXPO_PUBLIC_PREVIEW_PREMIUM === '1' && !useStore.getState().settings.premium) useStore.getState().updateSettings({ premium: true });
     // Yearly plans end when not renewed; a reinstall gets Premium back from the store.
@@ -78,6 +82,7 @@ function StartupTasks() {
       st.updateGoal(g.id, { saved: Math.min(g.target, g.saved + g.autoAmount! * dates.length), lastAuto: dates[dates.length - 1] });
       toast(`Added ${dates.length > 1 ? `${dates.length} monthly savings` : 'this month’s saving'} to “${g.name}”`);
     }
+    return () => bg.remove();
   }, [hydrated]);
   return null;
 }
@@ -126,6 +131,9 @@ const screens: [string, string, boolean?][] = [
   ['investments', t('Investments')],
   ['vault', t('Money vault')],
   ['prepay', t('Loan prepayment')],
+  ['afford', 'Can I afford it?'],
+  ['week', 'Where did it go?'],
+  ['split', 'Who pays what'],
   ['emergency', 'Emergency fund'],
   ['debts', t('Debt payoff planner')],
   ['reports', t('Reports')],
