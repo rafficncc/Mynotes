@@ -2,7 +2,7 @@ import { ask } from '../components/Dialog';
 import { t } from '../i18n';
 import { router, useLocalSearchParams, useNavigation } from 'expo-router';
 import { useEffect, useMemo, useState, type ReactNode } from 'react';
-import { Image, Modal, Platform, Pressable, ScrollView, Switch, Text, TextInput, View } from 'react-native';
+import { Animated, Image, Modal, Platform, Pressable, ScrollView, Switch, Text, TextInput, View } from 'react-native';
 import { DateField } from '../components/DateField';
 import { GradientBg } from '../components/GradientBg';
 import { toast } from '../components/Toast';
@@ -17,11 +17,12 @@ import { ACCOUNT_TYPE_ICON, canPayFrom } from '../logic/balances';
 import { emiInterest } from '../logic/payments';
 import { cardCycleInfo, recommendCards } from '../logic/creditCard';
 import { addDays, formatShortDate, parseDate, toISODate } from '../logic/dates';
-import { autoCategory, shopHistory, suggestShops, topCategories, type ShopHint } from '../logic/autofill';
+import { autoCategory, categoryImpact, loggingStreak, shopHistory, suggestShops, topCategories, type ShopHint } from '../logic/autofill';
+import { inMonth } from '../logic/analytics';
 import { matchAccount } from '../logic/receipt';
 import { takeScanDraft } from '../store/scanDraft';
 import type { TxnType } from '../logic/types';
-import { notifyBalance, useBalances, useMoney } from '../store/hooks';
+import { notifyBalance, useBalances, useCycle, useMoney } from '../store/hooks';
 import { useStore } from '../store/useStore';
 import { colors } from '../theme';
 
@@ -98,6 +99,10 @@ export default function AddTransaction() {
   const [accTouched, setAccTouched] = useState(!!(existing || params.accountId || params.to || bill?.accountId || emi || receipt?.payment));
   const [sheet, setSheet] = useState<null | 'category' | 'account' | 'to' | 'member'>(null);
   const [shopFocus, setShopFocus] = useState(false);
+  // After saving a new entry: a short celebration with the streak, today's total and the budget left.
+  const [done, setDone] = useState<null | { amount: number; type: TxnType; cat?: { name: string; icon: string; color: string }; streak: number; today: number; left: number | null; limit: number }>(null);
+  const [pop] = useState(() => new Animated.Value(0));
+  const cycle = useCycle();
   const [moreOpen, setMoreOpen] = useState(!!(existing?.photoUri || existing?.item || existing?.note || existing?.warrantyUntil || existing?.eventId || existingEmi || scan?.uri));
 
   useEffect(() => {
@@ -150,6 +155,7 @@ export default function AddTransaction() {
     return { good: false, id: best.account.id, text: `Pay with ${best.account.name} to keep this money for ${best.freeDays} more days (if you clear the bill in full).` };
   }, [type, store.accounts, store.settings.payCardsInFull, balances, date, amt, accountId]);
 
+  const simple = !existing && !bill && !emi && !receipt && !policy;
   const save = async (addAnother = false) => {
     if (fxOn && (!fxAmt || !fxR)) return ask('Enter the foreign amount and the exchange rate');
     if (!amt || amt <= 0) return ask('Enter an amount');
@@ -240,6 +246,23 @@ export default function AddTransaction() {
       toast(`${type === 'income' ? 'Income' : 'Expense'} saved. Add the next one`);
       return;
     }
+    if (simple) {
+      const all = useStore.getState().transactions;
+      const today = toISODate(new Date());
+      const c = store.categories.find((x) => x.id === categoryId);
+      const imp = type === 'expense' && categoryId ? categoryImpact(inMonth(all, cycle.key, cycle.startDay).filter((x) => x.id !== txnId), store.budgets, categoryId, amt) : null;
+      pop.setValue(0);
+      setDone({
+        amount: amt,
+        type,
+        cat: c ? { name: c.name, icon: c.icon, color: c.color } : undefined,
+        streak: loggingStreak(all, today),
+        today: all.filter((x) => x.date === today && x.type === 'expense').reduce((s2, x) => s2 + x.amount, 0),
+        left: imp?.left ?? null,
+        limit: imp?.limit ?? 0,
+      });
+      return;
+    }
     router.back();
     notifyBalance(accountId, existing ? 'Saved' : type === 'income' ? 'Income added' : type === 'transfer' ? 'Transfer saved' : 'Expense saved');
   };
@@ -253,11 +276,11 @@ export default function AddTransaction() {
   };
 
   // Expenses and income use spendable accounts; transfers can also move money into investments, loans, etc.
+  const impact = type === 'expense' && categoryId && amt > 0 ? categoryImpact(inMonth(store.transactions, cycle.key, cycle.startDay).filter((x) => x.id !== existing?.id), store.budgets, categoryId, amt) : null;
   const choosable = (selected: string, exclude?: string) => accounts.filter((a) => a.id !== exclude && (type === 'transfer' || canPayFrom(a) || a.id === selected));
   const accName = (id: string) => accounts.find((a) => a.id === id);
   const cat = store.categories.find((c) => c.id === categoryId);
   const member = store.members.find((m) => m.id === memberId);
-  const simple = !existing && !bill && !emi && !receipt && !policy;
 
   // Credit card bills to pay: a transfer to the card, so the purchases (already counted) aren't counted again as spending.
   const cardBills = type === 'transfer' && !existing
@@ -326,6 +349,11 @@ export default function AddTransaction() {
             </Row>
             {/* Big centred amount, no box around it */}
             <View style={{ alignItems: 'center', paddingVertical: 4 }}>
+              {type !== 'transfer' && cat ? (
+                <View style={{ width: 46, height: 46, borderRadius: 23, backgroundColor: '#ffffff26', borderWidth: 2, borderColor: '#ffffff40', alignItems: 'center', justifyContent: 'center', marginBottom: 4 }}>
+                  <Icon name={cat.icon} size={22} color="#fff" />
+                </View>
+              ) : null}
               <Text style={{ color: '#ffffffb3', fontSize: 13, fontWeight: '500' }}>{type === 'income' ? 'How much came in?' : type === 'transfer' ? 'How much are you moving?' : 'How much did you spend?'}</Text>
               <View style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 6, alignSelf: 'stretch' }}>
                 <Text style={{ color: '#ffffffb3', fontSize: 20, fontWeight: '600', marginTop: 6 }}>{store.settings.currency}</Text>
@@ -457,6 +485,27 @@ export default function AddTransaction() {
           </Pressable>
         ) : null}
         {type === 'transfer' ? <Text style={styles.hint}>Use transfers for ATM withdrawals, paying credit card bills, or moving money to a wallet. Card bill payments aren’t counted as spending again.</Text> : null}
+
+        {impact && cat ? (
+          <View style={{ backgroundColor: colors.card, borderRadius: 16, borderWidth: 1, borderColor: colors.border, padding: 12, gap: 8 }}>
+            <Row style={{ gap: 8 }}>
+              <Icon name={cat.icon} size={16} color={cat.color} />
+              <Text style={{ flex: 1, color: colors.text, fontSize: 13, fontWeight: '700' }} numberOfLines={1}>{cat.name} this cycle</Text>
+              <Text style={{ color: impact.left !== null && impact.left < 0 ? colors.danger : colors.muted, fontSize: 12, fontWeight: '700' }}>
+                {impact.left === null ? `${impact.count}${['th', 'st', 'nd', 'rd'][impact.count % 10 > 3 || [11, 12, 13].includes(impact.count % 100) ? 0 : impact.count % 10]} time` : impact.left < 0 ? `${money(-impact.left)} over budget` : `${money(impact.left)} left`}
+              </Text>
+            </Row>
+            {/* Spent before (solid) and this entry (bright) against the budget, or against what you'd spent so far */}
+            <View style={{ flexDirection: 'row', height: 10, borderRadius: 5, backgroundColor: colors.border, overflow: 'hidden' }}>
+              <View style={{ width: `${Math.min(100, (impact.before / Math.max(impact.limit || impact.after, impact.after)) * 100)}%`, backgroundColor: `${cat.color}99` }} />
+              <View style={{ width: `${Math.min(100, (amt / Math.max(impact.limit || impact.after, impact.after)) * 100)}%`, backgroundColor: impact.left !== null && impact.left < 0 ? colors.danger : cat.color }} />
+            </View>
+            <Text style={{ color: colors.muted, fontSize: 12 }}>
+              {money(impact.before)} + this {money(amt)} = <Text style={{ color: colors.text, fontWeight: '800' }}>{money(impact.after)}</Text>
+              {impact.limit ? ` of ${money(impact.limit)} budget` : ''}
+            </Text>
+          </View>
+        ) : null}
 
         {/* Everything optional, folded */}
         <Pressable onPress={() => setMoreOpen((v) => !v)} accessibilityRole="button" accessibilityState={{ expanded: moreOpen }} style={{ flexDirection: 'row', alignItems: 'center', gap: 6, paddingVertical: 4 }}>
@@ -594,6 +643,54 @@ export default function AddTransaction() {
         selected={memberId}
         onPick={(id) => { setMemberId(id); setSheet(null); }}
       />
+      <Modal
+        visible={!!done}
+        transparent
+        animationType="fade"
+        onShow={() => Animated.spring(pop, { toValue: 1, friction: 4, tension: 80, useNativeDriver: true }).start()}
+        onRequestClose={() => router.back()}
+      >
+        {done ? (
+          <View style={{ flex: 1, backgroundColor: '#000a', justifyContent: 'center', padding: 24 }}>
+            <View style={{ borderRadius: 26, overflow: 'hidden' }}>
+              <GradientBg id="donebg" colors={TYPE_GRADIENT[done.type]} />
+              <View pointerEvents="none" style={{ position: 'absolute', width: 220, height: 220, borderRadius: 110, backgroundColor: '#ffffff12', top: -90, right: -70 }} />
+              <View style={{ padding: 22, alignItems: 'center', gap: 10 }}>
+                <Animated.View style={{ transform: [{ scale: pop }], width: 84, height: 84, borderRadius: 42, backgroundColor: '#fff', alignItems: 'center', justifyContent: 'center' }}>
+                  <Icon name={done.cat?.icon ?? 'checkmark'} size={38} color={done.cat?.color ?? TYPE_GRADIENT[done.type][0]} />
+                  <View style={{ position: 'absolute', right: -2, bottom: -2, width: 30, height: 30, borderRadius: 15, backgroundColor: '#14915F', borderWidth: 3, borderColor: '#fff', alignItems: 'center', justifyContent: 'center' }}>
+                    <Icon name="checkmark" size={16} color="#fff" />
+                  </View>
+                </Animated.View>
+                <Text style={{ color: '#ffffffcc', fontSize: 14 }}>{done.type === 'income' ? 'Income added' : done.type === 'transfer' ? 'Transfer saved' : 'Expense saved'}</Text>
+                <Text style={{ color: '#fff', fontSize: 38, fontWeight: '800', letterSpacing: -1 }}>{money(done.amount)}</Text>
+                {done.cat ? (
+                  <View style={{ backgroundColor: '#ffffff26', borderRadius: 999, paddingHorizontal: 12, paddingVertical: 4 }}>
+                    <Text style={{ color: '#fff', fontWeight: '700' }}>{done.cat.name}</Text>
+                  </View>
+                ) : null}
+                <View style={{ alignSelf: 'stretch', backgroundColor: '#00000026', borderRadius: 16, padding: 12, gap: 8, marginTop: 4 }}>
+                  {done.streak >= 2 ? <Text style={{ color: '#FFD978', fontWeight: '800', textAlign: 'center' }}>🔥 {done.streak}-day streak of keeping track. Keep going!</Text> : <Text style={{ color: '#FFD978', fontWeight: '800', textAlign: 'center' }}>✨ Great start. Log daily to build a streak</Text>}
+                  {done.type === 'expense' ? <Text style={{ color: '#fff', textAlign: 'center' }}>Spent today: <Text style={{ fontWeight: '800' }}>{money(done.today)}</Text></Text> : null}
+                  {done.left !== null ? (
+                    <Text style={{ color: done.left < 0 ? '#FFB4A8' : '#7EE3B5', fontWeight: '700', textAlign: 'center' }}>
+                      {done.left < 0 ? `${money(-done.left)} over the ${done.cat?.name ?? ''} budget` : `${money(done.left)} left in ${done.cat?.name ?? 'this'} budget`}
+                    </Text>
+                  ) : null}
+                </View>
+                <Row style={{ gap: 8, alignSelf: 'stretch', marginTop: 4 }}>
+                  <Pressable onPress={() => { setDone(null); setAmount(''); setMerchant(''); setNote(''); setItem(''); setPhoto(''); setWarranty(''); setSplitWith([]); setCategoryId(''); setCatTouched(false); setCatAuto(false); }} accessibilityRole="button" style={{ flex: 1, paddingVertical: 12, borderRadius: 14, backgroundColor: '#ffffff26', alignItems: 'center' }}>
+                    <Text style={{ color: '#fff', fontWeight: '800' }}>Add another</Text>
+                  </Pressable>
+                  <Pressable onPress={() => { setDone(null); router.back(); }} accessibilityRole="button" style={{ flex: 1, paddingVertical: 12, borderRadius: 14, backgroundColor: '#fff', alignItems: 'center' }}>
+                    <Text style={{ color: TYPE_GRADIENT[done.type][0], fontWeight: '800' }}>Done</Text>
+                  </Pressable>
+                </Row>
+              </View>
+            </View>
+          </View>
+        ) : null}
+      </Modal>
       <Modal visible={viewPhoto} transparent animationType="fade" onRequestClose={() => setViewPhoto(false)}>
         <Pressable style={{ flex: 1, backgroundColor: '#000d', justifyContent: 'center' }} onPress={() => setViewPhoto(false)} accessibilityLabel="Close photo">
           {photo ? <Image source={{ uri: photo }} style={{ width: '100%', height: '85%' }} resizeMode="contain" /> : null}

@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { autoCategory, shopHistory, suggestShops, topCategories } from './autofill';
+import { autoCategory, categoryImpact, loggingStreak, shopHistory, suggestShops, topCategories } from './autofill';
 import { DEFAULT_CATEGORIES } from './defaults';
 import type { Category, Transaction } from './types';
 
@@ -40,5 +40,15 @@ describe('auto-fill for new transactions', () => {
 
   it('orders quick categories by how often you use them', () => {
     expect(topCategories(history, cats, 'expense', 2).map((c) => c.id)).toEqual(['groceries', 'rent']);
+  });
+
+  it('counts the logging streak and the effect on a category budget', () => {
+    const days = ['2026-11-27', '2026-11-28', '2026-11-29'].map((date) => t({ date }));
+    expect(loggingStreak(days, '2026-11-29')).toBe(3);
+    expect(loggingStreak(days, '2026-11-30')).toBe(3); // nothing yet today: the streak still counts until tomorrow
+    expect(loggingStreak(days, '2026-12-02')).toBe(0);
+    const cycle = [t({ categoryId: 'dining', amount: 4000 }), t({ categoryId: 'dining', amount: 500 })];
+    expect(categoryImpact(cycle, [{ categoryId: 'dining', monthlyLimit: 5000 }], 'dining', 800)).toEqual({ before: 4500, after: 5300, count: 3, limit: 5000, left: -300 });
+    expect(categoryImpact(cycle, [], 'dining', 800).left).toBeNull();
   });
 });

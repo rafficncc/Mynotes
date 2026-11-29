@@ -113,3 +113,24 @@ export function topCategories(txns: Transaction[], categories: Category[], type:
   const fit = categories.filter((c) => (type === 'income' ? c.kind === 'income' : c.kind !== 'income'));
   return [...fit].sort((a, b) => (n.get(b.id) ?? 0) - (n.get(a.id) ?? 0)).slice(0, limit);
 }
+
+/** Days in a row, ending today (or yesterday), with at least one entry: a gentle habit nudge. */
+export function loggingStreak(txns: Transaction[], today: string): number {
+  const days = new Set(txns.map((t) => t.date));
+  const d = new Date(`${today}T00:00:00`);
+  if (!days.has(today)) d.setDate(d.getDate() - 1);
+  let n = 0;
+  while (days.has(`${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`)) {
+    n++;
+    d.setDate(d.getDate() - 1);
+  }
+  return n;
+}
+
+/** What one more expense does to its category this cycle: spent so far, entries, and the budget if set. */
+export function categoryImpact(cycleTxns: Transaction[], budgets: { categoryId: string; monthlyLimit: number }[], categoryId: string, amount: number) {
+  const same = cycleTxns.filter((t) => t.type === 'expense' && t.categoryId === categoryId);
+  const before = same.reduce((s, t) => s + t.amount, 0);
+  const limit = budgets.find((b) => b.categoryId === categoryId)?.monthlyLimit ?? 0;
+  return { before, after: before + amount, count: same.length + 1, limit, left: limit ? limit - before - amount : null };
+}
