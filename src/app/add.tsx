@@ -2,7 +2,7 @@ import { ask } from '../components/Dialog';
 import { t } from '../i18n';
 import { router, useLocalSearchParams, useNavigation } from 'expo-router';
 import { useEffect, useMemo, useState, type ReactNode } from 'react';
-import { Image, Modal, Pressable, ScrollView, Switch, Text, TextInput, View } from 'react-native';
+import { Image, Modal, Platform, Pressable, ScrollView, Switch, Text, TextInput, View } from 'react-native';
 import { DateField } from '../components/DateField';
 import { GradientBg } from '../components/GradientBg';
 import { toast } from '../components/Toast';
@@ -309,7 +309,7 @@ export default function AddTransaction() {
                 const on = type === x.key;
                 return (
                   <Pressable key={x.key} onPress={() => { setType(x.key); if (!catTouched) { setCategoryId(''); setCatAuto(false); } }} accessibilityRole="tab" accessibilityState={{ selected: on }} style={{ flex: 1, paddingVertical: 8, borderRadius: 999, backgroundColor: on ? '#fff' : '#ffffff1f', alignItems: 'center' }}>
-                    <Text style={{ color: on ? TYPE_GRADIENT[x.key][0] : '#ffffffd9', fontWeight: '900', fontSize: 13 }}>{x.label}</Text>
+                    <Text style={{ color: on ? TYPE_GRADIENT[x.key][0] : '#ffffffd9', fontWeight: '700', fontSize: 13 }}>{x.label}</Text>
                   </Pressable>
                 );
               })}
@@ -324,31 +324,50 @@ export default function AddTransaction() {
                 </>
               ) : null}
             </Row>
-            <Text style={{ color: '#ffffffb3', fontSize: 12, fontWeight: '700' }}>{type === 'income' ? 'Amount received' : type === 'transfer' ? 'Amount moved' : 'Amount spent'}</Text>
-            <Row style={{ gap: 6 }}>
-              <Text style={{ color: '#ffffffcc', fontSize: 26, fontWeight: '800' }}>{store.settings.currency}</Text>
-              {fxOn ? (
-                <Text style={{ flex: 1, color: '#fff', fontSize: 36, fontWeight: '900' }}>{amt ? amt.toLocaleString(store.settings.locale) : '0'}</Text>
-              ) : (
-                <TextInput
-                  value={amount}
-                  onChangeText={setAmount}
-                  keyboardType="decimal-pad"
-                  maxLength={12}
-                  placeholder="0"
-                  placeholderTextColor="#ffffff80"
-                  autoFocus={!existing && !params.amount && !receipt}
-                  accessibilityLabel={t('Amount')}
-                  style={{ flex: 1, minWidth: 0, fontSize: 36, fontWeight: '900', color: '#fff', paddingVertical: 2 }}
-                />
-              )}
+            {/* Big centred amount, no box around it */}
+            <View style={{ alignItems: 'center', paddingVertical: 4 }}>
+              <Text style={{ color: '#ffffffb3', fontSize: 13, fontWeight: '500' }}>{type === 'income' ? 'How much came in?' : type === 'transfer' ? 'How much are you moving?' : 'How much did you spend?'}</Text>
+              <View style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 6, alignSelf: 'stretch' }}>
+                <Text style={{ color: '#ffffffb3', fontSize: 20, fontWeight: '600', marginTop: 6 }}>{store.settings.currency}</Text>
+                {fxOn ? (
+                  <Text style={{ color: '#fff', fontSize: 44, fontWeight: '700', letterSpacing: -1 }}>{amt ? amt.toLocaleString(store.settings.locale) : '0'}</Text>
+                ) : (
+                  <TextInput
+                    value={amount}
+                    onChangeText={setAmount}
+                    keyboardType="decimal-pad"
+                    maxLength={12}
+                    placeholder="0"
+                    placeholderTextColor="#ffffff66"
+                    autoFocus={!existing && !params.amount && !receipt}
+                    accessibilityLabel={t('Amount')}
+                    style={[{ width: Math.min(280, Math.max(1, (amount || '0').length) * 27 + 12), fontSize: 44, fontWeight: '700', letterSpacing: -1, color: '#fff', textAlign: 'center', paddingVertical: 0 }, NO_OUTLINE]}
+                  />
+                )}
+              </View>
               {type !== 'transfer' ? (
-                <Pressable onPress={() => setFxOn((v) => !v)} hitSlop={8} accessibilityRole="button" accessibilityLabel={fxOn ? `Back to ${store.settings.currencyCode}` : t('Paid in another currency')} style={{ flexDirection: 'row', gap: 4, alignItems: 'center', backgroundColor: '#ffffff1f', borderRadius: 999, paddingHorizontal: 10, paddingVertical: 5 }}>
-                  <Icon name="globe-outline" size={14} color="#fff" />
-                  <Text style={{ color: '#fff', fontSize: 12, fontWeight: '800' }}>{fxOn ? fxCurrency : store.settings.currencyCode}</Text>
+                <Pressable onPress={() => setFxOn((v) => !v)} hitSlop={8} accessibilityRole="button" accessibilityLabel={fxOn ? `Back to ${store.settings.currencyCode}` : t('Paid in another currency')} style={{ flexDirection: 'row', gap: 4, alignItems: 'center', marginTop: 4 }}>
+                  <Icon name="swap-horizontal" size={13} color="#ffffffb3" />
+                  <Text style={{ color: '#ffffffb3', fontSize: 12, fontWeight: '500' }}>{fxOn ? `Paid in ${fxCurrency} · back to ${store.settings.currencyCode}` : 'Paid in another currency?'}</Text>
                 </Pressable>
               ) : null}
-            </Row>
+            </View>
+            {/* Live summary of what will be saved */}
+            <View style={{ flexDirection: 'row', justifyContent: 'center', flexWrap: 'wrap', gap: 6 }}>
+              {[
+                type !== 'transfer' && cat ? { icon: cat.icon, text: cat.name.split(/ [&,]/)[0] } : null,
+                { icon: ACCOUNT_TYPE_ICON[accName(accountId)?.type ?? 'bank'], text: accName(accountId)?.name ?? 'Choose account' },
+                type === 'transfer' && toAccountId ? { icon: 'arrow-forward', text: accName(toAccountId)?.name ?? '' } : null,
+                { icon: 'calendar-outline', text: date === toISODate(new Date()) ? 'Today' : formatShortDate(parseDate(date)) },
+              ]
+                .filter((x): x is { icon: string; text: string } => !!x)
+                .map((x) => (
+                  <View key={x.icon + x.text} style={{ flexDirection: 'row', gap: 4, alignItems: 'center', backgroundColor: '#ffffff1f', borderRadius: 999, paddingHorizontal: 10, paddingVertical: 4 }}>
+                    <Icon name={x.icon} size={12} color="#fff" />
+                    <Text style={{ color: '#fff', fontSize: 12, fontWeight: '600' }} numberOfLines={1}>{x.text}</Text>
+                  </View>
+                ))}
+            </View>
           </View>
         </View>
 
@@ -386,16 +405,16 @@ export default function AddTransaction() {
               <View style={rowStyle(true)}>
                 <Tile icon={type === 'income' ? 'briefcase-outline' : 'storefront-outline'} color="#C9671C" />
                 <View style={{ flex: 1 }}>
-                  <Text style={smallLabel}>{type === 'income' ? 'From' : 'Shop or description'}</Text>
+                  <Text style={smallLabel}>{type === 'income' ? 'Who paid you?' : 'Where did you spend?'}</Text>
                 <TextInput
                   value={merchant}
                   onChangeText={onShop}
                   onFocus={() => setShopFocus(true)}
                   onBlur={() => setTimeout(() => setShopFocus(false), 200)}
-                  placeholder={type === 'income' ? 'e.g. Employer' : 'Shop or what it was for'}
+                  placeholder={type === 'income' ? 'Employer, client…' : 'Shop, place or what it was for'}
                   placeholderTextColor={colors.muted}
                   accessibilityLabel={type === 'income' ? 'From (payer)' : 'Shop / merchant'}
-                  style={{ minWidth: 0, fontSize: 16, fontWeight: '700', color: colors.text, paddingVertical: 2 }}
+                  style={[{ minWidth: 0, fontSize: 16, fontWeight: '600', color: colors.text, paddingVertical: 2 }, NO_OUTLINE]}
                 />
                 </View>
               </View>
@@ -410,10 +429,13 @@ export default function AddTransaction() {
                   </View>
                 </Pressable>
               ))}
-              <FormRow label={t('Category')} value={cat ? cat.name : 'Choose'} icon={cat?.icon ?? 'pricetag-outline'} color={cat?.color ?? '#5B6B7A'} badge={catAuto ? 'Auto' : undefined} onPress={() => setSheet('category')} />
+              <FormRow label="What was it for?" value={cat ? cat.name : 'Pick a category'} icon={cat?.icon ?? 'pricetag-outline'} color={cat?.color ?? '#5B6B7A'} badge={catAuto ? 'Auto' : undefined} onPress={() => setSheet('category')} />
               <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={{ gap: 6, paddingHorizontal: 14, paddingBottom: 10 }}>
                 {quick.map((c) => (
-                  <Chip key={c.id} label={c.name.split(/ [&,]/)[0]} icon={c.icon} color={c.color} selected={categoryId === c.id} onPress={() => pickCategory(c.id)} />
+                  <Pressable key={c.id} onPress={() => pickCategory(c.id)} accessibilityRole="button" accessibilityState={{ selected: categoryId === c.id }} style={{ flexDirection: 'row', alignItems: 'center', gap: 5, paddingHorizontal: 12, paddingVertical: 7, borderRadius: 999, backgroundColor: categoryId === c.id ? c.color : `${c.color}1f` }}>
+                    <Icon name={c.icon} size={14} color={categoryId === c.id ? '#fff' : c.color} />
+                    <Text style={{ color: categoryId === c.id ? '#fff' : colors.text, fontSize: 13, fontWeight: '600' }}>{c.name.split(/ [&,]/)[0]}</Text>
+                  </Pressable>
                 ))}
                 <Chip label="More…" icon="grid-outline" onPress={() => setSheet('category')} />
               </ScrollView>
@@ -584,7 +606,9 @@ export default function AddTransaction() {
 // Hero colours per type, same as the Home tiles (Expenses red, Income green, transfers blue).
 const TYPE_GRADIENT: Record<TxnType, string[]> = { expense: ['#7A1F33', '#C2414F'], income: ['#0B5D3B', '#14915F'], transfer: ['#123C7A', '#2F6FC4'] };
 const heroIcon = { width: 36, height: 36, borderRadius: 18, backgroundColor: '#ffffff1f', alignItems: 'center' as const, justifyContent: 'center' as const };
-const smallLabel = { color: colors.muted, fontSize: 11, fontWeight: '700' as const, letterSpacing: 0.3 };
+const smallLabel = { color: colors.muted, fontSize: 12, fontWeight: '500' as const };
+// Web shows a focus box around text inputs; phones don't. Hide it so the form looks the same everywhere.
+const NO_OUTLINE = (Platform.OS === 'web' ? { outlineStyle: 'none' } : {}) as object;
 const rowStyle = (first: boolean) => ({ flexDirection: 'row' as const, alignItems: 'center' as const, gap: 12, paddingHorizontal: 14, paddingVertical: 11, borderTopWidth: first ? 0 : 1, borderTopColor: colors.border });
 
 /** Rounded gradient tile with a white icon, as on the More tab. */
@@ -604,7 +628,7 @@ function FormRow({ label, value, icon, color, badge, onPress }: { label: string;
       <Tile icon={icon} color={color} />
       <View style={{ flex: 1 }}>
         <Text style={smallLabel}>{label}</Text>
-        <Text style={{ color: value === 'Choose' ? colors.muted : colors.text, fontSize: 16, fontWeight: '700' }} numberOfLines={1}>{value}</Text>
+        <Text style={{ color: value.startsWith('Pick') || value === 'Choose' ? colors.muted : colors.text, fontSize: 16, fontWeight: '600' }} numberOfLines={1}>{value}</Text>
       </View>
       {badge ? (
         <View style={{ backgroundColor: colors.successSoft, borderRadius: 999, paddingHorizontal: 8, paddingVertical: 2, flexDirection: 'row', gap: 3, alignItems: 'center' }}>
