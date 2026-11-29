@@ -208,7 +208,7 @@ export default function Transactions() {
             {day ? <Chip label="Show the whole cycle" icon="close" onPress={() => setDay('')} /> : <Text style={styles.hint}>Tap a date to see that day. Red dot = money spent.</Text>}
           </View>
         ) : null}
-        {/* Spending pulse: totals plus one bar per day of the cycle */}
+        {/* Totals for the period, plus a one-line daily pulse */}
         <View style={{ borderRadius: 18, overflow: 'hidden' }}>
           <GradientBg id="txbg" />
           <View pointerEvents="none" style={{ position: 'absolute', width: 160, height: 160, borderRadius: 80, backgroundColor: '#ffffff10', top: -70, right: -50 }} />
@@ -232,13 +232,6 @@ export default function Transactions() {
             </View>
             {showPulse ? (
               <>
-                <View style={{ flexDirection: 'row', alignItems: 'flex-end', height: 44, gap: 2 }}>
-                  {cycleDays.map((d) => (
-                    <Pressable key={d.iso} onPress={() => !d.future && setDay(d.iso)} accessibilityRole="button" accessibilityLabel={`${formatDate(d.iso)}: ${money(d.spent)}`} style={{ flex: 1, height: '100%', justifyContent: 'flex-end' }}>
-                      <View style={{ height: `${d.future ? 6 : Math.max(6, (d.spent / maxDay) * 100)}%`, borderRadius: 3, backgroundColor: d.iso === todayIso ? '#FFD978' : d.future ? '#ffffff1a' : d.spent > avgDay * 1.5 ? '#FF9E8A' : '#ffffff8c' }} />
-                    </Pressable>
-                  ))}
-                </View>
                 <Text style={{ color: '#ffffffd9', fontSize: 12, textAlign: 'center' }}>
                   {todaySpent !== undefined ? `Today ${money(todaySpent)} · ` : ''}usually {money(Math.round(avgDay))} a day{daysLeft ? ` · ${daysLeft} day${daysLeft === 1 ? '' : 's'} left` : ''}
                 </Text>
