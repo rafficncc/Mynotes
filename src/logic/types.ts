@@ -373,7 +373,7 @@ export interface Settings {
   payCardsInFull: boolean;
   onboarded: boolean;
   /** How Premium was bought: a yearly plan is re-checked with the store, lifetime is kept. */
-  premiumPlan?: 'lifetime' | 'yearly';
+  premiumPlan?: 'lifetime' | 'yearly' | 'monthly';
   /** The family's own Money Vault topics; a new group name makes a new group. */
   vaultCustom?: { key: string; group: string; label: string }[];
   /** Money Vault categories the family doesn't have. */
@@ -385,6 +385,10 @@ export interface Settings {
   /** Automatic monthly top-up of the emergency fund. */
   /** Premium: back up to Google Drive once a day automatically */
   autoBackup?: boolean;
+  firstName?: string;
+  lastName?: string;
+  /** Show the one-time quick tour (set when first-time setup finishes) */
+  tourPending?: boolean;
   /** The one-week Premium trial offer on Home was dismissed */
   trialOfferSeen?: boolean;
   emergencyAuto?: { amount: number; day: number; fromId: string; toId: string; last?: string };

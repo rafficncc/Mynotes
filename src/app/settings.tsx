@@ -218,7 +218,7 @@ export default function Settings() {
         )}
       </Card>
 
-      <SectionTitle title={t('Google account & backup')} />
+      <SectionTitle title={t('Google Drive backup')} />
       <Card>
         <GoogleBackupPanel />
       </Card>
@@ -235,7 +235,7 @@ export default function Settings() {
 
       <SectionTitle title={t('More')} />
       <Card>
-        <ListItem icon="diamond-outline" iconColor={colors.accent} title={s.premium ? 'Premium – active' : 'FamilyFin Premium'} subtitle={s.premium ? 'Thank you!' : 'Yearly or lifetime plan'} onPress={() => router.push('/premium')} />
+        <ListItem icon="diamond-outline" iconColor={colors.accent} title={s.premium ? 'Premium – active' : 'FamilyFin Premium'} subtitle={s.premium ? 'Thank you!' : 'Monthly, yearly or lifetime plan'} onPress={() => router.push('/premium')} />
         <ListItem icon="pricetags-outline" title={t('Categories')} subtitle="Add your own categories" onPress={() => router.push('/categories')} />
         <Row>
           <View style={{ flex: 1 }}>
@@ -246,11 +246,18 @@ export default function Settings() {
         </Row>
       </Card>
 
+      <SectionTitle title="Help" />
+      <Card>
+        <ListItem icon="map-outline" title="Replay the quick tour" subtitle="A 30-second walk through the app" onPress={() => { updateSettings({ tourPending: true }); router.navigate('/'); }} />
+        <ListItem icon="bug-outline" title="Report a bug" subtitle="Something not working? Tell us by email" onPress={() => router.push('/bug')} />
+      </Card>
+
       <SectionTitle title={t('Your data')} />
       <Card>
         <Text style={styles.itemSub}>
           {data.transactions.length} transactions · {data.accounts.length} accounts. Stored on this phone{data.google?.lastBackup ? ' and in your Google Drive backup' : ''}.
         </Text>
+        <Button title="Import transactions (CSV)" variant="secondary" icon="cloud-download-outline" onPress={() => router.push('/import')} />
         <Button title="Export transactions (CSV)" variant="secondary" icon="download-outline" onPress={() => shareFile(`familyfin-transactions-${today}.csv`, transactionsToCsv(data), 'text/csv')} />
         <Text style={styles.hint}>Opens in Excel or Google Sheets. Good for tax time or your accountant.</Text>
         <Button title="Share backup file (JSON)" variant="secondary" icon="share-outline" onPress={() => shareFile(`familyfin-backup-${today}.json`, JSON.stringify({ ...data, google: undefined, app: 'FamilyFin', savedAt: new Date().toISOString() }), 'application/json')} />

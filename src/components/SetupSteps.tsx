@@ -1,8 +1,8 @@
 import { router } from 'expo-router';
 import { useState } from 'react';
 import { Pressable, Text, View } from 'react-native';
-import { ask } from '../components/Dialog';
-import { Button, Card, Field, Icon, ListItem, ProgressBar, Row, Screen, styles } from '../components/ui';
+import { ask } from './Dialog';
+import { Button, Card, Field, Icon, ListItem, ProgressBar, Row, styles } from './ui';
 import { t } from '../i18n';
 import { toISODate } from '../logic/dates';
 import { accountLimitReached, FREE_PER_CATEGORY } from '../logic/region';
@@ -13,8 +13,8 @@ const STEPS = ['salary', 'payday', 'cash', 'cards', 'rent'] as const;
 type Step = (typeof STEPS)[number];
 const DAYS = Array.from({ length: 28 }, (_, i) => i + 1);
 
-/** First-time setup: the few things that make every screen useful from day one. */
-export default function Setup() {
+/** Optional accounts part of first-time setup: the few things that make every screen useful from day one. */
+export function SetupSteps({ onDone }: { onDone: () => void }) {
   const store = useStore();
   const [step, setStep] = useState<Step>('salary');
   const [bankName, setBankName] = useState('Salary account');
@@ -27,7 +27,7 @@ export default function Setup() {
   const [rentDay, setRentDay] = useState('5');
   const index = STEPS.indexOf(step);
 
-  const next = () => (index < STEPS.length - 1 ? setStep(STEPS[index + 1]) : finish());
+  const next = () => (index < STEPS.length - 1 ? setStep(STEPS[index + 1]) : onDone());
 
   const saveAndNext = () => {
     if (step === 'salary' && bankName.trim()) {
@@ -62,17 +62,12 @@ export default function Setup() {
     setCard({ name: '', billingDay: '', dueDay: '', limit: '', outstanding: '' });
   };
 
-  const finish = () => {
-    store.updateSettings({ onboarded: true });
-    router.replace('/');
-  };
-
   return (
-    <Screen>
-      <ProgressBar value={(index + 1) / STEPS.length} plain />
-      <Text style={styles.hint}>
-        {index + 1} / {STEPS.length}
-      </Text>
+    <View style={{ gap: 12 }}>
+      <Row>
+        <View style={{ flex: 1 }}><ProgressBar value={(index + 1) / STEPS.length} plain /></View>
+        <Text style={styles.hint}>Accounts {index + 1} / {STEPS.length}</Text>
+      </Row>
 
       {step === 'salary' ? (
         <Card>
@@ -144,7 +139,8 @@ export default function Setup() {
       <Row>
         {index > 0 ? <View style={{ flex: 1 }}><Button title={t('Back')} variant="secondary" onPress={() => setStep(STEPS[index - 1])} /></View> : null}
         <View style={{ flex: 1 }}><Button title={t('Skip')} variant="secondary" onPress={next} /></View>
+        <View style={{ flex: 1 }}><Button title="Skip all" variant="secondary" onPress={onDone} /></View>
       </Row>
-    </Screen>
+    </View>
   );
 }

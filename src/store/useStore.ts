@@ -34,6 +34,8 @@ interface Actions {
   updateAccount: (id: string, patch: Partial<Account>) => void;
   deleteAccount: (id: string) => void;
   addTransaction: (t: New<Transaction>) => string;
+  /** Adds many at once (CSV import) in a single save. */
+  addTransactions: (list: New<Transaction>[]) => void;
   updateTransaction: (id: string, patch: Partial<Transaction>) => void;
   /** Moves to the recycle bin (restorable for 30 days). */
   deleteTransaction: (id: string) => void;
@@ -125,6 +127,8 @@ export const useStore = create<Store>()(
         });
         return id;
       },
+      addTransactions: (list) =>
+        set((s) => ({ transactions: [...list.map((t) => ({ ...t, id: uid(), createdAt: now() })), ...s.transactions] })),
       updateTransaction: (id, patch) =>
         set((s) => ({ transactions: s.transactions.map((t) => (t.id === id ? { ...t, ...patch } : t)) })),
       deleteTransaction: (id) =>

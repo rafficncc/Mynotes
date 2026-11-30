@@ -1,4 +1,5 @@
 import { Redirect } from 'expo-router';
+import { Tour } from '../../components/Tour';
 import { t } from '../../i18n';
 import { Tabs } from 'expo-router/js-tabs';
 import { useQuickActionRouting } from 'expo-quick-actions/router';
@@ -24,23 +25,23 @@ export default function TabsLayout() {
   if (!hydrated) return null;
   if (!data.settings.onboarded) return <Redirect href="/welcome" />;
   return (
-    <Tabs
-      screenOptions={{
-        tabBarActiveTintColor: colors.primary,
-        tabBarInactiveTintColor: colors.muted,
-        headerStyle: { backgroundColor: colors.card },
-        headerTitleStyle: { fontWeight: '700' },
-      }}
-    >
-      <Tabs.Screen name="index" options={tab('home-outline', t('Home'))} />
-      <Tabs.Screen name="transactions" options={tab('list-outline', t('Transactions'))} />
-      <Tabs.Screen
-        name="actions"
-        options={{ ...tab('checkbox-outline', t('Actions')), tabBarBadge: pending > 0 ? pending : undefined }}
-      />
-      <Tabs.Screen name="insights" options={tab('bulb-outline', t('Insights'))} />
-      <Tabs.Screen name="cards" options={tab('card-outline', t('Cards'))} />
-      <Tabs.Screen name="more" options={tab('grid-outline', t('More'))} />
-    </Tabs>
+    <>
+      <Tabs
+        screenOptions={{
+          tabBarActiveTintColor: colors.primary,
+          tabBarInactiveTintColor: colors.muted,
+          headerStyle: { backgroundColor: colors.card },
+          headerTitleStyle: { fontWeight: '700' },
+        }}
+      >
+        <Tabs.Screen name="index" options={tab('home-outline', t('Home'))} />
+        <Tabs.Screen name="transactions" options={tab('list-outline', t('Transactions'))} />
+        <Tabs.Screen name="actions" options={{ ...tab('checkbox-outline', t('Actions')), tabBarBadge: pending > 0 ? pending : undefined }} />
+        <Tabs.Screen name="insights" options={tab('bulb-outline', t('Insights'))} />
+        <Tabs.Screen name="cards" options={tab('card-outline', t('Cards'))} />
+        <Tabs.Screen name="more" options={tab('grid-outline', t('More'))} />
+      </Tabs>
+      <Tour />
+    </>
   );
 }

@@ -1,0 +1,179 @@
+import { autoCategory } from './autofill';
+import { normalize } from './text';
+import type { Category, Transaction, TxnType } from './types';
+
+/** CSV columns FamilyFin can use. */
+export type Field = 'date' | 'amount' | 'debit' | 'credit' | 'description' | 'category' | 'type' | 'note';
+export type Mapping = Partial<Record<Field, number>>;
+/** With one amount column and no type column: what a plus amount means. */
+export type Sign = 'minus_is_expense' | 'all_expense' | 'all_income';
+
+/** Splits CSV text into rows. Handles quotes, "" escapes, line breaks in quotes, and , ; or tab separators. */
+export function parseCsv(text: string): string[][] {
+  const src = text.replace(/^﻿/, '');
+  const firstLine = src.split(/\r?\n/, 1)[0] ?? '';
+  const count = (c: string) => firstLine.split(c).length;
+  const sep = [',', ';', '\t'].sort((a, b) => count(b) - count(a))[0];
+  const rows: string[][] = [];
+  let row: string[] = [];
+  let cell = '';
+  let quoted = false;
+  for (let i = 0; i < src.length; i++) {
+    const c = src[i];
+    if (quoted) {
+      if (c === '"' && src[i + 1] === '"') {
+        cell += '"';
+        i++;
+      } else if (c === '"') quoted = false;
+      else cell += c;
+    } else if (c === '"') quoted = true;
+    else if (c === sep) {
+      row.push(cell);
+      cell = '';
+    }
+    else if (c === '\n' || c === '\r') {
+      if (c === '\r' && src[i + 1] === '\n') i++;
+      row.push(cell);
+      if (row.some((x) => x.trim())) rows.push(row.map((x) => x.trim()));
+      row = [];
+      cell = '';
+    } else cell += c;
+  }
+  row.push(cell);
+  if (row.some((x) => x.trim())) rows.push(row.map((x) => x.trim()));
+  return rows;
+}
+
+const HINTS: [Field, RegExp][] = [
+  ['date', /date|time|day|when/],
+  ['debit', /debit|withdraw|paid out|money out|spent|^dr$/],
+  ['credit', /credit|deposit|paid in|money in|received|^cr$/],
+  ['amount', /amount|amt|value|sum|price|total|inr|aed|usd/],
+  ['type', /type|income.?expense|kind|transaction type/],
+  ['category', /categ|group|tag/],
+  ['description', /desc|merchant|payee|shop|narration|particular|details|title|name|memo/],
+  ['note', /note|remark|comment/],
+];
+
+/** Guesses which column is which from the header names. */
+export function guessMapping(header: string[]): Mapping {
+  const m: Mapping = {};
+  header.forEach((h, i) => {
+    const k = h.toLowerCase();
+    const hit = HINTS.find(([f, re]) => m[f] === undefined && re.test(k));
+    if (hit) m[hit[0]] = i;
+  });
+  return m;
+}
+
+const MONTHS = ['jan', 'feb', 'mar', 'apr', 'may', 'jun', 'jul', 'aug', 'sep', 'oct', 'nov', 'dec'];
+const iso = (y: number, m: number, d: number) => (m >= 1 && m <= 12 && d >= 1 && d <= 31 ? `${y < 100 ? 2000 + y : y}-${String(m).padStart(2, '0')}-${String(d).padStart(2, '0')}` : null);
+
+/** Day-first unless the file shows month-first (a middle number above 12), as banks in India and the Gulf write dates. */
+export function dayFirst(values: string[]): boolean {
+  for (const v of values) {
+    const p = v.match(/^(\d{1,2})[/.-](\d{1,2})[/.-]\d{2,4}/);
+    if (p && +p[1] > 12) return true;
+    if (p && +p[2] > 12) return false;
+  }
+  return true;
+}
+
+/** Reads 2026-11-12, 12/11/2026, 12-11-26, 12 Nov 2026, Nov 12, 2026 (time parts ignored). */
+export function parseDateText(v: string, dmy = true): string | null {
+  const s = v.trim().toLowerCase();
+  let p = s.match(/^(\d{4})[/.-](\d{1,2})[/.-](\d{1,2})/);
+  if (p) return iso(+p[1], +p[2], +p[3]);
+  p = s.match(/^(\d{1,2})[/.-](\d{1,2})[/.-](\d{2,4})/);
+  if (p) return dmy ? iso(+p[3], +p[2], +p[1]) : iso(+p[3], +p[1], +p[2]);
+  p = s.match(/^(\d{1,2})[\s-]+([a-z]{3})[a-z]*[\s,-]+(\d{2,4})/);
+  if (p && MONTHS.includes(p[2])) return iso(+p[3], MONTHS.indexOf(p[2]) + 1, +p[1]);
+  p = s.match(/^([a-z]{3})[a-z]*\s+(\d{1,2}),?\s+(\d{4})/);
+  if (p && MONTHS.includes(p[1])) return iso(+p[3], MONTHS.indexOf(p[1]) + 1, +p[2]);
+  return null;
+}
+
+/** "₹1,234.50" → 1234.5, "(450)" or "450 Dr" → -450, "" → null. Comma decimals ("12,50") are read as 12.5. */
+export function parseAmount(v: string): number | null {
+  let s = v.trim();
+  if (!s) return null;
+  const neg = /^\(.*\)$/.test(s) || /^-/.test(s) || /\bdr\.?$/i.test(s) || /-$/.test(s);
+  s = s.replace(/[^\d.,]/g, '');
+  if (/,\d{1,2}$/.test(s) && !s.includes('.')) s = s.replace(/\./g, '').replace(',', '.');
+  else s = s.replace(/,/g, '');
+  const n = parseFloat(s);
+  return Number.isFinite(n) ? (neg ? -n : n) : null;
+}
+
+const typeOf = (v: string): TxnType | null => {
+  const s = v.toLowerCase();
+  if (/transfer/.test(s)) return 'transfer';
+  if (/income|credit|deposit|^cr|receiv|refund|salary/.test(s)) return 'income';
+  if (/expense|debit|withdraw|^dr|spend|payment|purchase/.test(s)) return 'expense';
+  return null;
+};
+
+export interface ImportResult {
+  txns: Omit<Transaction, 'id' | 'createdAt'>[];
+  duplicates: number;
+  transfers: number;
+  bad: number;
+}
+
+/** Turns CSV rows (header excluded) into FamilyFin entries for one account, skipping rows already in the app. */
+export function buildImport(
+  rows: string[][],
+  m: Mapping,
+  opts: { accountId: string; sign: Sign; categories: Category[]; existing: Transaction[] },
+): ImportResult {
+  const dmy = dayFirst(m.date === undefined ? [] : rows.map((r) => r[m.date!] ?? ''));
+  const key = (date: string, amount: number, desc: string) => `${date}|${amount.toFixed(2)}|${normalize(desc)}`;
+  const seen = new Set(opts.existing.map((t) => key(t.date, t.amount, t.merchant ?? t.note ?? '')));
+  const out: ImportResult = { txns: [], duplicates: 0, transfers: 0, bad: 0 };
+  const cell = (r: string[], f: Field) => (m[f] === undefined ? '' : (r[m[f]!] ?? ''));
+  for (const r of rows) {
+    const date = parseDateText(cell(r, 'date'), dmy);
+    let amount: number | null = null;
+    let type: TxnType | null = typeOf(cell(r, 'type'));
+    const debit = parseAmount(cell(r, 'debit'));
+    const credit = parseAmount(cell(r, 'credit'));
+    if (debit) {
+      amount = Math.abs(debit);
+      type ??= 'expense';
+    } else if (credit) {
+      amount = Math.abs(credit);
+      type ??= 'income';
+    } else {
+      const a = parseAmount(cell(r, 'amount'));
+      if (a !== null && a !== 0) {
+        amount = Math.abs(a);
+        type ??= opts.sign === 'all_expense' ? 'expense' : opts.sign === 'all_income' ? 'income' : a < 0 ? 'expense' : 'income';
+      }
+    }
+    if (!date || !amount) {
+      out.bad++;
+      continue;
+    }
+    if (type === 'transfer') {
+      out.transfers++;
+      continue;
+    }
+    const kind = type ?? 'expense';
+    const desc = cell(r, 'description');
+    const k = key(date, amount, desc);
+    if (seen.has(k)) {
+      out.duplicates++;
+      continue;
+    }
+    seen.add(k);
+    const catName = normalize(cell(r, 'category'));
+    const fits = (c: Category) => (kind === 'income' ? c.kind === 'income' : c.kind !== 'income');
+    const cat =
+      (catName && opts.categories.find((c) => fits(c) && normalize(c.name) === catName)) ||
+      (catName && opts.categories.find((c) => fits(c) && (normalize(c.name).includes(catName) || catName.includes(normalize(c.name).split(' ')[0]))));
+    const categoryId = cat ? cat.id : (autoCategory(desc || catName, opts.existing, opts.categories, kind) ?? (kind === 'income' ? 'other_income' : 'other'));
+    const note = [cell(r, 'note'), !cat && catName ? cell(r, 'category') : ''].filter(Boolean).join(' · ');
+    out.txns.push({ type: kind, amount, date, accountId: opts.accountId, categoryId, merchant: desc || undefined, note: note || undefined });
+  }
+  return out;
+}

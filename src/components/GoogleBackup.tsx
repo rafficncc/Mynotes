@@ -117,9 +117,9 @@ export function GoogleBackupPanel() {
   if (!google) {
     return (
       <View style={{ gap: 8 }}>
-        <Text style={styles.itemSub}>Sign in to back up to your Google Drive and restore on a new phone.</Text>
+        <Text style={styles.itemSub}>Google is used only to back up your data to your own Google Drive, and to restore it on a new phone. FamilyFin can’t see your other files or emails.</Text>
         {autoRow}
-        <GoogleConnectButton />
+        <GoogleConnectButton title="Connect Google Drive" />
       </View>
     );
   }
@@ -174,14 +174,19 @@ export function GoogleBackupPanel() {
           </Text>
         </View>
       </Row>
+      <Text style={styles.hint}>{premium ? 'Used only for backup. FamilyFin can’t see your other Drive files.' : 'Google Drive backup is part of Premium. Restoring a backup is always free.'}</Text>
       {autoRow}
       {valid ? (
         <>
-          <Button title={busy === 'backup' ? 'Backing up…' : 'Back up to Google Drive'} icon="cloud-upload-outline" disabled={!!busy} onPress={backup} />
+          {premium ? (
+            <Button title={busy === 'backup' ? 'Backing up…' : 'Back up to Google Drive'} icon="cloud-upload-outline" disabled={!!busy} onPress={backup} />
+          ) : (
+            <Button title="Back up to Google Drive 💎" icon="diamond-outline" onPress={() => router.push('/premium')} />
+          )}
           <Button title={busy === 'restore' ? 'Checking…' : 'Restore from Google Drive'} variant="secondary" icon="cloud-download-outline" disabled={!!busy} onPress={restore} />
         </>
       ) : (
-        <GoogleConnectButton title="Sign in again to back up" />
+        <GoogleConnectButton title="Connect Google Drive again" />
       )}
       <Button title="Disconnect Google account" variant="danger" icon="log-out-outline" onPress={() => setGoogle(undefined)} />
     </View>

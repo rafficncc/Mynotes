@@ -37,11 +37,11 @@ function StartupTasks() {
     const bg = AppState.addEventListener('change', (st) => st === 'background' && runAutoBackup());
     // Web preview only (flag set by the preview build script): always open with Premium on, even with older saved data.
     if (process.env.EXPO_PUBLIC_PREVIEW_PREMIUM === '1' && !useStore.getState().settings.premium) useStore.getState().updateSettings({ premium: true });
-    // Yearly plans end when not renewed; a reinstall gets Premium back from the store.
+    // Monthly and yearly plans end when not renewed; a reinstall gets Premium back from the store.
     ownedPlan().then((owned) => {
       const st = useStore.getState();
-      if (owned === 'none' && st.settings.premiumPlan === 'yearly') st.updateSettings({ premium: false, premiumPlan: undefined });
-      else if ((owned === 'lifetime' || owned === 'yearly') && !st.settings.premium) st.updateSettings({ premium: true, premiumPlan: owned });
+      if (owned === 'none' && (st.settings.premiumPlan === 'yearly' || st.settings.premiumPlan === 'monthly')) st.updateSettings({ premium: false, premiumPlan: undefined });
+      else if (owned && owned !== 'none' && !st.settings.premium) st.updateSettings({ premium: true, premiumPlan: owned });
     });
     const cutoff = Date.now() - 30 * 86400000;
     useStore.getState().trash.filter((t) => new Date(t.deletedAt ?? 0).getTime() < cutoff).forEach((t) => deletePhoto(t.photoUri));
@@ -134,13 +134,14 @@ const screens: [string, string, boolean?][] = [
   ['afford', 'Can I afford it?'],
   ['week', 'Where did it go?'],
   ['split', 'Who pays what'],
+  ['bug', 'Report a bug'],
+  ['import', 'Import from CSV'],
   ['emergency', 'Emergency fund'],
   ['debts', t('Debt payoff planner')],
   ['reports', t('Reports')],
   ['year', t('Year in review')],
   ['challenges', t('Challenges & badges')],
   ['voice', t('Voice entry')],
-  ['setup', 'FamilyFin'],
   ['security', t('Security & privacy')],
 ];
 

@@ -71,7 +71,8 @@
       ],
       "expo-quick-actions",
       "expo-iap",
-      "./plugins/optional-portrait"
+      "./plugins/optional-portrait",
+      "expo-mail-composer"
     ],
     "extra": {
       "google": {

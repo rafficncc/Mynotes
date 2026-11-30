@@ -1,14 +1,14 @@
-import { router } from 'expo-router';
-import { useMemo, useState } from 'react';
+import { router, useNavigation } from 'expo-router';
+import { useEffect, useMemo, useState } from 'react';
 import { Pressable, Text, useWindowDimensions, View } from 'react-native';
 import Svg, { Circle } from 'react-native-svg';
 import { GradientBg } from '../../components/GradientBg';
 import { BarChart, HBars } from '../../components/charts';
 import { inMonth } from '../../logic/analytics';
 import { TipCard } from '../../components/TipCard';
-import { Button, Card, Chip, ChipRow, Empty, Field, Icon, ProgressBar, Row, Screen, SectionTitle, styles } from '../../components/ui';
-import { cardCycleInfo, goldenWindow, isCreditCardConfigured, recommendCards } from '../../logic/creditCard';
-import { addDays, formatShortDate, toISODate } from '../../logic/dates';
+import { Button, Card, Chip, ChipRow, Empty, Field, HeaderAdd, Icon, ProgressBar, Row, Screen, SectionTitle, styles } from '../../components/ui';
+import { cardCycleInfo, goldenWindow, isCreditCardConfigured, recommendCards, type CardRecommendation } from '../../logic/creditCard';
+import { addDays, diffDays, formatShortDate, toISODate } from '../../logic/dates';
 import { estimatedRewards } from '../../logic/trackers';
 import { useAppData, useBalances, useCycle, useMoney } from '../../store/hooks';
 import { colors } from '../../theme';
@@ -57,6 +57,8 @@ export default function SmartCard() {
   const [amount, setAmount] = useState('');
   const [whenDays, setWhenDays] = useState(0);
   const on = new Date();
+  const navigation = useNavigation();
+  useEffect(() => navigation.setOptions({ headerRight: () => <HeaderAdd label="Add card" onPress={() => router.push('/account-form?type=credit_card')} /> }), [navigation]);
 
   const allCards = data.accounts.filter((a) => a.type === 'credit_card' && !a.archived);
   const cards = allCards.filter(isCreditCardConfigured);
@@ -80,6 +82,13 @@ export default function SmartCard() {
     const spend = allCards.map((c, idx) => ({ label: c.name, value: Math.round(cycleTxns.filter((t) => t.type === 'expense' && t.accountId === c.id).reduce((s2, t) => s2 + t.amount, 0)), color: CARD_LOOKS[idx % CARD_LOOKS.length][1] }));
     return { outstanding, due, limit, available, util: limit ? outstanding / limit : null, spend };
   }, [infos, data.transactions, cycle.key, cycle.startDay]); // eslint-disable-line react-hooks/exhaustive-deps
+
+  // Plain-English reasons for a card's rank
+  const cardReasons = (r: CardRecommendation) => [
+    r.sinceBill <= 5 ? `✨ Billed ${r.sinceBill === 0 ? 'today' : `${r.sinceBill} day${r.sinceBill === 1 ? '' : 's'} ago`}, the best time to use it` : r.freeDays < 25 ? `Bill comes in ${diffDays(r.statementDate, purchaseDate)} days, so less time to pay` : `Billed ${r.sinceBill} days ago`,
+    ...(r.utilAfter > 0.3 ? [`⚠️ Would use ${Math.round(r.utilAfter * 100)}% of its limit (keep under 30%)`] : r.utilAfter ? [`${Math.round(r.utilAfter * 100)}% of limit used after this`] : []),
+    ...(r.account.rewardRate ? [amt ? `🎁 About ${money((amt * r.account.rewardRate) / 100)} back in rewards` : `🎁 ${r.account.rewardRate}% rewards`] : []),
+  ];
 
   if (allCards.length === 0) {
     return (
@@ -119,13 +128,9 @@ export default function SmartCard() {
         </Row>
       </View>
 
-      <Card>
+      <Card style={{ gap: 10 }}>
         <Text style={styles.itemTitle}>Which card should I use?</Text>
-        <Row style={{ alignItems: 'flex-end' }}>
-          <View style={{ flex: 1 }}>
-            <Field label="Purchase amount (optional)" value={amount} onChangeText={setAmount} keyboardType="decimal-pad" placeholder="e.g. 25000" />
-          </View>
-        </Row>
+        <Field label="How much will you spend? (optional)" value={amount} onChangeText={setAmount} keyboardType="decimal-pad" placeholder="e.g. 25000" />
         <ChipRow>
           {WHEN.map((w) => (
             <Chip key={w.label} label={w.label} selected={whenDays === w.days} onPress={() => setWhenDays(w.days)} />
@@ -134,29 +139,51 @@ export default function SmartCard() {
         {recs.length === 0 ? (
           <Text style={[styles.insightText, { color: colors.danger }]}>No card has enough available limit for this amount.</Text>
         ) : (
-          recs.map((r, i) => (
-            <View
-              key={r.account.id}
-              style={{ padding: 12, borderRadius: 12, backgroundColor: i === 0 ? colors.successSoft : colors.bg, gap: 2 }}
-            >
-              <Row style={{ justifyContent: 'space-between' }}>
-                <Row>
-                  {i === 0 ? <Icon name="trophy" color={colors.success} size={18} /> : null}
-                  <Text style={styles.itemTitle}>{r.account.name}</Text>
+          <>
+            {/* The winner, as a card-coloured box */}
+            {(() => {
+              const r = recs[0];
+              const look = CARD_LOOKS[allCards.findIndex((c) => c.id === r.account.id) % CARD_LOOKS.length];
+              return (
+                <View style={{ borderRadius: 18, overflow: 'hidden' }}>
+                  <GradientBg id={`best${r.account.id}`} colors={look} />
+                  <View style={{ padding: 16, gap: 6 }}>
+                    <Text style={{ color: '#FFD978', fontSize: 12, fontWeight: '900', letterSpacing: 1 }}>🏆 BEST CARD {WHEN.find((w) => w.days === whenDays)?.label.toUpperCase()}</Text>
+                    <Text style={{ color: '#fff', fontSize: 20, fontWeight: '900' }} numberOfLines={1}>{r.account.name}</Text>
+                    <Row style={{ alignItems: 'flex-end', gap: 6 }}>
+                      <Text style={{ color: '#fff', fontSize: 40, fontWeight: '900', letterSpacing: -1 }}>{r.freeDays}</Text>
+                      <Text style={{ color: '#ffffffd9', fontSize: 14, fontWeight: '700', marginBottom: 8 }}>days to pay, interest-free</Text>
+                    </Row>
+                    <Text style={{ color: '#ffffffd9', fontSize: 13 }}>Bill on {formatShortDate(r.statementDate)} · pay by {formatShortDate(r.dueDate)}</Text>
+                    {cardReasons(r).map((x) => (
+                      <Text key={x} style={{ color: '#fff', fontSize: 13 }}>{x}</Text>
+                    ))}
+                    <Pressable
+                      onPress={() => router.push(`/add?type=expense&accountId=${r.account.id}${amt ? `&amount=${amt}` : ''}`)}
+                      accessibilityRole="button"
+                      style={{ alignSelf: 'flex-start', marginTop: 4, backgroundColor: '#fff', borderRadius: 999, paddingHorizontal: 16, paddingVertical: 9 }}
+                    >
+                      <Text style={{ color: look[0], fontWeight: '900' }}>Use this card</Text>
+                    </Pressable>
+                  </View>
+                </View>
+              );
+            })()}
+            {recs.slice(1).map((r) => (
+              <View key={r.account.id} style={{ padding: 12, borderRadius: 14, backgroundColor: colors.bg, gap: 6 }}>
+                <Row style={{ justifyContent: 'space-between' }}>
+                  <Text style={[styles.itemTitle, { flex: 1 }]} numberOfLines={1}>{r.account.name}</Text>
+                  <Text style={styles.itemTitle}>{r.freeDays} days</Text>
                 </Row>
-                <Text style={[styles.itemTitle, { color: i === 0 ? colors.success : colors.text }]}>{r.freeDays} days</Text>
-              </Row>
-              <Text style={styles.itemSub}>
-                Bill on {formatShortDate(r.statementDate)} · pay by {formatShortDate(r.dueDate)}
-                {r.available !== null ? ` · ${money(r.available)} available` : ''}
-                {r.account.rewardRate ? ` · ${r.account.rewardRate}% rewards` : ''}
-              </Text>
-            </View>
-          ))
+                <View style={{ height: 8, borderRadius: 4, backgroundColor: colors.border, overflow: 'hidden' }}>
+                  <View style={{ width: `${Math.min(100, (r.freeDays / Math.max(1, recs[0].freeDays)) * 100)}%`, height: '100%', borderRadius: 4, backgroundColor: colors.info }} />
+                </View>
+                <Text style={styles.hint}>Pay by {formatShortDate(r.dueDate)} · {cardReasons(r).join(' · ')}</Text>
+              </View>
+            ))}
+          </>
         )}
-        <Text style={styles.hint}>
-          Tip: buy big items just after a card’s billing date – that’s when you get the longest time to pay. Always pay the full bill to keep it interest-free.
-        </Text>
+        <Text style={styles.hint}>Tip: buy big items just after a card’s billing date for the longest time to pay. Always pay the full bill to keep it interest-free.</Text>
       </Card>
 
       {missing.length > 0 ? (

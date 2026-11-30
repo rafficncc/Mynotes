@@ -109,7 +109,7 @@ export default function Home() {
   const tileChartW = Math.floor((Math.min(width, 760) - 42) / 2) - 24;
   const budgetPct = view.budgetTotal ? Math.round((view.budgetSpent / view.budgetTotal) * 100) : 0;
   const hour = on.getHours();
-  const me = data.members.find((m) => m.id === data.settings.currentMemberId)?.name;
+  const me = data.members.find((m) => m.id === data.settings.currentMemberId)?.name ?? data.settings.firstName;
   const greeting = `${hour < 12 ? 'Good morning' : hour < 17 ? 'Good afternoon' : 'Good evening'}${me && me !== 'Me' ? `, ${me}` : ''} 👋`;
 
   return (
@@ -233,7 +233,7 @@ export default function Home() {
         ) : null}
 
         {/* This cycle at a glance */}
-        <SectionTitle title={`${cycleText} · ${progress.left} days left`} />
+        <SectionTitle title={`${cycleText} · ${progress.left} day${progress.left === 1 ? '' : 's'} left`} />
         <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 10 }}>
           {tiles.map((x, i) => {
             const good = x.pct === null ? null : x.good === 'up' ? x.pct >= 0 : x.pct <= 0;

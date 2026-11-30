@@ -114,6 +114,10 @@ export interface CardRecommendation {
   statementDate: Date;
   available: number | null;
   reason: string;
+  /** Share of the limit used after this purchase (0 when the card has no limit set) */
+  utilAfter: number;
+  /** Days since the last bill: the bigger, the closer the purchase is to the next bill */
+  sinceBill: number;
 }
 
 /**
@@ -140,7 +144,8 @@ export function recommendCards(
     const parts = [`${freeDays} interest-free days`, `pay by ${toISODate(dueDate)}`];
     if (card.rewardRate) parts.push(`${card.rewardRate}% rewards`);
     if (utilAfter > 0.3) parts.push('utilisation would exceed 30%');
-    recs.push({ account: card, freeDays, dueDate, statementDate, available, reason: parts.join(' · '), score });
+    const sinceBill = diffDays(purchaseDate, lastStatementDate(purchaseDate, card.billingDay!));
+    recs.push({ account: card, freeDays, dueDate, statementDate, available, reason: parts.join(' · '), score, utilAfter, sinceBill });
   }
   recs.sort((a, b) => b.score - a.score);
   return recs.map(({ score: _s, ...r }) => r);

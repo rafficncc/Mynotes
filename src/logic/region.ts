@@ -52,7 +52,7 @@ export function currencyInfo(code: string | undefined): CurrencyInfo {
 /* ------------------------------ Premium pricing ------------------------------ */
 
 /** Premium prices in India. Elsewhere Google Play sets local prices; this is only the offline estimate. */
-export const PREMIUM_PRICES_INR = { lifetime: 1999, yearly: 499 };
+export const PREMIUM_PRICES_INR = { lifetime: 1999, yearly: 499, monthly: 79 };
 /** Free plan: up to 3 accounts in each of these categories. */
 export const FREE_PER_CATEGORY = 3;
 export type LimitCategory = 'savings' | 'credit' | 'investment' | 'other';

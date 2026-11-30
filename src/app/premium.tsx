@@ -1,6 +1,6 @@
 import Constants from 'expo-constants';
 import { router } from 'expo-router';
-import { useEffect, useState } from 'react';
+import { useState } from 'react';
 import { Pressable, Text, View } from 'react-native';
 import { ask } from '../components/Dialog';
 import { GradientBg } from '../components/GradientBg';
@@ -8,7 +8,7 @@ import { Button, Card, Field, Icon, Row, Screen, styles } from '../components/ui
 import * as Crypto from 'expo-crypto';
 import { FREE_PER_CATEGORY, LIMIT_CATEGORIES, limitUsage, premiumPrice } from '../logic/region';
 import { FREE_MONTHLY } from '../logic/premium';
-import { buyPremium, ownedPlan, storePrices, type Plan, type StorePrices } from '../services/purchases';
+import { PlanPicker } from '../components/PlanPicker';
 import { savingsThisYear } from '../logic/savings';
 import { useAppData, useMoney } from '../store/hooks';
 import { useStore } from '../store/useStore';
@@ -21,6 +21,7 @@ const PERKS: [string, string, string][] = [
   ['shield-checkmark-outline', 'Money Vault for your family', 'Keep accounts, nominees and contacts ready for your loved ones.'],
   ['trending-up-outline', 'Investments, gold & insurance', 'Mutual funds, SIPs, stocks, FDs, PPF, gold, policies and net worth trend.'],
   ['document-text-outline', 'Reports & year in review', 'Any dates, month comparison, PDF sharing.'],
+  ['cloud-upload-outline', 'Google Drive backup', 'Back up by hand or automatically every day. Restoring is always free.'],
   ['airplane-outline', 'Money sent home & trips', 'Remittances, events and challenges.'],
 ];
 
@@ -33,9 +34,6 @@ export default function Premium() {
   const settings = useStore((s) => s.settings);
   const accounts = useStore((s) => s.accounts);
   const updateSettings = useStore((s) => s.updateSettings);
-  const [prices, setPrices] = useState<StorePrices | null>(null);
-  const [plan, setPlan] = useState<Plan>('yearly');
-  const [busy, setBusy] = useState(false);
   const [taps, setTaps] = useState(0);
   const [devCode, setDevCode] = useState('');
   const data = useAppData();
@@ -51,64 +49,6 @@ export default function Premium() {
     ask('Premium unlocked', 'Developer access is on for this phone.');
     router.back();
   };
-  useEffect(() => {
-    storePrices().then(setPrices);
-  }, []);
-
-  // Google Play's price in the buyer's own currency; an estimate only where the store isn't available.
-  const label = (p: Plan) => {
-    const store = p === 'yearly' ? prices?.yearly : prices?.lifetime;
-    if (store) return store;
-    // Store reachable but this product isn't live in Play yet
-    return prices ? 'Coming soon' : `≈ ${premiumPrice(settings.currencyCode, p).label}`;
-  };
-
-  const unlock = (p: Plan) => {
-    updateSettings({ premium: true, premiumPlan: p });
-    router.back();
-  };
-
-  const buy = async () => {
-    if (prices && !(plan === 'yearly' ? prices.yearly : prices.lifetime)) {
-      return ask('This plan isn’t available yet', 'This plan isn’t on sale in your country yet. Please choose the other plan or try again later.');
-    }
-    setBusy(true);
-    const result = await buyPremium(plan);
-    setBusy(false);
-    if (result === 'purchased') {
-      unlock(plan);
-      return ask('Thank you!', 'Premium is now active on this phone.');
-    }
-    if (result === 'cancelled') return;
-    if (result === 'unavailable') {
-      // Store billing only works in builds installed from Google Play / TestFlight.
-      return ask(
-        'Store payment not available here',
-        'Purchases work in the app installed from Google Play or TestFlight.' + (allowTestUnlock ? ' For testing, you can unlock Premium on this phone.' : ''),
-        allowTestUnlock ? [{ text: 'Cancel', style: 'cancel' }, { text: 'Unlock for testing', onPress: () => unlock(plan) }] : undefined,
-      );
-    }
-    ask('Purchase failed', /query the product/i.test(result) ? 'Google Play couldn’t find this plan. Please try again later.' : result);
-  };
-
-  const restore = async () => {
-    setBusy(true);
-    const owned = await ownedPlan();
-    setBusy(false);
-    if (owned === 'lifetime' || owned === 'yearly') return unlock(owned);
-    ask(owned === null ? 'Store not available' : 'No purchase found', owned === null ? 'Open the app installed from Google Play or the App Store to restore.' : 'This store account has no active Premium plan.');
-  };
-
-  const planCard = (p: Plan, title: string, sub: string) => (
-    <Pressable key={p} onPress={() => setPlan(p)} accessibilityRole="radio" accessibilityState={{ selected: plan === p }} style={{ flex: 1 }}>
-      <Card style={{ flex: 1, alignItems: 'center', gap: 4, borderWidth: 2, borderColor: plan === p ? colors.primary : 'transparent' }}>
-        <Text style={styles.itemTitle}>{title}</Text>
-        <Text style={{ fontSize: 22, fontWeight: '800', color: colors.text, textAlign: 'center' }}>{label(p)}</Text>
-        <Text style={[styles.hint, { textAlign: 'center' }]}>{sub}</Text>
-      </Card>
-    </Pressable>
-  );
-
   return (
     <Screen>
       {/* Hero in the app's gradient with a gold diamond. Tapping the diamond 7 times opens the developer code box. */}
@@ -126,7 +66,7 @@ export default function Premium() {
             <View style={{ backgroundColor: '#7EE3B533', borderRadius: 999, paddingHorizontal: 14, paddingVertical: 6, flexDirection: 'row', gap: 6, alignItems: 'center' }}>
               <Icon name="checkmark-circle" color="#7EE3B5" size={18} />
               <Text style={{ color: '#7EE3B5', fontWeight: '900' }}>
-                Premium is active{settings.premiumPlan === 'yearly' ? ' · yearly' : settings.premiumPlan === 'lifetime' ? ' · lifetime' : ''}
+                Premium is active{settings.premiumPlan ? ` · ${settings.premiumPlan}` : ''}
               </Text>
             </View>
           ) : null}
@@ -138,7 +78,7 @@ export default function Premium() {
           <Button title="Unlock" variant="secondary" onPress={devUnlock} />
         </Row>
       ) : null}
-      {settings.premium && settings.premiumPlan === 'yearly' ? <Text style={[styles.hint, { textAlign: 'center' }]}>Manage or cancel in Google Play → Payments & subscriptions.</Text> : null}
+      {settings.premium && (settings.premiumPlan === 'yearly' || settings.premiumPlan === 'monthly') ? <Text style={[styles.hint, { textAlign: 'center' }]}>Manage or cancel in Google Play → Payments & subscriptions.</Text> : null}
 
       {!settings.premium && saved > 0 ? (
         <View style={{ borderRadius: 20, overflow: 'hidden' }}>
@@ -149,7 +89,7 @@ export default function Premium() {
               FamilyFin saved you <Text style={{ fontWeight: '900', fontSize: 20, color: '#FFD978' }}>{money(saved)}</Text> this year
             </Text>
             <Text style={{ color: '#fff', fontSize: 15 }}>
-              Premium costs <Text style={{ fontWeight: '900' }}>{label('yearly')}</Text> a year{premiumPrice(settings.currencyCode, 'yearly').amount < saved ? ', less than it has saved you.' : '.'}
+              Premium costs <Text style={{ fontWeight: '900' }}>≈ {premiumPrice(settings.currencyCode, 'yearly').label}</Text> a year{premiumPrice(settings.currencyCode, 'yearly').amount < saved ? ', less than it has saved you.' : '.'}
             </Text>
             <Text style={{ color: '#ffffffb3', fontSize: 11 }}>From card rewards, interest-free card days and money left unspent in your budgets.</Text>
           </View>
@@ -193,20 +133,7 @@ export default function Premium() {
       </Card>
 
       {!settings.premium ? (
-        <>
-          <Row style={{ alignItems: 'stretch' }}>
-            {planCard('yearly', 'Yearly', prices?.trial ? '7 days free, then per year. Cancel any time.' : 'Per year. Cancel any time.')}
-            {planCard('lifetime', 'Lifetime', 'Pay once, yours forever.')}
-          </Row>
-          {!prices ? <Text style={[styles.hint, { textAlign: 'center' }]}>≈ estimate. Google Play shows the exact price in your currency before you pay.</Text> : null}
-          <Button
-            title={busy ? 'Please wait…' : plan === 'yearly' && prices?.trial ? 'Start 7-day free trial' : `Get ${plan === 'yearly' ? 'yearly' : 'lifetime'} Premium`}
-            icon="diamond-outline"
-            disabled={busy}
-            onPress={buy}
-          />
-          <Button title="Restore purchase" variant="secondary" icon="refresh-outline" disabled={busy} onPress={restore} />
-        </>
+        <PlanPicker onDone={() => router.back()} />
       ) : allowTestUnlock ? (
         <Button title="Turn off Premium (testing)" variant="secondary" onPress={() => updateSettings({ premium: false, premiumPlan: undefined })} />
       ) : null}
