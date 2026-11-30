@@ -7,10 +7,12 @@ export const HERO: [string, string, string] = ['#1B1F5E', '#0E4D64', '#0B6E4F'];
 
 /** Diagonal gradient filling its parent; put it first inside a View with overflow hidden. */
 export function GradientBg({ id, colors = HERO }: { id: string; colors?: string[] }) {
+  // Web (preview): a CSS gradient. SVG url(#id) fills break in embedded viewers that set a <base> URL.
+  if (Platform.OS === 'web') return <div style={{ position: 'absolute', inset: 0, backgroundImage: `linear-gradient(135deg, ${colors.join(', ')})` }} />;
   return (
     // Stretch a 100×100 drawing over the whole parent: percentage sizes leave gaps on some Android phones.
     // On the web an <svg> doesn't stretch with top/bottom alone, so give it an explicit full size there.
-    <Svg style={{ position: 'absolute', top: 0, left: 0, right: 0, bottom: 0 }} viewBox="0 0 100 100" preserveAspectRatio="none" {...(Platform.OS === 'web' ? { width: '100%', height: '100%' } : {})}>
+    <Svg style={{ position: 'absolute', top: 0, left: 0, right: 0, bottom: 0 }} viewBox="0 0 100 100" preserveAspectRatio="none" {...((Platform.OS as string) === 'web' ? { width: '100%', height: '100%' } : {})}>
       <Defs>
         <LinearGradient id={id} x1="0" y1="0" x2="1" y2="1">
           {colors.map((c, i) => (
