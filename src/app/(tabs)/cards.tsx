@@ -1,13 +1,14 @@
 import { router, useNavigation } from 'expo-router';
 import { useEffect, useMemo, useState } from 'react';
-import { Pressable, Text, useWindowDimensions, View } from 'react-native';
+import { Pressable, Text, View } from 'react-native';
 import Svg, { Circle } from 'react-native-svg';
 import { GradientBg } from '../../components/GradientBg';
-import { BarChart, HBars } from '../../components/charts';
+import { HBars } from '../../components/charts';
+import { Breathe } from '../../components/Motion';
 import { inMonth } from '../../logic/analytics';
 import { TipCard } from '../../components/TipCard';
 import { Button, Card, Chip, ChipRow, Empty, Field, HeaderAdd, Icon, ProgressBar, Row, Screen, SectionTitle, styles } from '../../components/ui';
-import { cardCycleInfo, goldenWindow, isCreditCardConfigured, recommendCards, type CardRecommendation } from '../../logic/creditCard';
+import { cardCycleInfo, isCreditCardConfigured, recommendCards, type CardRecommendation } from '../../logic/creditCard';
 import { addDays, diffDays, formatShortDate, toISODate } from '../../logic/dates';
 import { estimatedRewards } from '../../logic/trackers';
 import { useAppData, useBalances, useCycle, useMoney } from '../../store/hooks';
@@ -51,8 +52,6 @@ export default function SmartCard() {
   const data = useAppData();
   const balances = useBalances();
   const { money, compact } = useMoney();
-  const { width } = useWindowDimensions();
-  const chartW = Math.min(width, 760) - 64;
   const cycle = useCycle();
   const [amount, setAmount] = useState('');
   const [whenDays, setWhenDays] = useState(0);
@@ -67,6 +66,8 @@ export default function SmartCard() {
   const amt = parseFloat(amount) || 0;
 
   const recs = useMemo(() => recommendCards(cards, balances, purchaseDate, amt), [cards, balances, whenDays, amt]); // eslint-disable-line react-hooks/exhaustive-deps
+  // Today's ranking (no amount): the winner is free, the rest of the ranking is Premium.
+  const today = useMemo(() => recommendCards(cards, balances, on, 0), [cards, balances]); // eslint-disable-line react-hooks/exhaustive-deps
   const infos = useMemo(
     () => cards.map((c) => cardCycleInfo(c, data.transactions, balances[c.id] ?? 0, on, data.emis)),
     [cards, data.transactions, balances], // eslint-disable-line react-hooks/exhaustive-deps
@@ -84,10 +85,10 @@ export default function SmartCard() {
   }, [infos, data.transactions, cycle.key, cycle.startDay]); // eslint-disable-line react-hooks/exhaustive-deps
 
   // Plain-English reasons for a card's rank
-  const cardReasons = (r: CardRecommendation) => [
-    r.sinceBill <= 5 ? `✨ Billed ${r.sinceBill === 0 ? 'today' : `${r.sinceBill} day${r.sinceBill === 1 ? '' : 's'} ago`}, the best time to use it` : r.freeDays < 25 ? `Bill comes in ${diffDays(r.statementDate, purchaseDate)} days, so less time to pay` : `Billed ${r.sinceBill} days ago`,
-    ...(r.utilAfter > 0.3 ? [`⚠️ Would use ${Math.round(r.utilAfter * 100)}% of its limit (keep under 30%)`] : r.utilAfter ? [`${Math.round(r.utilAfter * 100)}% of limit used after this`] : []),
-    ...(r.account.rewardRate ? [amt ? `🎁 About ${money((amt * r.account.rewardRate) / 100)} back in rewards` : `🎁 ${r.account.rewardRate}% rewards`] : []),
+  const cardReasons = (r: CardRecommendation, when: Date, spend: number) => [
+    r.sinceBill <= 5 ? `📅 Billed ${r.sinceBill === 0 ? 'today' : `${r.sinceBill} day${r.sinceBill === 1 ? '' : 's'} ago`}, so spends now get the longest time to pay` : r.freeDays < 25 ? `📅 Bill comes in ${diffDays(r.statementDate, when)} days, so less time to pay` : `📅 Billed ${r.sinceBill} days ago · ${r.freeDays} days to pay`,
+    ...(r.utilAfter > 0.3 ? [`⚠️ ${Math.round(r.utilAfter * 100)}% of its limit is used (keep under 30%)`] : r.utilAfter ? [`📊 Limit use stays at ${Math.round(r.utilAfter * 100)}%, under the healthy 30%`] : []),
+    ...(r.account.rewardRate ? [spend ? `🎁 About ${money((spend * r.account.rewardRate) / 100)} back in rewards` : `🎁 Earns ${r.account.rewardRate}% back in rewards`] : []),
   ];
 
   if (allCards.length === 0) {
@@ -103,6 +104,12 @@ export default function SmartCard() {
     );
   }
 
+  const premium = !!data.settings.premium;
+  const best = today[0];
+  const lookOf = (id: string) => CARD_LOOKS[allCards.findIndex((c) => c.id === id) % CARD_LOOKS.length];
+  const tooSmall = amt > 0 ? cards.filter((c) => !recs.some((r) => r.account.id === c.id)) : [];
+  const whenLabel = WHEN.find((w) => w.days === whenDays)?.label ?? 'Today';
+
   return (
     <Screen>
       <TipCard
@@ -110,81 +117,124 @@ export default function SmartCard() {
         title="How Smart Card works"
         points={[
           'Each card has a billing day (statement) and a due day. Spends right after the billing day get the longest time to pay – up to 50 days.',
-          'Enter an amount and when you plan to buy; the card at the top gives the most interest-free days with enough limit.',
+          'The card at the top is the best one to swipe today. Premium ranks all your cards and plans big buys for a later date.',
           'When you add an expense, FamilyFin also tells you if another card would be better.',
           'Always pay the full bill by the due date to keep it interest-free.',
         ]}
       />
-      <View style={{ borderRadius: 20, overflow: 'hidden' }}>
-        <GradientBg id="cardsum" />
-        <Row style={{ padding: 16, gap: 16 }}>
-          {totals.util !== null ? <MiniRing value={totals.util} size={84} /> : null}
-          <View style={{ flex: 1, gap: 2 }}>
-            <Text style={{ color: '#ffffffaa', fontSize: 12 }}>Total on {allCards.length} card{allCards.length === 1 ? '' : 's'}</Text>
-            <Text style={{ color: '#fff', fontSize: 26, fontWeight: '800' }}>{money(totals.outstanding)}</Text>
-            <Text style={{ color: '#FFD978', fontSize: 13, fontWeight: '700' }}>{totals.due > 0 ? `${money(totals.due)} due soon` : 'No bills due'}</Text>
-            {totals.limit ? <Text style={{ color: '#ffffffcc', fontSize: 12 }}>{compact(totals.available)} available of {compact(totals.limit)} · keep use under 30%</Text> : null}
-          </View>
-        </Row>
-      </View>
 
-      <Card style={{ gap: 10 }}>
-        <Text style={styles.itemTitle}>Which card should I use?</Text>
-        <Field label="How much will you spend? (optional)" value={amount} onChangeText={setAmount} keyboardType="decimal-pad" placeholder="e.g. 25000" />
-        <ChipRow>
-          {WHEN.map((w) => (
-            <Chip key={w.label} label={w.label} selected={whenDays === w.days} onPress={() => setWhenDays(w.days)} />
-          ))}
-        </ChipRow>
-        {recs.length === 0 ? (
-          <Text style={[styles.insightText, { color: colors.danger }]}>No card has enough available limit for this amount.</Text>
-        ) : (
-          <>
-            {/* The winner, as a card-coloured box */}
-            {(() => {
-              const r = recs[0];
-              const look = CARD_LOOKS[allCards.findIndex((c) => c.id === r.account.id) % CARD_LOOKS.length];
-              return (
-                <View style={{ borderRadius: 18, overflow: 'hidden' }}>
-                  <GradientBg id={`best${r.account.id}`} colors={look} />
-                  <View style={{ padding: 16, gap: 6 }}>
-                    <Text style={{ color: '#FFD978', fontSize: 12, fontWeight: '900', letterSpacing: 1 }}>🏆 BEST CARD {WHEN.find((w) => w.days === whenDays)?.label.toUpperCase()}</Text>
-                    <Text style={{ color: '#fff', fontSize: 20, fontWeight: '900' }} numberOfLines={1}>{r.account.name}</Text>
-                    <Row style={{ alignItems: 'flex-end', gap: 6 }}>
-                      <Text style={{ color: '#fff', fontSize: 40, fontWeight: '900', letterSpacing: -1 }}>{r.freeDays}</Text>
-                      <Text style={{ color: '#ffffffd9', fontSize: 14, fontWeight: '700', marginBottom: 8 }}>days to pay, interest-free</Text>
-                    </Row>
-                    <Text style={{ color: '#ffffffd9', fontSize: 13 }}>Bill on {formatShortDate(r.statementDate)} · pay by {formatShortDate(r.dueDate)}</Text>
-                    {cardReasons(r).map((x) => (
-                      <Text key={x} style={{ color: '#fff', fontSize: 13 }}>{x}</Text>
-                    ))}
-                    <Pressable
-                      onPress={() => router.push(`/add?type=expense&accountId=${r.account.id}${amt ? `&amount=${amt}` : ''}`)}
-                      accessibilityRole="button"
-                      style={{ alignSelf: 'flex-start', marginTop: 4, backgroundColor: '#fff', borderRadius: 999, paddingHorizontal: 16, paddingVertical: 9 }}
-                    >
-                      <Text style={{ color: look[0], fontWeight: '900' }}>Use this card</Text>
-                    </Pressable>
-                  </View>
-                </View>
-              );
-            })()}
-            {recs.slice(1).map((r) => (
-              <View key={r.account.id} style={{ padding: 12, borderRadius: 14, backgroundColor: colors.bg, gap: 6 }}>
+      {best ? (
+        <>
+          <Text style={{ color: colors.muted, fontSize: 11, fontWeight: '900', letterSpacing: 1 }}>🏆 TODAY’S BEST CARD</Text>
+          {/* The winner, drawn as the card itself with a gold edge */}
+          <View style={{ borderRadius: 22, padding: 2, backgroundColor: '#E5C46A', shadowColor: '#C9A54C', shadowOpacity: 0.45, shadowRadius: 14, shadowOffset: { width: 0, height: 6 }, elevation: 6 }}>
+            <View style={{ borderRadius: 20, overflow: 'hidden' }}>
+              <GradientBg id={`best${best.account.id}`} colors={lookOf(best.account.id)} />
+              <View style={{ position: 'absolute', width: 200, height: 200, borderRadius: 100, backgroundColor: '#ffffff14', top: -70, right: -60 }} />
+              <View style={{ padding: 16, gap: 10 }}>
                 <Row style={{ justifyContent: 'space-between' }}>
-                  <Text style={[styles.itemTitle, { flex: 1 }]} numberOfLines={1}>{r.account.name}</Text>
-                  <Text style={styles.itemTitle}>{r.freeDays} days</Text>
+                  <Breathe>
+                    <View style={{ backgroundColor: '#FFD978', borderRadius: 999, paddingHorizontal: 9, paddingVertical: 4 }}>
+                      <Text style={{ color: '#1B1F5E', fontSize: 10, fontWeight: '900', letterSpacing: 1 }}>SWIPE THIS TODAY</Text>
+                    </View>
+                  </Breathe>
+                  <Icon name="wifi" color="#ffffffcc" size={18} />
                 </Row>
-                <View style={{ height: 8, borderRadius: 4, backgroundColor: colors.border, overflow: 'hidden' }}>
-                  <View style={{ width: `${Math.min(100, (r.freeDays / Math.max(1, recs[0].freeDays)) * 100)}%`, height: '100%', borderRadius: 4, backgroundColor: colors.info }} />
-                </View>
-                <Text style={styles.hint}>Pay by {formatShortDate(r.dueDate)} · {cardReasons(r).join(' · ')}</Text>
+                <Row style={{ gap: 12 }}>
+                  <View style={{ flex: 1, gap: 3 }}>
+                    <Text style={{ color: '#fff', fontSize: 20, fontWeight: '900' }} numberOfLines={1}>{best.account.name}</Text>
+                    <Text style={{ color: '#ffffffd9', fontSize: 12 }}>Bill {formatShortDate(best.statementDate)} · pay by {formatShortDate(best.dueDate)}</Text>
+                    <View style={{ width: 36, height: 27, borderRadius: 6, backgroundColor: '#FFD978cc', marginTop: 8 }} />
+                  </View>
+                  <DaysRing days={best.freeDays} />
+                </Row>
+                <Row style={{ justifyContent: 'space-between' }}>
+                  <Text style={{ color: '#ffffffe6', fontSize: 12, flex: 1 }} numberOfLines={1}>
+                    {best.available !== null ? `${compact(best.available)} limit free · ${Math.round(best.utilAfter * 100)}% used` : 'Interest-free if paid in full'}
+                  </Text>
+                  <Pressable onPress={() => router.push(`/add?type=expense&accountId=${best.account.id}`)} accessibilityRole="button" style={{ backgroundColor: '#fff', borderRadius: 999, paddingHorizontal: 14, paddingVertical: 8 }}>
+                    <Text style={{ color: lookOf(best.account.id)[0], fontWeight: '900', fontSize: 13 }}>Use this card ›</Text>
+                  </Pressable>
+                </Row>
               </View>
+            </View>
+          </View>
+
+          {/* The rest of the ranking (Premium) */}
+          {today.length > 1 ? (
+            <Card style={{ gap: 10 }}>
+              <Row style={{ justifyContent: 'space-between' }}>
+                <Text style={styles.itemTitle}>Your other cards</Text>
+                <Text style={styles.hint}>interest-free days</Text>
+              </Row>
+              {premium ? (
+                today.slice(1).map((r, i) => (
+                  <RankRow key={r.account.id} medal={['🥈', '🥉'][i] ?? `${i + 2}`} look={lookOf(r.account.id)} name={r.account.name} days={r.freeDays} share={r.freeDays / Math.max(1, best.freeDays)} />
+                ))
+              ) : (
+                <Locked label="Unlock the full ranking">
+                  {today.slice(1, 3).map((r, i) => (
+                    <RankRow key={r.account.id} medal={['🥈', '🥉'][i]} look={lookOf(r.account.id)} name="•••• ••••" days={null} share={0.6 - i * 0.25} />
+                  ))}
+                </Locked>
+              )}
+            </Card>
+          ) : null}
+        </>
+      ) : null}
+
+      {/* Plan a big buy (Premium) */}
+      {premium ? (
+        <Card style={{ gap: 10 }}>
+          <Row style={{ justifyContent: 'space-between' }}>
+            <Text style={styles.itemTitle}>🛒 Plan a big buy</Text>
+            <Text style={{ color: colors.accent, fontSize: 11, fontWeight: '900' }}>💎 PREMIUM</Text>
+          </Row>
+          <Field label="How much will you spend?" value={amount} onChangeText={setAmount} keyboardType="decimal-pad" placeholder="e.g. 45000" />
+          <ChipRow>
+            {WHEN.map((w) => (
+              <Chip key={w.label} label={w.label} selected={whenDays === w.days} onPress={() => setWhenDays(w.days)} />
             ))}
-          </>
-        )}
-        <Text style={styles.hint}>Tip: buy big items just after a card’s billing date for the longest time to pay. Always pay the full bill to keep it interest-free.</Text>
-      </Card>
+          </ChipRow>
+          <View style={{ backgroundColor: colors.primarySoft, borderRadius: 12, padding: 10, gap: 4 }}>
+            {recs.length === 0 ? (
+              <Text style={[styles.insightText, { color: colors.danger }]}>No card has enough limit left for {money(amt)}.</Text>
+            ) : (
+              <Text style={styles.insightText}>
+                {whenLabel === 'Today' ? 'Today' : `On ${formatShortDate(purchaseDate)}`}, use <Text style={{ fontWeight: '900' }}>{recs[0].account.name}</Text> · {recs[0].freeDays} days to pay, by {formatShortDate(recs[0].dueDate)}.
+              </Text>
+            )}
+            {tooSmall.map((c) => (
+              <Text key={c.id} style={styles.hint}>{c.name} can’t take {money(amt)} (not enough limit left).</Text>
+            ))}
+          </View>
+        </Card>
+      ) : best ? (
+        <Card style={{ gap: 10 }}>
+          <Text style={styles.itemTitle}>🛒 Plan a big buy</Text>
+          <Locked label="Plan a big buy" note="Amount + date · checks each card’s limit">
+            <View style={{ height: 40, borderRadius: 12, backgroundColor: colors.bg }} />
+            <Row style={{ gap: 6 }}>
+              {WHEN.slice(0, 3).map((w) => (
+                <View key={w.label} style={{ width: 80, height: 28, borderRadius: 999, backgroundColor: colors.bg }} />
+              ))}
+            </Row>
+          </Locked>
+        </Card>
+      ) : null}
+
+      {/* Why the winner (Premium) */}
+      {premium && best ? (
+        <Card style={{ gap: 8 }}>
+          <Row style={{ justifyContent: 'space-between' }}>
+            <Text style={styles.itemTitle} numberOfLines={1}>Why {best.account.name}?</Text>
+            <Text style={{ color: colors.accent, fontSize: 11, fontWeight: '900' }}>💎 PREMIUM</Text>
+          </Row>
+          {cardReasons(best, on, 0).map((x) => (
+            <Text key={x} style={styles.insightText}>{x}</Text>
+          ))}
+        </Card>
+      ) : null}
 
       {missing.length > 0 ? (
         <Card style={{ backgroundColor: colors.warningSoft }}>
@@ -198,116 +248,155 @@ export default function SmartCard() {
         </Card>
       ) : null}
 
+      {/* All cards together: total owed, limit used and this cycle's spending per card */}
+      <SectionTitle title="All cards · this cycle" />
+      <View style={{ borderRadius: 20, overflow: 'hidden', backgroundColor: colors.card, borderWidth: 1, borderColor: colors.border }}>
+        <View>
+          <GradientBg id="cardsum" />
+          <Row style={{ padding: 14, gap: 14 }}>
+            {totals.util !== null ? <MiniRing value={totals.util} size={72} /> : null}
+            <View style={{ flex: 1, gap: 2 }}>
+              <Text style={{ color: '#ffffffaa', fontSize: 12 }}>Total on {allCards.length} card{allCards.length === 1 ? '' : 's'}</Text>
+              <Text style={{ color: '#fff', fontSize: 24, fontWeight: '900' }}>{money(totals.outstanding)}</Text>
+              <Text style={{ color: '#FFD978', fontSize: 12, fontWeight: '700' }}>{totals.due > 0 ? `${money(totals.due)} due soon` : 'No bills due'}</Text>
+              {totals.limit ? <Text style={{ color: '#ffffffcc', fontSize: 11 }}>{compact(totals.available)} available of {compact(totals.limit)} · keep use under 30%</Text> : null}
+            </View>
+          </Row>
+        </View>
+        {totals.spend.some((x) => x.value > 0) ? (
+          <View style={{ padding: 14, gap: 8 }}>
+            <Text style={styles.itemTitle}>Spending by card</Text>
+            <HBars rows={totals.spend.filter((x) => x.value > 0).sort((a, b) => b.value - a.value)} format={money} />
+          </View>
+        ) : null}
+      </View>
+
       <SectionTitle title="Your cards" action="Add card" onAction={() => router.push('/account-form?type=credit_card')} />
       {infos.map((info) => {
-        const look = CARD_LOOKS[allCards.findIndex((c) => c.id === info.account.id) % CARD_LOOKS.length];
-        const gw = goldenWindow(info.account, on);
+        const look = lookOf(info.account.id);
         const earned = estimatedRewards(info.account, data.transactions, toISODate(info.lastStatement));
         const pointsWorth = (info.account.rewardPoints ?? 0) * (info.account.pointValue ?? 0);
+        const rewards = info.account.rewardRate || info.account.rewardPoints ? earned + pointsWorth : null;
         const overdue = info.amountDue > 0 && info.daysToDue < 0;
+        const util = info.utilization;
         return (
-          <Card key={info.account.id}>
-            {/* The card itself */}
-            <Pressable onPress={() => router.push(`/account-form?id=${info.account.id}`)} accessibilityRole="button" accessibilityLabel={`Edit ${info.account.name}`} style={{ borderRadius: 18, overflow: 'hidden', aspectRatio: 1.75 }}>
-              <GradientBg id={`cg${info.account.id}`} colors={look} />
-              <View style={{ position: 'absolute', width: 180, height: 180, borderRadius: 90, backgroundColor: '#ffffff14', top: -60, right: -50 }} />
-              <View style={{ flex: 1, padding: 16, justifyContent: 'space-between' }}>
-                <Row style={{ justifyContent: 'space-between' }}>
-                  <Text style={{ color: '#fff', fontSize: 17, fontWeight: '800' }} numberOfLines={1}>{info.account.name}</Text>
-                  <Icon name="wifi" color="#ffffffcc" size={20} />
-                </Row>
-                <View style={{ width: 38, height: 28, borderRadius: 6, backgroundColor: '#FFD978cc' }} />
-                <Row style={{ justifyContent: 'space-between', alignItems: 'flex-end' }}>
+          <Card key={info.account.id} style={{ gap: 9, padding: 11 }}>
+            <Row style={{ gap: 11, alignItems: 'stretch' }}>
+              {/* Small picture of the card; tap to edit */}
+              <Pressable onPress={() => router.push(`/account-form?id=${info.account.id}`)} accessibilityRole="button" accessibilityLabel={`Edit ${info.account.name}`} style={{ width: 104, height: 64, borderRadius: 10, overflow: 'hidden' }}>
+                <GradientBg id={`cg${info.account.id}`} colors={look} />
+                <View style={{ position: 'absolute', width: 70, height: 70, borderRadius: 35, backgroundColor: '#ffffff1a', top: -25, right: -20 }} />
+                <View style={{ flex: 1, padding: 7, justifyContent: 'space-between' }}>
+                  <Text style={{ color: '#fff', fontSize: 11, fontWeight: '800' }} numberOfLines={1}>{info.account.name}</Text>
+                  <Row style={{ justifyContent: 'space-between' }}>
+                    <View style={{ width: 20, height: 14, borderRadius: 3, backgroundColor: '#FFD978cc' }} />
+                    <Icon name="create-outline" size={12} color="#ffffffcc" />
+                  </Row>
+                </View>
+              </Pressable>
+              <View style={{ flex: 1, justifyContent: 'space-between' }}>
+                <Row style={{ justifyContent: 'space-between', alignItems: 'flex-start' }}>
                   <View>
-                    <Text style={{ color: '#ffffffaa', fontSize: 11 }}>{overdue ? 'Overdue' : 'Amount due'}</Text>
-                    <Text style={{ color: '#fff', fontSize: 22, fontWeight: '800' }}>{money(info.amountDue)}</Text>
-                    <Text style={{ color: overdue ? '#FF9E8A' : '#ffffffcc', fontSize: 11, fontWeight: '600' }}>
-                      {info.amountDue > 0 ? (overdue ? `was due ${formatShortDate(info.dueDate)}` : `pay by ${formatShortDate(info.dueDate)}`) : 'All paid ✓'}
-                    </Text>
+                    <Text style={styles.hint}>{overdue ? 'Overdue' : 'Amount due'}</Text>
+                    <Text style={{ fontSize: 18, fontWeight: '900', color: overdue ? colors.danger : colors.text }}>{money(info.amountDue)}</Text>
                   </View>
-                  <View style={{ alignItems: 'center', gap: 2 }}>
-                    {info.utilization !== null ? <MiniRing value={info.utilization} /> : null}
-                    <Text style={{ color: '#ffffffaa', fontSize: 10 }}>limit used</Text>
-                  </View>
+                  {info.amountDue > 0 ? (
+                    <Pressable onPress={() => router.push(`/add?type=transfer&to=${info.account.id}&amount=${Math.round(info.amountDue)}`)} accessibilityRole="button" accessibilityLabel={`Pay ${money(info.amountDue)}`} style={{ backgroundColor: overdue ? colors.dangerSoft : colors.primarySoft, borderRadius: 999, paddingHorizontal: 12, paddingVertical: 6 }}>
+                      <Text style={{ color: overdue ? colors.danger : colors.primary, fontWeight: '800', fontSize: 12 }}>Pay ›</Text>
+                    </Pressable>
+                  ) : (
+                    <Text style={{ color: colors.success, fontWeight: '800', fontSize: 12 }}>All paid ✓</Text>
+                  )}
                 </Row>
-              </View>
-            </Pressable>
-            <Row style={{ justifyContent: 'space-between' }}>
-              <Text style={styles.itemSub}>Bill day {info.account.billingDay} · due day {info.account.dueDay}</Text>
-              <Chip label="Edit" icon="create-outline" onPress={() => router.push(`/account-form?id=${info.account.id}`)} />
-            </Row>
-            <Row style={{ marginTop: 6 }}>
-              <View style={{ flex: 1 }}>
-                <Text style={styles.statLabel}>{overdue ? 'Overdue' : 'Amount due'}</Text>
-                <Text style={[styles.statValue, overdue && { color: colors.danger }]}>{money(info.amountDue)}</Text>
-                <Text style={styles.itemSub}>
-                  {info.amountDue > 0
-                    ? overdue
-                      ? `was due ${formatShortDate(info.dueDate)}`
-                      : `by ${formatShortDate(info.dueDate)} (${info.daysToDue} days)`
-                    : 'All paid'}
+                <Text style={styles.hint}>
+                  {info.amountDue > 0 ? (overdue ? `Was due ${formatShortDate(info.dueDate)}` : `Pay by ${formatShortDate(info.dueDate)} · in ${info.daysToDue} day${info.daysToDue === 1 ? '' : 's'}`) : `Next bill ${formatShortDate(info.nextStatement)}`}
                 </Text>
               </View>
-              <View style={{ flex: 1 }}>
-                <Text style={styles.statLabel}>Unbilled</Text>
-                <Text style={styles.statValue}>{money(info.unbilled)}</Text>
-                <Text style={styles.itemSub}>next bill {formatShortDate(info.nextStatement)}</Text>
-              </View>
-              <View style={{ flex: 1 }}>
-                <Text style={styles.statLabel}>Swipe today</Text>
-                <Text style={[styles.statValue, { color: colors.success }]}>{info.freeDaysToday} days</Text>
-                <Text style={styles.itemSub}>interest-free</Text>
-              </View>
             </Row>
-            {info.utilization !== null ? (
-              <View style={{ gap: 4 }}>
-                <Text style={styles.itemSub}>
-                  Limit used {Math.round(info.utilization * 100)}% · {money(info.available ?? 0)} available of {money(info.account.creditLimit ?? 0)}
+            {util !== null ? (
+              <View style={{ gap: 3 }}>
+                <ProgressBar value={util} color={util > 0.3 ? colors.warning : look[1]} plain />
+                <Text style={styles.hint}>
+                  {Math.round(util * 100)}% limit used · bill day {info.account.billingDay} · due day {info.account.dueDay}
                 </Text>
-                <ProgressBar value={info.utilization} color={info.utilization > 0.3 ? colors.warning : colors.primary} plain />
               </View>
-            ) : null}
-            {gw ? (
-              <Text style={styles.hint}>
-                Golden window: {formatShortDate(gw.start)} – {formatShortDate(gw.end)} (longest free credit)
-              </Text>
-            ) : null}
-            {info.account.rewardRate || info.account.rewardPoints ? (
-              <Text style={styles.itemSub}>
-                Rewards: about {money(earned)} earned since the last bill
-                {info.account.rewardPoints ? ` · ${info.account.rewardPoints.toLocaleString()} points${pointsWorth ? ` worth ${money(pointsWorth)}` : ''}` : ''}
-              </Text>
-            ) : null}
-            {info.amountDue > 0 ? (
-              <Button
-                title={`Pay ${money(info.amountDue)}`}
-                icon="checkmark-done"
-                variant={overdue ? 'danger' : 'secondary'}
-                onPress={() => router.push(`/add?type=transfer&to=${info.account.id}&amount=${Math.round(info.amountDue)}`)}
-              />
-            ) : null}
+            ) : (
+              <Text style={styles.hint}>Bill day {info.account.billingDay} · due day {info.account.dueDay}</Text>
+            )}
+            <Row style={{ gap: 6 }}>
+              <Stat label="Unbilled" value={compact(info.unbilled)} />
+              {/* Free: the next bill date; Premium: interest-free days (the free plan shows only the best card's days) */}
+              {premium ? <Stat label="Swipe today" value={`${info.freeDaysToday} days`} color={colors.success} /> : <Stat label="Next bill" value={formatShortDate(info.nextStatement)} />}
+              {rewards !== null ? <Stat label="Rewards" value={compact(rewards)} /> : <Stat label="Limit free" value={info.available !== null ? compact(info.available) : '—'} />}
+            </Row>
           </Card>
         );
       })}
-
-      {totals.spend.some((x) => x.value > 0) ? (
-        <>
-          <SectionTitle title="Spending by card · this cycle" />
-          <Card>
-            <HBars rows={totals.spend.filter((x) => x.value > 0).sort((a, b) => b.value - a.value)} format={money} />
-          </Card>
-        </>
-      ) : null}
-
-      {infos.length > 1 ? (
-        <>
-          <SectionTitle title="Interest-free days if you swipe today" />
-          <Card>
-            <BarChart labels={infos.map((i) => i.account.name.split(' ')[0])} series={[{ name: 'Days', color: colors.success, values: infos.map((i) => i.freeDaysToday) }]} width={chartW} height={150} format={(n) => `${Math.round(n)}d`} />
-            <Text style={styles.hint}>Taller bar = more days before you have to pay.</Text>
-          </Card>
-        </>
-      ) : null}
     </Screen>
+  );
+}
+
+function Stat({ label, value, color }: { label: string; value: string; color?: string }) {
+  return (
+    <View style={{ flex: 1, backgroundColor: colors.bg, borderRadius: 10, paddingVertical: 6, paddingHorizontal: 8 }}>
+      <Text style={{ fontSize: 10, color: colors.muted, fontWeight: '700' }}>{label}</Text>
+      <Text style={{ fontSize: 14, fontWeight: '900', color: color ?? colors.text }} numberOfLines={1}>{value}</Text>
+    </View>
+  );
+}
+
+/** Gold ring with the interest-free days in the middle. */
+function DaysRing({ days }: { days: number }) {
+  const size = 88;
+  const stroke = 8;
+  const r = (size - stroke) / 2;
+  const c = 2 * Math.PI * r;
+  return (
+    <View style={{ width: size, height: size, alignItems: 'center', justifyContent: 'center' }} accessibilityLabel={`${days} days interest-free`}>
+      <Svg width={size} height={size} style={{ position: 'absolute' }}>
+        <Circle cx={size / 2} cy={size / 2} r={r} stroke="#ffffff33" strokeWidth={stroke} fill="none" />
+        <Circle cx={size / 2} cy={size / 2} r={r} stroke="#FFD978" strokeWidth={stroke} fill="none" strokeLinecap="round" strokeDasharray={`${c * Math.min(1, days / 50)} ${c}`} transform={`rotate(-90 ${size / 2} ${size / 2})`} />
+      </Svg>
+      <Text style={{ color: '#fff', fontSize: 28, fontWeight: '900', lineHeight: 30 }}>{days}</Text>
+      <Text style={{ color: '#ffffffd9', fontSize: 10 }}>days free</Text>
+    </View>
+  );
+}
+
+function RankRow({ medal, look, name, days, share }: { medal: string; look: [string, string]; name: string; days: number | null; share: number }) {
+  return (
+    <Row style={{ gap: 10 }}>
+      <Text style={{ fontSize: 17, width: 22, textAlign: 'center' }}>{medal}</Text>
+      <View style={{ width: 50, height: 32, borderRadius: 7, overflow: 'hidden' }}>
+        <GradientBg id={`rk${name}${look[1]}`} colors={look} />
+      </View>
+      <View style={{ flex: 1, gap: 5 }}>
+        <Row style={{ justifyContent: 'space-between' }}>
+          <Text style={{ fontWeight: '800', fontSize: 14, color: colors.text, flex: 1 }} numberOfLines={1}>{name}</Text>
+          <Text style={{ fontWeight: '800', fontSize: 13, color: colors.text }}>{days === null ? '•• days' : `${days} days`}</Text>
+        </Row>
+        <View style={{ height: 7, borderRadius: 4, backgroundColor: colors.border, overflow: 'hidden' }}>
+          <View style={{ width: `${Math.round(Math.max(0.05, Math.min(1, share)) * 100)}%`, height: '100%', borderRadius: 4, backgroundColor: look[1] }} />
+        </View>
+      </View>
+    </Row>
+  );
+}
+
+/** Faded placeholder with an unlock button on top (free plan). The placeholder never holds real data. */
+function Locked({ children, label, note }: { children: React.ReactNode; label: string; note?: string }) {
+  return (
+    <View>
+      <View style={{ opacity: 0.3, gap: 10 }} pointerEvents="none">
+        {children}
+      </View>
+      <View style={{ position: 'absolute', top: 0, bottom: 0, left: 0, right: 0, alignItems: 'center', justifyContent: 'center', gap: 4 }}>
+        <Pressable onPress={() => router.push('/premium')} accessibilityRole="button" style={{ borderRadius: 999, overflow: 'hidden' }}>
+          <GradientBg id={`lock${label.replace(/\W/g, '')}`} colors={['#141A4A', '#3B2275', '#7A5A12']} />
+          <Text style={{ color: '#FFD978', fontWeight: '900', fontSize: 13, paddingHorizontal: 16, paddingVertical: 9 }}>💎 {label}</Text>
+        </Pressable>
+        {note ? <Text style={styles.hint}>{note}</Text> : null}
+      </View>
+    </View>
   );
 }
