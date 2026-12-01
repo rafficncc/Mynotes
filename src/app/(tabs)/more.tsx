@@ -1,11 +1,11 @@
 import { router, type Href } from 'expo-router';
 import { useMemo } from 'react';
 import { Pressable, Text, View } from 'react-native';
-import { GradientBg } from '../../components/GradientBg';
+import { GradientBg, HERO } from '../../components/GradientBg';
 import { PremiumBadge } from '../../components/PremiumGate';
 import { Icon, Row, Screen } from '../../components/ui';
 import { t } from '../../i18n';
-import { colors } from '../../theme';
+import { colors, isDark } from '../../theme';
 import { PREMIUM_ROUTES } from '../../logic/premium';
 import { useStore } from '../../store/useStore';
 import { useAppData } from '../../store/hooks';
@@ -79,7 +79,6 @@ const VAULT_POINTS = [
   ['document-lock-outline', 'Locked PDF to share'],
 ] as const;
 
-const ACCENTS = ['#14915F', '#C9671C', '#2F6FC4', '#6E48C2', '#C2414F'];
 
 export default function More() {
   const premium = useStore((st) => st.settings.premium);
@@ -91,8 +90,14 @@ export default function More() {
   return (
     <Screen>
       {/* Family safety net: the Money Vault is FamilyFin's signature feature, so it leads the page */}
-      <Pressable onPress={() => router.push('/vault')} accessibilityRole="button" accessibilityLabel={`Money vault, ${ready.percent}% ready. Everything your family needs if something happens to you`}>
-        <View style={{ borderRadius: 24, overflow: 'hidden', borderWidth: 1, borderColor: '#FFD97866' }}>
+      <Pressable
+        onPress={() => router.push('/vault')}
+        accessibilityRole="button"
+        accessibilityLabel={`Money vault, ${ready.percent}% ready. Everything your family needs if something happens to you`}
+        // Soft purple glow so the key feature stands out on the calm page
+        style={{ borderRadius: 24, shadowColor: '#3B2275', shadowOpacity: 0.35, shadowRadius: 14, shadowOffset: { width: 0, height: 8 }, elevation: 8 }}
+      >
+        <View style={{ borderRadius: 24, overflow: 'hidden', borderWidth: 1.5, borderColor: '#FFD97880' }}>
           <GradientBg id="vaultbg" colors={['#141A4A', '#3B2275', '#7A5A12']} />
           <View pointerEvents="none" style={{ position: 'absolute', width: 240, height: 240, borderRadius: 120, backgroundColor: '#FFD97814', top: -90, right: -80 }} />
           <View pointerEvents="none" style={{ position: 'absolute', width: 140, height: 140, borderRadius: 70, backgroundColor: '#ffffff0a', bottom: -50, left: -40 }} />
@@ -155,7 +160,7 @@ export default function More() {
 
       {/* Emergency fund: free, part of the family safety net */}
       <Pressable onPress={() => router.push('/emergency')} accessibilityRole="button" accessibilityLabel="Emergency fund" style={{ borderRadius: 18, overflow: 'hidden' }}>
-        <GradientBg id="efmore" colors={['#0B5450', '#14918B']} />
+        <GradientBg id="efmore" colors={HERO} />
         <Row style={{ gap: 12, padding: 14 }}>
           <View style={{ width: 44, height: 44, borderRadius: 14, backgroundColor: '#ffffff26', alignItems: 'center', justifyContent: 'center' }}>
             <Icon name="umbrella" size={22} color="#7FE0D8" />
@@ -169,11 +174,10 @@ export default function More() {
       </Pressable>
 
       {groups().map(([title, items], gi) => {
-        const accent = ACCENTS[gi % ACCENTS.length];
         return (
           <View key={title} style={{ gap: 8 }}>
             <Row style={{ gap: 8, marginTop: 6 }}>
-              <View style={{ width: 4, height: 18, borderRadius: 2, backgroundColor: accent }} />
+              <View style={{ width: 4, height: 18, borderRadius: 2, backgroundColor: isDark ? '#FFD978' : colors.primary }} />
               <Text style={{ fontSize: 13, fontWeight: '800', letterSpacing: 1, color: colors.muted }}>{title.toUpperCase()}</Text>
             </Row>
             <View style={{ backgroundColor: colors.card, borderRadius: 18, borderWidth: 1, borderColor: colors.border, overflow: 'hidden' }}>
@@ -185,9 +189,8 @@ export default function More() {
                   accessibilityLabel={`${i.title}, ${i.subtitle}`}
                   style={({ pressed }) => ({ flexDirection: 'row', alignItems: 'center', gap: 12, paddingHorizontal: 14, paddingVertical: 12, borderTopWidth: ii ? 1 : 0, borderTopColor: colors.border, opacity: pressed ? 0.7 : 1 })}
                 >
-                  <View style={{ width: 38, height: 38, borderRadius: 12, overflow: 'hidden', alignItems: 'center', justifyContent: 'center' }}>
-                    <GradientBg id={`more${gi}-${ii}`} colors={[accent, accent + 'B3']} />
-                    <Icon name={i.icon} size={19} color="#fff" />
+                  <View style={{ width: 38, height: 38, borderRadius: 12, alignItems: 'center', justifyContent: 'center', backgroundColor: isDark ? '#2A2A22' : '#F4EEDD' }}>
+                    <Icon name={i.icon} size={19} color={isDark ? '#E9C46A' : '#9A7A2C'} />
                   </View>
                   <View style={{ flex: 1 }}>
                     <Row style={{ gap: 6 }}>

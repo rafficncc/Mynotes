@@ -165,7 +165,7 @@ export type BillType =
   | 'subscription'
   | 'other';
 
-export type Frequency = 'monthly' | 'quarterly' | 'half_yearly' | 'yearly' | 'once';
+export type Frequency = 'monthly' | 'bimonthly' | 'quarterly' | 'half_yearly' | 'yearly' | 'once';
 
 export interface Bill {
   id: string;
@@ -182,6 +182,8 @@ export interface Bill {
   lastPaid?: string;
   /** Mobile number, consumer number, tax reference… */
   reference?: string;
+  /** Money on hold: false = don't keep money aside for this bill */
+  hold?: boolean;
 }
 
 export type EmiKind = 'card_emi' | 'loan_emi' | 'other';

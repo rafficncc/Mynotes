@@ -1,16 +1,17 @@
 import { Appearance } from 'react-native';
 import { getThemePref } from './prefs';
 
+// Pearl & Teal: ivory page, white cards, deep teal as the main colour, gold as the accent.
 const light = {
-  primary: '#0B6E4F',
-  primaryDark: '#08513A',
-  primarySoft: '#E3F2EC',
-  accent: '#F4A259',
-  bg: '#F4F6F8',
+  primary: '#0E4D64',
+  primaryDark: '#0A3A4C',
+  primarySoft: '#E2EEF2',
+  accent: '#C9A54C',
+  bg: '#F6F5F1',
   card: '#FFFFFF',
-  text: '#1B1F24',
-  muted: '#6B7280',
-  border: '#E5E7EB',
+  text: '#111827',
+  muted: '#7B7F88',
+  border: '#ECE8DE',
   danger: '#D64545',
   dangerSoft: '#FDECEC',
   warning: '#C77700',
@@ -22,15 +23,15 @@ const light = {
 };
 
 const dark: typeof light = {
-  primary: '#1F9D72',
-  primaryDark: '#147A57',
-  primarySoft: '#16352B',
-  accent: '#F4A259',
-  bg: '#0F1417',
-  card: '#1A2126',
-  text: '#E8ECEF',
-  muted: '#9AA4AE',
-  border: '#2C353C',
+  primary: '#2A8FA6',
+  primaryDark: '#1F7389',
+  primarySoft: '#16303A',
+  accent: '#FFD978',
+  bg: '#0C1222',
+  card: '#141C30',
+  text: '#ECEFF5',
+  muted: '#8E97AB',
+  border: '#222C45',
   danger: '#F07070',
   dangerSoft: '#3A1F22',
   warning: '#E3A23B',

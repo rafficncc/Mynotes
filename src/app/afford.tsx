@@ -73,7 +73,7 @@ function Afford() {
             {(
               [
                 ['wallet-outline', 'Cash, bank and wallets', result.liquid, colors.text],
-                ['receipt-outline', 'Bills and EMIs still due this cycle', -result.upcoming, colors.danger],
+                ['receipt-outline', 'On hold for bills, EMIs, cards and SIPs', -result.upcoming, colors.danger],
                 ['shield-outline', 'One month of spending kept in hand', -result.cushion, colors.danger],
               ] as const
             ).map(([icon, label, v, c]) => (

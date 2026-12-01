@@ -1,9 +1,11 @@
 import { Redirect } from 'expo-router';
+import { PillTabBar } from '../../components/PillTabBar';
 import { Tour } from '../../components/Tour';
 import { t } from '../../i18n';
 import { Tabs } from 'expo-router/js-tabs';
 import { useQuickActionRouting } from 'expo-quick-actions/router';
 import { useMemo } from 'react';
+import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import type { ColorValue } from 'react-native';
 import { Icon } from '../../components/ui';
 import { generateActions, pendingCount } from '../../logic/actions';
@@ -22,19 +24,23 @@ export default function TabsLayout() {
   const hydrated = useHydrated();
   const data = useAppData();
   const pending = useMemo(() => pendingCount(generateActions(data)), [data]);
+  const insets = useSafeAreaInsets();
   if (!hydrated) return null;
   if (!data.settings.onboarded) return <Redirect href="/welcome" />;
   return (
     <>
       <Tabs
+        tabBar={(props) => <PillTabBar {...props} />}
         screenOptions={{
           tabBarActiveTintColor: colors.primary,
           tabBarInactiveTintColor: colors.muted,
-          headerStyle: { backgroundColor: colors.card },
-          headerTitleStyle: { fontWeight: '700' },
+          // Slim title bar: just tall enough for the title and the phone's status bar.
+          headerStyle: { backgroundColor: colors.card, height: insets.top + 46 },
+          headerTitleStyle: { fontWeight: '800', fontSize: 17 },
         }}
       >
-        <Tabs.Screen name="index" options={tab('home-outline', t('Home'))} />
+        {/* Home has no title bar: the greeting is its heading, and the space goes to content. */}
+        <Tabs.Screen name="index" options={{ ...tab('home-outline', t('Home')), headerShown: false }} />
         <Tabs.Screen name="transactions" options={tab('list-outline', t('Transactions'))} />
         <Tabs.Screen name="actions" options={{ ...tab('checkbox-outline', t('Actions')), tabBarBadge: pending > 0 ? pending : undefined }} />
         <Tabs.Screen name="insights" options={tab('bulb-outline', t('Insights'))} />

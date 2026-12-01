@@ -22,6 +22,7 @@ import {
 import { cycleBounds, diffDays, formatShortDate, monthLabel, parseDate, shiftMonthKey } from '../../logic/dates';
 import { generateInsights, healthScore, totalPotentialSaving } from '../../logic/insights';
 import { priceRises } from '../../logic/coach';
+import { shareMonthlyReport } from '../../services/monthlyPdf';
 import { useAppData, useCycle, useMoney } from '../../store/hooks';
 import { colors } from '../../theme';
 
@@ -175,6 +176,17 @@ export default function Insights() {
           </View>
         </Pressable>
       </Row>
+      <Pressable onPress={() => (data.settings.premium ? shareMonthlyReport(data, money).catch(() => undefined) : router.push('/premium'))} accessibilityRole="button" style={{ borderRadius: 16, overflow: 'hidden' }}>
+        <GradientBg id="insreport" colors={['#6B4A07', '#B9860F']} />
+        <Row style={{ padding: 12, gap: 10 }}>
+          <Text style={{ fontSize: 20 }}>📰</Text>
+          <View style={{ flex: 1 }}>
+            <Text style={{ color: '#fff', fontWeight: '800' }}>Last month’s money report</Text>
+            <Text style={{ color: '#ffffffcc', fontSize: 12 }}>Wins, budgets and tips as a PDF{data.settings.premium ? '' : ' · 💎 Premium'}</Text>
+          </View>
+          <Icon name="chevron-forward" size={18} color="#fff" />
+        </Row>
+      </Pressable>
 
       {/* Pace: are we spending faster than last cycle? */}
       <SectionTitle title="Spending pace" />

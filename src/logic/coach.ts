@@ -1,6 +1,6 @@
 import { expenses, inMonth, incomes, spendByCategory, spendByMerchant, sum } from './analytics';
-import { generateActions } from './actions';
 import { computeBalances, computeNetWorth } from './balances';
+import { moneyOnHold } from './hold';
 import { addDays, currentCycleKey, shiftMonthKey, toISODate } from './dates';
 import { normalize } from './text';
 import type { AppData, Category, Transaction } from './types';
@@ -37,9 +37,8 @@ export function affordability(data: AppData, price: number, on: Date = new Date(
   const spend = months.reduce((s, m) => s + sum(expenses(m)), 0) / 3;
   const income = months.reduce((s, m) => s + sum(incomes(m)), 0) / 3;
   const liquid = computeNetWorth(data.accounts, computeBalances(data.accounts, data.transactions)).liquid;
-  const upcoming = generateActions(data, on)
-    .filter((a) => a.status !== 'done' && a.amount)
-    .reduce((s, a) => s + (a.amount ?? 0), 0);
+  // Same "on hold" figure as Home: bills, EMIs, card bills, SIPs and goal savings still to come.
+  const upcoming = moneyOnHold(data, on).onHold;
   const cushion = Math.round(spend);
   const free = Math.round(liquid - upcoming - cushion);
   const surplus = Math.max(0, Math.round(income - spend));

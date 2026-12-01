@@ -25,6 +25,8 @@ export function SetupSteps({ onDone }: { onDone: () => void }) {
   const [cards, setCards] = useState<string[]>([]);
   const [rent, setRent] = useState('');
   const [rentDay, setRentDay] = useState('5');
+  const [fees, setFees] = useState('');
+  const [feesDay, setFeesDay] = useState('10');
   const index = STEPS.indexOf(step);
 
   const next = () => (index < STEPS.length - 1 ? setStep(STEPS[index + 1]) : onDone());
@@ -43,6 +45,11 @@ export function SetupSteps({ onDone }: { onDone: () => void }) {
       const day = Math.min(28, Math.max(1, parseInt(rentDay, 10) || 1));
       const now = new Date();
       store.saveBill({ name: 'House rent', type: 'rent', amount: parseFloat(rent), frequency: 'monthly', dueDate: toISODate(new Date(now.getFullYear(), now.getMonth(), day)), remindDaysBefore: 3, categoryId: 'rent' });
+    }
+    if (step === 'rent' && parseFloat(fees)) {
+      const day = Math.min(28, Math.max(1, parseInt(feesDay, 10) || 1));
+      const now = new Date();
+      store.saveBill({ name: 'School fees', type: 'school', amount: parseFloat(fees), frequency: 'monthly', dueDate: toISODate(new Date(now.getFullYear(), now.getMonth(), day)), remindDaysBefore: 3, categoryId: 'education' });
     }
     next();
   };
@@ -126,11 +133,15 @@ export function SetupSteps({ onDone }: { onDone: () => void }) {
       {step === 'rent' ? (
         <Card>
           <Icon name="home-outline" size={30} color={colors.primary} />
-          <Text style={styles.sectionTitle}>Do you pay rent?</Text>
-          <Text style={styles.itemSub}>We’ll remind you 3 days before it’s due. Add EMIs, school fees and other bills later under More.</Text>
+          <Text style={styles.sectionTitle}>Rent and school fees</Text>
+          <Text style={styles.itemSub}>FamilyFin keeps this money aside each month and reminds you 3 days before. Term or yearly fees, EMIs and other bills can be added later under Bills.</Text>
           <Row style={{ alignItems: 'flex-start' }}>
             <View style={{ flex: 2 }}><Field label="Monthly rent" value={rent} onChangeText={setRent} keyboardType="decimal-pad" placeholder="0" /></View>
             <View style={{ flex: 1 }}><Field label="Due day" value={rentDay} onChangeText={setRentDay} keyboardType="number-pad" /></View>
+          </Row>
+          <Row style={{ alignItems: 'flex-start' }}>
+            <View style={{ flex: 2 }}><Field label="School fees (monthly)" value={fees} onChangeText={setFees} keyboardType="decimal-pad" placeholder="0" /></View>
+            <View style={{ flex: 1 }}><Field label="Due day" value={feesDay} onChangeText={setFeesDay} keyboardType="number-pad" /></View>
           </Row>
         </Card>
       ) : null}

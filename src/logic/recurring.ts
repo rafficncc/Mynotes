@@ -41,10 +41,11 @@ export function detectSubscriptions(txns: Transaction[]): DetectedSubscription[]
   return out.sort((a, b) => b.amount - a.amount);
 }
 
-const FREQ_MONTHS: Record<Exclude<Frequency, 'once'>, number> = { monthly: 1, quarterly: 3, half_yearly: 6, yearly: 12 };
+export const FREQ_MONTHS: Record<Exclude<Frequency, 'once'>, number> = { monthly: 1, bimonthly: 2, quarterly: 3, half_yearly: 6, yearly: 12 };
 
 export const FREQUENCY_LABEL: Record<Frequency, string> = {
   monthly: 'Monthly',
+  bimonthly: 'Every 2 months',
   quarterly: 'Every 3 months',
   half_yearly: 'Every 6 months',
   yearly: 'Yearly',

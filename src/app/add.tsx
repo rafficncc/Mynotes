@@ -23,7 +23,8 @@ import { matchAccount } from '../logic/receipt';
 import { takeScanDraft } from '../store/scanDraft';
 import type { TxnType } from '../logic/types';
 import { notifyBalance, useBalances, useCycle, useMoney } from '../store/hooks';
-import { useStore } from '../store/useStore';
+import { selectData, useStore } from '../store/useStore';
+import { moneyOnHold } from '../logic/hold';
 import { colors } from '../theme';
 
 const TYPES: { key: TxnType; label: string; icon: string }[] = [
@@ -280,6 +281,9 @@ export default function AddTransaction() {
   };
 
   // Expenses and income use spendable accounts; transfers can also move money into investments, loans, etc.
+  // Money on hold: warn before a new expense eats into what's kept aside for bills.
+  const hold = useMemo(() => moneyOnHold(selectData(store)), [store]);
+  const holdWarn = type === 'expense' && !existing && !bill && !emi && !policy && amt > 0 && hold.onHold > 0 && amt > hold.safe ? { safe: hold.safe, short: Math.min(amt - Math.max(0, hold.safe), hold.onHold), items: hold.items } : null;
   const impact = type === 'expense' && categoryId && amt > 0 ? categoryImpact(inMonth(store.transactions, cycle.key, cycle.startDay).filter((x) => x.id !== existing?.id), store.budgets, categoryId, amt) : null;
   const choosable = (selected: string, exclude?: string) => accounts.filter((a) => a.id !== exclude && (type === 'transfer' || canPayFrom(a) || a.id === selected));
   const accName = (id: string) => accounts.find((a) => a.id === id);
@@ -489,6 +493,17 @@ export default function AddTransaction() {
           </Pressable>
         ) : null}
         {type === 'transfer' ? <Text style={styles.hint}>Use transfers for ATM withdrawals, paying credit card bills, or moving money to a wallet. Card bill payments aren’t counted as spending again.</Text> : null}
+
+        {/* Spending money that's kept aside for bills (not when this is the bill payment itself) */}
+        {holdWarn ? (
+          <View style={{ borderRadius: 14, borderWidth: 2, borderColor: '#E0A526', backgroundColor: colors.warningSoft, padding: 12, gap: 4 }}>
+            <Text style={{ color: colors.warning, fontWeight: '900' }}>⚠️ This uses money on hold</Text>
+            <Text style={{ color: colors.text, fontSize: 13 }}>
+              Only {money(Math.max(0, holdWarn.safe))} is safe to spend. {money(holdWarn.short)} of this would come from money kept for {holdWarn.items.slice(0, 2).map((i) => i.title).join(' and ')}.
+            </Text>
+            <Text style={styles.hint}>Pay from another account, or mark that bill paid if you already paid it.</Text>
+          </View>
+        ) : null}
 
         {impact && cat ? (
           <View style={{ backgroundColor: colors.card, borderRadius: 16, borderWidth: 1, borderColor: colors.border, padding: 12, gap: 8 }}>

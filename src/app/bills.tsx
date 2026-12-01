@@ -1,12 +1,13 @@
 import { ask } from '../components/Dialog';
-import { router, useNavigation } from 'expo-router';
+import { router, useLocalSearchParams, useNavigation } from 'expo-router';
 import { useEffect, useMemo, useState } from 'react';
-import { Text, View } from 'react-native';
+import { Switch, Text, View } from 'react-native';
 import { DateField } from '../components/DateField';
 import { Button, Card, Chip, ChipRow, Field, HeaderAdd, ListItem, Row, Screen, SectionTitle, Stat, styles } from '../components/ui';
 import { addMonths, diffDays, formatShortDate, parseDate, toISODate } from '../logic/dates';
 import { BILL_TYPES, FREQUENCY_LABEL, billTypeInfo, detectSubscriptions, nextBillDate, type DetectedSubscription } from '../logic/recurring';
 import { normalize } from '../logic/text';
+import { canPayFrom } from '../logic/balances';
 import { toast } from '../components/Toast';
 import type { Bill, BillType, Frequency } from '../logic/types';
 import { useAppData, useMoney } from '../store/hooks';
@@ -14,7 +15,24 @@ import { useStore } from '../store/useStore';
 import { colors } from '../theme';
 
 const REMIND = [0, 1, 2, 3, 5, 7, 15, 30];
-const FREQS: Frequency[] = ['monthly', 'quarterly', 'half_yearly', 'yearly', 'once'];
+const FREQS: Frequency[] = ['monthly', 'bimonthly', 'quarterly', 'half_yearly', 'yearly', 'once'];
+
+// Costs that often surprise families: one tap fills the form, ready to build up month by month.
+const IDEAS: { name: string; type: BillType; frequency: Frequency; emoji: string }[] = [
+  { name: 'School admission & books', type: 'school', frequency: 'yearly', emoji: '🎒' },
+  { name: 'School fees (term)', type: 'school', frequency: 'quarterly', emoji: '🏫' },
+  { name: 'Car insurance', type: 'insurance', frequency: 'yearly', emoji: '🚗' },
+  { name: 'Car registration', type: 'government', frequency: 'yearly', emoji: '🪪' },
+  { name: 'Car service & tyres', type: 'other', frequency: 'half_yearly', emoji: '🛞' },
+  { name: 'Visa & ID renewal', type: 'government', frequency: 'yearly', emoji: '🛂' },
+  { name: 'Health insurance', type: 'insurance', frequency: 'yearly', emoji: '🩺' },
+  { name: 'Trip home (flights)', type: 'other', frequency: 'yearly', emoji: '✈️' },
+  { name: 'Festival spending', type: 'other', frequency: 'yearly', emoji: '🌙' },
+  { name: 'Home maintenance & AC', type: 'other', frequency: 'half_yearly', emoji: '🔧' },
+  { name: 'Water & electricity', type: 'electricity', frequency: 'bimonthly', emoji: '💧' },
+  { name: 'Zakat', type: 'other', frequency: 'yearly', emoji: '🕌' },
+  { name: 'Yearly subscriptions', type: 'subscription', frequency: 'yearly', emoji: '📺' },
+];
 
 export default function Bills() {
   const data = useAppData();
@@ -22,8 +40,9 @@ export default function Bills() {
   const { money } = useMoney();
   const on = new Date();
 
+  const params = useLocalSearchParams<{ add?: string }>();
   const [editing, setEditing] = useState<string | null>(null);
-  const [adding, setAdding] = useState(false);
+  const [adding, setAdding] = useState(params.add === '1');
   const formOpen = adding || !!editing;
   const navigation = useNavigation();
   useEffect(() => navigation.setOptions({ headerRight: formOpen ? undefined : () => <HeaderAdd label="Add a bill or reminder" onPress={() => setAdding(true)} /> }), [navigation, formOpen]);
@@ -34,6 +53,9 @@ export default function Bills() {
   const [dueDate, setDueDate] = useState(toISODate(on));
   const [remind, setRemind] = useState(3);
   const [reference, setReference] = useState('');
+  const [payWith, setPayWith] = useState('');
+  const [holdOn, setHoldOn] = useState(true);
+  const payAccounts = data.accounts.filter((a) => !a.archived && !a.emergency && (canPayFrom(a) || a.type === 'credit_card') && !(a.type === 'debit_card' && a.linkedBankId));
 
   const bills = useMemo(
     () =>
@@ -75,6 +97,8 @@ export default function Bills() {
     setDueDate(b.dueDate);
     setRemind(b.remindDaysBefore);
     setReference(b.reference ?? '');
+    setPayWith(b.accountId ?? '');
+    setHoldOn(b.hold !== false);
   };
   const reset = () => {
     setEditing(null);
@@ -82,6 +106,8 @@ export default function Bills() {
     setName('');
     setAmount('');
     setReference('');
+    setPayWith('');
+    setHoldOn(true);
   };
 
   const save = () => {
@@ -101,6 +127,8 @@ export default function Bills() {
       reference: reference.trim() || undefined,
       categoryId: t.categoryId,
       lastPaid: existing?.dueDate === dueDate ? existing?.lastPaid : undefined,
+      accountId: payWith || undefined,
+      hold: holdOn ? undefined : false,
     });
     reset();
   };
@@ -110,6 +138,17 @@ export default function Bills() {
     return (
       <Screen>
         <SectionTitle title={editing ? 'Edit bill' : 'Add a bill'} />
+        {editing ? null : (
+          <Card style={{ gap: 8 }}>
+            <Text style={styles.itemTitle}>Ideas to keep aside</Text>
+            <Text style={styles.hint}>Costs that often come as a surprise. Tap one to fill the form.</Text>
+            <ChipRow>
+              {IDEAS.map((x) => (
+                <Chip key={x.name} label={`${x.emoji} ${x.name}`} selected={name === x.name} onPress={() => { setName(x.name); setType(x.type); setFrequency(x.frequency); }} />
+              ))}
+            </ChipRow>
+          </Card>
+        )}
         <Card>
           <ChipRow>
             {BILL_TYPES.map((t) => (
@@ -128,6 +167,22 @@ export default function Bills() {
             ))}
           </ChipRow>
           <DateField label={frequency === 'once' ? 'Due date' : 'Next due date'} value={dueDate} onChange={setDueDate} quick={false} />
+          <Text style={styles.label}>Pay with</Text>
+          <ChipRow>
+            <Chip label="Not set" selected={!payWith} onPress={() => setPayWith('')} />
+            {payAccounts.map((a) => (
+              <Chip key={a.id} label={`${a.type === 'credit_card' ? '💳' : a.type === 'cash' ? '💵' : '🏦'} ${a.name}`} selected={payWith === a.id} onPress={() => setPayWith(a.id)} />
+            ))}
+          </ChipRow>
+          <Row style={{ backgroundColor: colors.bg, borderRadius: 12, padding: 10 }}>
+            <View style={{ flex: 1 }}>
+              <Text style={styles.itemTitle}>🔒 Keep money aside for this</Text>
+              <Text style={styles.hint}>
+                {frequency === 'monthly' ? 'Kept aside from your money until it’s paid.' : 'A little is put aside every month, so the full amount is ready on the due date (Premium).'}
+              </Text>
+            </View>
+            <Switch value={holdOn} onValueChange={setHoldOn} trackColor={{ true: colors.primary }} accessibilityLabel="Keep money aside for this bill" />
+          </Row>
           <Text style={styles.label}>Remind me</Text>
           <ChipRow>
             {REMIND.map((d) => (

@@ -69,7 +69,7 @@ function Policies() {
     close();
   };
 
-  const yearly = data.policies.reduce((s, p) => s + p.premium * ({ monthly: 12, quarterly: 4, half_yearly: 2, yearly: 1, once: 0 } as const)[p.frequency], 0);
+  const yearly = data.policies.reduce((s, p) => s + p.premium * ({ monthly: 12, bimonthly: 6, quarterly: 4, half_yearly: 2, yearly: 1, once: 0 } as const)[p.frequency], 0);
   const cover = data.policies.reduce((s, p) => s + (p.sumAssured ?? 0), 0);
 
   if (formOpen) {

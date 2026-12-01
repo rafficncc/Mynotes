@@ -14,6 +14,7 @@ import {
 import { colors, radius, severityStyle, spacing } from '../theme';
 import type { Insight } from '../logic/types';
 import { GradientBg, HERO } from './GradientBg';
+import { Stagger } from './Motion';
 
 export type IconName = ComponentProps<typeof Ionicons>['name'];
 
@@ -29,7 +30,8 @@ export function Screen({ children, padded = true }: { children: ReactNode; padde
       contentContainerStyle={{ padding: padded ? spacing.lg : 0, paddingBottom: 100, gap: spacing.md, width: '100%', maxWidth: 760, alignSelf: 'center' }}
       keyboardShouldPersistTaps="handled"
     >
-      {children}
+      {/* Every page's cards rise in one after another, like Home. */}
+      <Stagger>{children}</Stagger>
     </ScrollView>
   );
 }
