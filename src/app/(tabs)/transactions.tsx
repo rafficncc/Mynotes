@@ -1,19 +1,20 @@
 import { router, useLocalSearchParams } from 'expo-router';
 import { useMemo, useState } from 'react';
-import { FlatList, Modal, Pressable, ScrollView, Text, TextInput, View } from 'react-native';
+import { FlatList, Modal, ScrollView, Text, TextInput, View } from 'react-native';
+import { Pressable } from '../../components/Tap';
 import { GradientBg } from '../../components/GradientBg';
 import { Calendar, DateField } from '../../components/DateField';
 import { TxnRow } from '../../components/TxnRow';
 import { groupOf, type GroupBy } from '../../logic/grouping';
 import { DonutChart } from '../../components/charts';
-import { Button, Chip, Icon, Row, styles } from '../../components/ui';
+import { Button, Chip, Fab, Icon, Row, styles } from '../../components/ui';
 import { ACCOUNT_TYPE_ICON } from '../../logic/balances';
 import { spendByCategory } from '../../logic/analytics';
 import { addDays, cycleBounds, cycleKeyOf, cycleLabel, diffDays, formatDate, shiftMonthKey, toISODate } from '../../logic/dates';
 import { FREE_HISTORY_CYCLES } from '../../logic/premium';
 import type { TxnType } from '../../logic/types';
 import { useAppData, useCycle, useMoney } from '../../store/hooks';
-import { CountUp, Rise } from '../../components/Motion';
+import { Chevron, CountUp, Rise, smoothLayout } from '../../components/Motion';
 import { colors, isDark } from '../../theme';
 
 type Period = 'cycle' | 'year' | 'lastyear' | 'custom';
@@ -582,9 +583,9 @@ export default function Transactions() {
         renderItem={({ item: x, index }) => (
           <Rise index={Math.min(index, 10)}>
             {x.kind === 'group' ? (
-              <GroupHeader g={x} money={money} compact={compact} onPress={() => setToggled((m) => ({ ...m, [x.key]: !x.open }))} />
+              <GroupHeader g={x} money={money} compact={compact} onPress={() => { smoothLayout(); setToggled((m) => ({ ...m, [x.key]: !x.open })); }} />
             ) : x.kind === 'more' ? (
-              <Pressable onPress={() => setFull((m) => ({ ...m, [x.key]: true }))} accessibilityRole="button" style={{ alignItems: 'center', paddingVertical: 10 }}>
+              <Pressable onPress={() => { smoothLayout(); setFull((m) => ({ ...m, [x.key]: true })); }} accessibilityRole="button" style={{ alignItems: 'center', paddingVertical: 10 }}>
                 <Text style={{ color: colors.primary, fontWeight: '800', fontSize: 13 }}>Show {x.left} more ›</Text>
               </Pressable>
             ) : x.kind === 'day' ? (
@@ -608,7 +609,7 @@ export default function Transactions() {
         )}
       />
       <Modal visible={accSheet} transparent animationType="slide" onRequestClose={() => setAccSheet(false)}>
-        <Pressable style={{ flex: 1, backgroundColor: '#0007' }} onPress={() => setAccSheet(false)} accessibilityLabel="Close" />
+        <Pressable noFeedback style={{ flex: 1, backgroundColor: '#0007' }} onPress={() => setAccSheet(false)} accessibilityLabel="Close" />
         <View style={{ backgroundColor: colors.card, borderTopLeftRadius: 20, borderTopRightRadius: 20, padding: 16, gap: 6, maxHeight: '70%' }}>
           <Text style={{ color: colors.text, fontSize: 18, fontWeight: '800', marginBottom: 4 }}>Show account</Text>
           <ScrollView>
@@ -630,14 +631,7 @@ export default function Transactions() {
           </ScrollView>
         </View>
       </Modal>
-      <Pressable
-        accessibilityRole="button"
-        accessibilityLabel="Add transaction"
-        onPress={() => router.push('/add')}
-        style={{ position: 'absolute', right: 20, bottom: 24, backgroundColor: colors.primary, width: 58, height: 58, borderRadius: 29, alignItems: 'center', justifyContent: 'center', elevation: 4 }}
-      >
-        <Icon name="add" size={30} color="#fff" />
-      </Pressable>
+      <Fab label="Add transaction" onPress={() => router.push('/add')} />
     </View>
   );
 }
@@ -650,7 +644,7 @@ function GroupHeader({ g, money, compact, onPress }: { g: { title: string; count
   return (
     <Pressable onPress={onPress} accessibilityRole="button" accessibilityState={{ expanded: g.open }} accessibilityLabel={`${g.title}, ${g.count} entries, spent ${money(g.out)}`} style={{ marginTop: 14, backgroundColor: colors.card, borderRadius: 16, borderWidth: 1, borderColor: colors.border, paddingHorizontal: 12, paddingVertical: 10, gap: 8 }}>
       <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8 }}>
-        <Icon name={g.open ? 'chevron-down' : 'chevron-forward'} size={16} color={colors.muted} />
+        <Chevron open={g.open} color={colors.muted} />
         <Text style={{ color: colors.text, fontWeight: '900', fontSize: 15 }}>{g.title}</Text>
         <View style={{ backgroundColor: colors.primarySoft, borderRadius: 999, paddingHorizontal: 8, paddingVertical: 1 }}>
           <Text style={{ color: colors.primary, fontSize: 11, fontWeight: '800' }}>{g.count}</Text>

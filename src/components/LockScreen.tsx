@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from 'react';
 import { t } from '../i18n';
-import { AppState, Pressable, StyleSheet, Text, View } from 'react-native';
+import { AppState, StyleSheet, Text, View } from 'react-native';
+import { Pressable } from './Tap';
 import { pinLength, unlockWithBiometrics, verifyPin } from '../services/appLock';
 import { useHydrated } from '../store/useHydrated';
 import { useStore } from '../store/useStore';

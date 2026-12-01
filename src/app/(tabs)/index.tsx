@@ -1,6 +1,7 @@
 import { router, type Href } from 'expo-router';
 import { useMemo } from 'react';
-import { Pressable, ScrollView, Text, useWindowDimensions, View } from 'react-native';
+import { ScrollView, Text, useWindowDimensions, View } from 'react-native';
+import { Pressable } from '../../components/Tap';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { GradientBg, HERO } from '../../components/GradientBg';
 import { Breathe, CountUp, Grow, Stagger } from '../../components/Motion';

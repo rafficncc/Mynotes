@@ -1,6 +1,7 @@
 import { router } from 'expo-router';
 import { useMemo, useState } from 'react';
-import { Pressable, Text, View } from 'react-native';
+import { Text, View } from 'react-native';
+import { Pressable } from '../components/Tap';
 import { premiumOnly } from '../components/PremiumGate';
 import { Card, Chip, ChipRow, Empty, Field, Icon, Row, Screen, SectionTitle, Stat, styles } from '../components/ui';
 import { listDebts, payoffPlan, type Method } from '../logic/debt';

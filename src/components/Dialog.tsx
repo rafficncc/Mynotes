@@ -1,5 +1,6 @@
 import { useEffect, useState } from 'react';
-import { Alert, Modal, Platform, Pressable, StyleSheet, Text, View } from 'react-native';
+import { Alert, Modal, Platform, StyleSheet, Text, View } from 'react-native';
+import { Pressable } from './Tap';
 import { colors, radius, spacing } from '../theme';
 
 export interface DialogButton {

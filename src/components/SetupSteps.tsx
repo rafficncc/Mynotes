@@ -1,6 +1,7 @@
 import { router } from 'expo-router';
 import { useState } from 'react';
-import { Pressable, Text, View } from 'react-native';
+import { Text, View } from 'react-native';
+import { Pressable } from './Tap';
 import { ask } from './Dialog';
 import { Button, Card, Field, Icon, ListItem, ProgressBar, Row, styles } from './ui';
 import { t } from '../i18n';

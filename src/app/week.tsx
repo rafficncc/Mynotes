@@ -1,6 +1,7 @@
 import { router } from 'expo-router';
 import { useMemo, useState } from 'react';
-import { Pressable, ScrollView, Text, useWindowDimensions, View } from 'react-native';
+import { ScrollView, Text, useWindowDimensions, View } from 'react-native';
+import { Pressable } from '../components/Tap';
 import { GradientBg } from '../components/GradientBg';
 import { Icon } from '../components/ui';
 import { weekStory } from '../logic/coach';

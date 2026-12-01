@@ -1,7 +1,8 @@
 import { ask } from '../components/Dialog';
 import { router, useLocalSearchParams, useNavigation } from 'expo-router';
 import { useEffect, useState } from 'react';
-import { Pressable, Text, View } from 'react-native';
+import { Text, View } from 'react-native';
+import { Pressable } from '../components/Tap';
 import { Button, Card, Chip, ChipRow, Field, HeaderAdd, Icon, ListItem, Screen, SectionTitle, styles } from '../components/ui';
 import type { CategoryKind } from '../logic/types';
 import { useStore } from '../store/useStore';

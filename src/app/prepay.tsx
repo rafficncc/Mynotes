@@ -1,5 +1,6 @@
 import { useState, type ReactNode } from 'react';
-import { Pressable, Text, View } from 'react-native';
+import { Text, View } from 'react-native';
+import { Pressable } from '../components/Tap';
 import { DateField } from '../components/DateField';
 import { ask } from '../components/Dialog';
 import { toast } from '../components/Toast';

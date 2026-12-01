@@ -2,7 +2,8 @@ import { ask } from '../components/Dialog';
 import { t } from '../i18n';
 import { router, useLocalSearchParams, useNavigation } from 'expo-router';
 import { useEffect, useMemo, useState, type ReactNode } from 'react';
-import { Animated, Image, Modal, Platform, Pressable, ScrollView, Switch, Text, TextInput, View } from 'react-native';
+import { Animated, Image, Modal, Platform, ScrollView, Switch, Text, TextInput, View } from 'react-native';
+import { Pressable } from '../components/Tap';
 import { DateField } from '../components/DateField';
 import { GradientBg } from '../components/GradientBg';
 import { toast } from '../components/Toast';
@@ -744,7 +745,7 @@ export default function AddTransaction() {
         ) : null}
       </Modal>
       <Modal visible={viewPhoto} transparent animationType="fade" onRequestClose={() => setViewPhoto(false)}>
-        <Pressable style={{ flex: 1, backgroundColor: '#000d', justifyContent: 'center' }} onPress={() => setViewPhoto(false)} accessibilityLabel="Close photo">
+        <Pressable noFeedback style={{ flex: 1, backgroundColor: '#000d', justifyContent: 'center' }} onPress={() => setViewPhoto(false)} accessibilityLabel="Close photo">
           {photo ? <Image source={{ uri: photo }} style={{ width: '100%', height: '85%' }} resizeMode="contain" /> : null}
         </Pressable>
       </Modal>
@@ -811,7 +812,7 @@ function FormRow({ label, value, icon, color, badge, onPress }: { label: string;
 function Sheet({ visible, title, items, selected, onPick, onClose, footer }: { visible: boolean; title: string; items: { key: string; label: string; icon: string; color?: string; sub?: string }[]; selected: string; onPick: (key: string) => void; onClose: () => void; footer?: ReactNode }) {
   return (
     <Modal visible={visible} transparent animationType="slide" onRequestClose={onClose}>
-      <Pressable style={{ flex: 1, backgroundColor: '#0007' }} onPress={onClose} accessibilityLabel="Close" />
+      <Pressable noFeedback style={{ flex: 1, backgroundColor: '#0007' }} onPress={onClose} accessibilityLabel="Close" />
       <View style={{ backgroundColor: colors.card, borderTopLeftRadius: 20, borderTopRightRadius: 20, maxHeight: '75%', paddingBottom: 16 }}>
         <Row style={{ justifyContent: 'space-between', padding: 16, paddingBottom: 8 }}>
           <Text style={{ color: colors.text, fontSize: 18, fontWeight: '800' }}>{title}</Text>

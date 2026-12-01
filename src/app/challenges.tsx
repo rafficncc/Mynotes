@@ -1,6 +1,7 @@
 import { premiumOnly } from '../components/PremiumGate';
 import { useMemo, useState } from 'react';
-import { Pressable, Text, View } from 'react-native';
+import { Text, View } from 'react-native';
+import { Pressable } from '../components/Tap';
 import { ask } from '../components/Dialog';
 import { Button, Card, Chip, ChipRow, Field, Icon, ProgressBar, Row, Screen, SectionTitle, styles } from '../components/ui';
 import { toISODate } from '../logic/dates';

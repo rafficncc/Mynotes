@@ -1,6 +1,7 @@
 import { router, type Href } from 'expo-router';
 import { useMemo } from 'react';
-import { Pressable, Text, View } from 'react-native';
+import { Text, View } from 'react-native';
+import { Pressable } from '../../components/Tap';
 import { GradientBg, HERO } from '../../components/GradientBg';
 import { PremiumBadge } from '../../components/PremiumGate';
 import { Icon, Row, Screen } from '../../components/ui';

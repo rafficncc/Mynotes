@@ -1,7 +1,8 @@
 import { ask } from '../components/Dialog';
 import { router } from 'expo-router';
 import { useMemo, useState } from 'react';
-import { Modal, Pressable, Switch, Text, TextInput, View } from 'react-native';
+import { Modal, Switch, Text, TextInput, View } from 'react-native';
+import { Pressable } from '../components/Tap';
 import { pickTextFile, shareTextFile } from '../services/files';
 import type { AppData } from '../logic/types';
 import { PinPad } from '../components/LockScreen';

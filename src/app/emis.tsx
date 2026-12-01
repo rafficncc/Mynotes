@@ -1,5 +1,5 @@
 import { ask } from '../components/Dialog';
-import { router, useNavigation } from 'expo-router';
+import { router, useLocalSearchParams, useNavigation } from 'expo-router';
 import { useEffect, useState } from 'react';
 import { Text, View } from 'react-native';
 import { DateField } from '../components/DateField';
@@ -19,7 +19,8 @@ export default function Emis() {
   const on = new Date();
 
   const [editing, setEditing] = useState<string | null>(null);
-  const [adding, setAdding] = useState(false);
+  // Opened with ?add=1 (the + button on Actions): start with the new EMI form
+  const [adding, setAdding] = useState(useLocalSearchParams<{ add?: string }>().add === '1');
   const formOpen = adding || !!editing;
   const navigation = useNavigation();
   useEffect(() => navigation.setOptions({ headerRight: formOpen ? undefined : () => <HeaderAdd label="Add an EMI" onPress={() => setAdding(true)} /> }), [navigation, formOpen]);

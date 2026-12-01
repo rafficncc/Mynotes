@@ -1,5 +1,6 @@
 import { useState } from 'react';
-import { Modal, Pressable, StyleSheet, Text, View } from 'react-native';
+import { Modal, StyleSheet, Text, View } from 'react-native';
+import { Pressable } from './Tap';
 import { addDays, clampedDate, daysInMonth, formatDate, parseDate, toISODate } from '../logic/dates';
 import { colors, radius, spacing } from '../theme';
 import { Icon } from './ui';
@@ -108,8 +109,8 @@ export function DateField({
       )}
       {hint ? <Text style={s.hint}>{hint}</Text> : null}
       <Modal visible={open} transparent animationType="fade" onRequestClose={() => setOpen(false)}>
-        <Pressable style={s.backdrop} onPress={() => setOpen(false)}>
-          <Pressable style={s.sheet} onPress={() => undefined}>
+        <Pressable noFeedback style={s.backdrop} onPress={() => setOpen(false)}>
+          <Pressable noFeedback style={s.sheet} onPress={() => undefined}>
             <Text style={s.title}>{label || 'Choose date'}</Text>
             {quick ? (
               <View style={{ flexDirection: 'row', gap: 8 }}>

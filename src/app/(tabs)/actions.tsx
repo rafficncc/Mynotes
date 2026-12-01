@@ -1,10 +1,11 @@
 import { router, type Href } from 'expo-router';
 import { t } from '../../i18n';
 import { useMemo, useState } from 'react';
-import { Pressable, ScrollView, Text, View } from 'react-native';
+import { ScrollView, Text, View } from 'react-native';
+import { Pressable } from '../../components/Tap';
 import { GradientBg } from '../../components/GradientBg';
 import { TipCard } from '../../components/TipCard';
-import { Chip, ChipRow, Empty, Icon, Row, Screen, SectionTitle } from '../../components/ui';
+import { Chip, ChipRow, Empty, Fab, Icon, Row, Screen, SectionTitle } from '../../components/ui';
 import { generateActions, type ActionItem, type ActionStatus } from '../../logic/actions';
 import { diffDays, toISODate } from '../../logic/dates';
 import { toast } from '../../components/Toast';
@@ -14,7 +15,7 @@ import { alreadyPaid, billPayment, emiInterest, emiPayment, premiumPayment } fro
 import { notifyBalance, useAppData, useBalances, useCycle, useMoney } from '../../store/hooks';
 import { useStore } from '../../store/useStore';
 import { colors, isDark } from '../../theme';
-import { CountUp } from '../../components/Motion';
+import { CountUp, Pop, smoothLayout } from '../../components/Motion';
 
 const SECTIONS: { key: ActionStatus; title: string; color: string; bg: string }[] = [
   { key: 'overdue', title: t('Overdue'), color: colors.danger, bg: colors.dangerSoft },
@@ -68,6 +69,16 @@ export default function Actions() {
     if (a.kind === 'warranty') return router.push(`/add?id=${a.transactionId}`);
   };
   // Asks which account paid, then records the payment there (so balances follow), unless it was already logged.
+  // "Paid ✓" pops on the card for a moment, then the item moves to Done.
+  const [paying, setPaying] = useState<string | null>(null);
+  const celebrate = (id: string, then: () => void) => {
+    setPaying(id);
+    setTimeout(() => {
+      smoothLayout();
+      then();
+      setPaying(null);
+    }, 850);
+  };
   const markDone = (a: ActionItem) => {
     const today = toISODate(new Date());
     let txn: Parameters<typeof addTransaction>[0] | null = null;
@@ -96,18 +107,21 @@ export default function Actions() {
       if (txn?.type === 'transfer') interest = emiInterest(e, data.accounts, balances, txn.amount);
     }
     if (alreadyPaid(name, data.transactions, new Date())) {
-      markPaid();
-      return toast(`${name} marked paid (payment was already recorded)`);
+      return celebrate(a.id, () => {
+        markPaid();
+        toast(`${name} marked paid (payment was already recorded)`);
+      });
     }
     if (!txn) return ask('Add an account first', 'Add the bank, cash or card account you pay bills from.');
     // A card EMI is charged to its card, so there is nothing to choose.
     const charged = txn.type === 'expense' && data.accounts.find((x) => x.id === txn!.accountId)?.type === 'credit_card' && a.kind === 'emi';
-    const record = (accountId: string) => {
-      markPaid();
-      addTransaction({ ...txn!, accountId, amount: txn!.amount - interest });
-      if (interest) addTransaction({ type: 'expense', amount: interest, date: txn!.date, accountId, categoryId: 'emi', merchant: `${name} interest` });
-      notifyBalance(accountId, `${name} paid`);
-    };
+    const record = (accountId: string) =>
+      celebrate(a.id, () => {
+        markPaid();
+        addTransaction({ ...txn!, accountId, amount: txn!.amount - interest });
+        if (interest) addTransaction({ type: 'expense', amount: interest, date: txn!.date, accountId, categoryId: 'emi', merchant: `${name} interest` });
+        notifyBalance(accountId, `${name} paid`);
+      });
     if (charged) return record(txn.accountId);
     const payable = data.accounts.filter((x) => !x.archived && canPayFrom(x) && !(x.type === 'debit_card' && x.linkedBankId));
     choose(`Paid ${name} from?`, `${money(txn.amount)} will be taken from the account you choose.`, [
@@ -117,6 +131,7 @@ export default function Actions() {
   };
 
   return (
+    <View style={{ flex: 1 }}>
     <Screen>
       <TipCard
         id="actions"
@@ -219,7 +234,7 @@ export default function Actions() {
               const [c1, c2] = GRAD[sec.key];
               const gid = `ag${a.id.replace(/[^a-zA-Z0-9]/g, '')}`;
               return (
-                <View key={a.id} style={{ backgroundColor: colors.card, borderRadius: 16, padding: 10, gap: 8, borderWidth: 1, borderColor: colors.border, opacity: done ? 0.75 : 1 }}>
+                <View key={a.id} style={{ backgroundColor: colors.card, borderRadius: 16, padding: 10, gap: 8, borderWidth: 1, borderColor: paying === a.id ? colors.success : colors.border, opacity: done ? 0.75 : 1, overflow: 'hidden' }}>
                   <Row style={{ alignItems: 'center', gap: 10 }}>
                     {/* Calendar-style date block in the status colour */}
                     <View style={{ width: 44, height: 46, borderRadius: 12, alignItems: 'center', justifyContent: 'center', backgroundColor: `${c1}1a`, borderWidth: 1, borderColor: `${c1}33` }}>
@@ -267,6 +282,16 @@ export default function Actions() {
                       ) : null}
                     </Row>
                   ) : null}
+                  {paying === a.id ? (
+                    <View pointerEvents="none" style={{ position: 'absolute', top: 0, left: 0, right: 0, bottom: 0, backgroundColor: isDark ? '#0E2A22ee' : '#E9F7F0ee', alignItems: 'center', justifyContent: 'center' }}>
+                      <Pop style={{ alignItems: 'center', gap: 4 }}>
+                        <View style={{ width: 46, height: 46, borderRadius: 23, backgroundColor: colors.success, alignItems: 'center', justifyContent: 'center' }}>
+                          <Icon name="checkmark" size={28} color="#fff" />
+                        </View>
+                        <Text style={{ color: colors.success, fontWeight: '900', fontSize: 15 }}>Paid ✓</Text>
+                      </Pop>
+                    </View>
+                  ) : null}
                 </View>
               );
             })}
@@ -282,5 +307,17 @@ export default function Actions() {
         <Chip label={t('Spending cycle')} icon="sync-outline" onPress={() => router.push('/settings')} />
       </ChipRow>
     </Screen>
+      <Fab
+        label="Add a bill, EMI or document"
+        onPress={() =>
+          choose(t('Add to Actions'), 'What would you like to keep track of?', [
+            { text: t('Bill or reminder'), onPress: () => router.push('/bills?add=1') },
+            { text: t('EMI or loan instalment'), onPress: () => router.push('/emis?add=1') },
+            { text: t('Document renewal'), onPress: () => router.push('/documents?add=1') },
+            { text: t('Cancel'), style: 'cancel' },
+          ])
+        }
+      />
+    </View>
   );
 }

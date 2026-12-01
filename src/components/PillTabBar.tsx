@@ -1,6 +1,7 @@
 import type { BottomTabBarProps } from 'expo-router/js-tabs';
 import { useEffect, useState } from 'react';
-import { Animated, Easing, Platform, Pressable, Text, View } from 'react-native';
+import { Animated, Easing, Platform, Text, View } from 'react-native';
+import { Pressable } from './Tap';
 import { colors, isDark } from '../theme';
 import { GradientBg } from './GradientBg';
 

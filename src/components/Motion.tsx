@@ -1,5 +1,6 @@
 import { Children, useEffect, useState, type ReactNode } from 'react';
-import { AccessibilityInfo, Animated, Easing, Platform, Text, type StyleProp, type TextStyle, type ViewStyle } from 'react-native';
+import { Ionicons } from '@expo/vector-icons';
+import { AccessibilityInfo, Animated, Easing, LayoutAnimation, Platform, Text, type StyleProp, type TextStyle, type ViewStyle } from 'react-native';
 
 const native = Platform.OS !== 'web';
 let reduceMotion = false;
@@ -60,6 +61,29 @@ export function Spin({ children, delay = 150 }: { children: ReactNode; delay?: n
   );
 }
 
+/** Pops in with a little overshoot (a tick after paying). */
+export function Pop({ children, style }: { children: ReactNode; style?: StyleProp<ViewStyle> }) {
+  const [v] = useState(() => new Animated.Value(reduceMotion ? 1 : 0));
+  useEffect(() => {
+    if (reduceMotion) return;
+    Animated.spring(v, { toValue: 1, friction: 5, tension: 120, useNativeDriver: native }).start();
+  }, [v]);
+  return <Animated.View style={[style, { opacity: v.interpolate({ inputRange: [0, 0.4, 1], outputRange: [0, 1, 1] }), transform: [{ scale: v.interpolate({ inputRange: [0, 1], outputRange: [0.3, 1] }) }] }]}>{children}</Animated.View>;
+}
+
+/** Turns between closed (pointing right) and open (pointing down). */
+export function Chevron({ open, size = 16, color }: { open: boolean; size?: number; color: string }) {
+  const [v] = useState(() => new Animated.Value(open ? 1 : 0));
+  useEffect(() => {
+    Animated.timing(v, { toValue: open ? 1 : 0, duration: reduceMotion ? 0 : 220, easing: Easing.out(Easing.cubic), useNativeDriver: native }).start();
+  }, [open, v]);
+  return (
+    <Animated.View style={{ transform: [{ rotate: v.interpolate({ inputRange: [0, 1], outputRange: ['0deg', '90deg'] }) }] }}>
+      <Ionicons name="chevron-forward" size={size} color={color} />
+    </Animated.View>
+  );
+}
+
 /** A gentle, endless breathing glow (the + button). */
 export function Breathe({ children, style }: { children: ReactNode; style?: StyleProp<ViewStyle> }) {
   const [v] = useState(() => new Animated.Value(0));
@@ -92,6 +116,11 @@ export function Blink({ children }: { children: ReactNode }) {
     return () => loop.stop();
   }, [v]);
   return <Animated.View style={{ opacity: v }}>{children}</Animated.View>;
+}
+
+/** Animate the next layout change (rows opening or closing); the web preview simply jumps. */
+export function smoothLayout() {
+  if (native && !reduceMotion) LayoutAnimation.configureNext(LayoutAnimation.create(240, 'easeInEaseOut', 'opacity'));
 }
 
 /** Wraps each child in Rise, so a page's cards come in one after another. */

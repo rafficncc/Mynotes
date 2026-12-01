@@ -1,6 +1,7 @@
 import { router, useNavigation } from 'expo-router';
 import { useEffect, useMemo, useState } from 'react';
-import { Pressable, Text, View } from 'react-native';
+import { Text, View } from 'react-native';
+import { Pressable } from '../components/Tap';
 import { DateField } from '../components/DateField';
 import { ask } from '../components/Dialog';
 import { GradientBg } from '../components/GradientBg';

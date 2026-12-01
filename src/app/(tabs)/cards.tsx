@@ -1,6 +1,7 @@
-import { router, useNavigation } from 'expo-router';
-import { useEffect, useMemo, useState } from 'react';
-import { Pressable, Text, View } from 'react-native';
+import { router } from 'expo-router';
+import { useMemo, useState } from 'react';
+import { Text, View } from 'react-native';
+import { Pressable } from '../../components/Tap';
 import Svg, { Circle } from 'react-native-svg';
 import { GradientBg } from '../../components/GradientBg';
 import { HBars } from '../../components/charts';
@@ -8,7 +9,7 @@ import { Breathe, CountUp, Spin } from '../../components/Motion';
 import { CardChip, CardFace, CardSkin, cardLook, NetworkMark } from '../../components/CardArt';
 import { inMonth } from '../../logic/analytics';
 import { TipCard } from '../../components/TipCard';
-import { Button, Card, Chip, ChipRow, Empty, Field, HeaderAdd, Icon, ProgressBar, Row, Screen, SectionTitle, styles } from '../../components/ui';
+import { Button, Card, Chip, ChipRow, Empty, Field, Fab, Icon, ProgressBar, Row, Screen, SectionTitle, styles } from '../../components/ui';
 import { cardCycleInfo, isCreditCardConfigured, recommendCards, type CardRecommendation } from '../../logic/creditCard';
 import { addDays, diffDays, formatShortDate, toISODate } from '../../logic/dates';
 import { estimatedRewards } from '../../logic/trackers';
@@ -47,8 +48,6 @@ export default function SmartCard() {
   const [amount, setAmount] = useState('');
   const [whenDays, setWhenDays] = useState(0);
   const on = new Date();
-  const navigation = useNavigation();
-  useEffect(() => navigation.setOptions({ headerRight: () => <HeaderAdd label="Add card" onPress={() => router.push('/account-form?type=credit_card')} /> }), [navigation]);
 
   const allCards = data.accounts.filter((a) => a.type === 'credit_card' && !a.archived);
   const cards = allCards.filter(isCreditCardConfigured);
@@ -104,6 +103,7 @@ export default function SmartCard() {
   const whenLabel = WHEN.find((w) => w.days === whenDays)?.label ?? 'Today';
 
   return (
+    <View style={{ flex: 1 }}>
     <Screen>
       <TipCard
         id="cards"
@@ -325,6 +325,8 @@ export default function SmartCard() {
         );
       })}
     </Screen>
+      <Fab label="Add a credit card" onPress={() => router.push('/account-form?type=credit_card')} />
+    </View>
   );
 }
 

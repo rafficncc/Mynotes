@@ -1,6 +1,7 @@
 import { randomUUID } from 'expo-crypto';
 import { useMemo, useState } from 'react';
-import { Pressable, Text, View } from 'react-native';
+import { Text, View } from 'react-native';
+import { Pressable } from '../components/Tap';
 import { ask } from '../components/Dialog';
 import { PinPad } from '../components/LockScreen';
 import { premiumOnly } from '../components/PremiumGate';

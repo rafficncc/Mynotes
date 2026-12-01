@@ -1,7 +1,8 @@
 import { ask } from '../components/Dialog';
 import { useLocalSearchParams, useNavigation } from 'expo-router';
 import { useEffect, useMemo, useState } from 'react';
-import { Pressable, Text, View } from 'react-native';
+import { Text, View } from 'react-native';
+import { Pressable } from '../components/Tap';
 import { GradientBg } from '../components/GradientBg';
 import { DateField } from '../components/DateField';
 import { Button, Card, Chip, ChipRow, Field, Icon, Row, Screen, SectionTitle, styles, HeaderAdd } from '../components/ui';
@@ -25,7 +26,7 @@ const STATUS: { key: DocStatus; title: string; short: string; icon: string; dark
 ];
 
 export default function Documents() {
-  const params = useLocalSearchParams<{ edit?: string }>();
+  const params = useLocalSearchParams<{ edit?: string; add?: string }>();
   const data = useAppData();
   const { saveDocument, deleteDocument } = useStore();
   const on = new Date();
@@ -33,7 +34,7 @@ export default function Documents() {
   // Opened from the Actions tab with ?edit=<id> → start in edit mode for that document.
   const initial = data.documents.find((x) => x.id === params.edit);
   const [editing, setEditing] = useState<string | null>(initial?.id ?? null);
-  const [adding, setAdding] = useState(false);
+  const [adding, setAdding] = useState(params.add === '1');
   const formOpen = adding || !!editing;
   const navigation = useNavigation();
   useEffect(() => navigation.setOptions({ headerRight: formOpen ? undefined : () => <HeaderAdd label="Add a document" onPress={() => setAdding(true)} /> }), [navigation, formOpen]);

@@ -1,6 +1,7 @@
 import { router } from 'expo-router';
 import { useMemo } from 'react';
-import { Pressable, Text, View } from 'react-native';
+import { Text, View } from 'react-native';
+import { Pressable } from '../components/Tap';
 import { GradientBg } from '../components/GradientBg';
 import { CountUp } from '../components/Motion';
 import { Button, Card, Icon, Row, Screen, SectionTitle, styles } from '../components/ui';

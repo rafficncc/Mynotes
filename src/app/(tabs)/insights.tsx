@@ -1,6 +1,7 @@
 import { router } from 'expo-router';
 import { useMemo, useState, type ReactNode } from 'react';
-import { Pressable, ScrollView, Text, useWindowDimensions, View } from 'react-native';
+import { ScrollView, Text, useWindowDimensions, View } from 'react-native';
+import { Pressable } from '../../components/Tap';
 import { DateField } from '../../components/DateField';
 import { AreaChart, BarChart, CompareLines, DonutChart, HealthGauge } from '../../components/charts';
 import { CountUp, Grow } from '../../components/Motion';

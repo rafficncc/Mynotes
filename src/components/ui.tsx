@@ -1,16 +1,7 @@
 import { Ionicons } from '@expo/vector-icons';
 import { useId, type ComponentProps, type ReactNode } from 'react';
-import {
-  Pressable,
-  ScrollView,
-  StyleSheet,
-  Text,
-  TextInput,
-  View,
-  type StyleProp,
-  type TextInputProps,
-  type ViewStyle,
-} from 'react-native';
+import { ScrollView, StyleSheet, Text, TextInput, View, type StyleProp, type TextInputProps, type ViewStyle } from 'react-native';
+import { Pressable } from './Tap';
 import { colors, radius, severityStyle, spacing } from '../theme';
 import type { Insight } from '../logic/types';
 import { GradientBg, HERO } from './GradientBg';
@@ -216,6 +207,20 @@ export function ListItem({
 }
 
 /** `plain` keeps the given colour; otherwise the bar turns amber near and red over 100%. */
+/** Floating + button in the bottom corner (Transactions, Actions, Cards). Put it after the page's scroll view. */
+export function Fab({ label, onPress }: { label: string; onPress: () => void }) {
+  return (
+    <Pressable
+      accessibilityRole="button"
+      accessibilityLabel={label}
+      onPress={onPress}
+      style={{ position: 'absolute', right: 20, bottom: 24, backgroundColor: colors.primary, width: 58, height: 58, borderRadius: 29, alignItems: 'center', justifyContent: 'center', elevation: 4, shadowColor: '#000', shadowOpacity: 0.2, shadowRadius: 8, shadowOffset: { width: 0, height: 4 } }}
+    >
+      <Icon name="add" size={30} color="#fff" />
+    </Pressable>
+  );
+}
+
 export function ProgressBar({ value, color = colors.primary, plain }: { value: number; color?: string; plain?: boolean }) {
   const pct = Math.max(0, Math.min(1, value));
   const barColor = plain ? color : value > 1 ? colors.danger : value > 0.85 ? colors.warning : color;

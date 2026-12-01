@@ -1,7 +1,8 @@
 import Constants from 'expo-constants';
 import { router } from 'expo-router';
 import { useState } from 'react';
-import { Pressable, Text, View } from 'react-native';
+import { Text, View } from 'react-native';
+import { Pressable } from '../components/Tap';
 import { ask } from '../components/Dialog';
 import { GradientBg } from '../components/GradientBg';
 import { Button, Card, Field, Icon, Row, Screen, styles } from '../components/ui';

@@ -1,6 +1,7 @@
 import Constants from 'expo-constants';
 import { useEffect, useState } from 'react';
-import { Pressable, Text, View } from 'react-native';
+import { Text, View } from 'react-native';
+import { Pressable } from './Tap';
 import { premiumPrice } from '../logic/region';
 import { buyPremium, ownedPlan, storePrices, type Plan, type StorePrices } from '../services/purchases';
 import { useStore } from '../store/useStore';

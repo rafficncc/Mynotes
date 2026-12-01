@@ -3,7 +3,8 @@ import { formatDate } from '../logic/dates';
 import { txnSign } from '../logic/money2';
 import type { Account, Category, Member, Transaction } from '../logic/types';
 import { colors } from '../theme';
-import { Pressable, Text, View } from 'react-native';
+import { Text, View } from 'react-native';
+import { Pressable } from './Tap';
 import { Icon } from './ui';
 
 /** One transaction in a list: money in is "+" and green, money out is "−" and red, moves between your own accounts are blue. */
