@@ -80,7 +80,7 @@ export function DonutChart({
         </Svg>
         {/* Centre label lets taps through to the slices underneath */}
         <View pointerEvents="none" style={{ position: 'absolute', inset: 0, alignItems: 'center', justifyContent: 'center' }}>
-          <Text style={{ fontSize: light ? 12 : 11, color: light ? '#ffffffb3' : colors.muted }}>{centerLabel}</Text>
+          <Text style={{ fontSize: light ? 12 : 11, color: light ? '#ffffffb3' : colors.muted, maxWidth: size * 0.6, textAlign: 'center' }} numberOfLines={1}>{centerLabel}</Text>
           <Text style={{ fontSize: light ? 22 : 17, fontWeight: light ? '900' : '700', color: light ? '#fff' : colors.text }}>{centerValue}</Text>
         </View>
       </View>
@@ -118,9 +118,12 @@ export function BarChart({
   height = 180,
   format,
   light,
+  barColors,
 }: {
   labels: string[];
   series: { name: string; color: string; values: number[] }[];
+  /** One colour per bar (single-series charts), e.g. a different colour for each weekday. */
+  barColors?: string[];
   width: number;
   height?: number;
   format: (n: number) => string;
@@ -138,9 +141,21 @@ export function BarChart({
   const groupW = chartW / Math.max(1, labels.length);
   const barW = Math.min(18, (groupW - 10) / series.length);
   const ticks = [0, 0.5, 1];
+  const id = useId().replace(/:/g, '');
+  const fills = barColors ?? series.map((s) => s.color);
+  const fillOf = (si: number, i: number) => `url(#bar${id}${barColors ? i : si})`;
   return (
     <View>
       <Svg width={width} height={height}>
+        {/* Bars fade a little towards the bottom */}
+        <Defs>
+          {fills.map((c, k) => (
+            <LinearGradient key={k} id={`bar${id}${k}`} x1="0" y1="0" x2="0" y2="1">
+              <Stop offset="0" stopColor={c} />
+              <Stop offset="1" stopColor={c} stopOpacity={0.55} />
+            </LinearGradient>
+          ))}
+        </Defs>
         {ticks.map((t) => {
           const y = padTop + chartH * (1 - t);
           return (
@@ -165,8 +180,8 @@ export function BarChart({
                     y={padTop + chartH - h}
                     width={barW - 2}
                     height={Math.max(0, h)}
-                    rx={3}
-                    fill={s.color}
+                    rx={4}
+                    fill={fillOf(si, i)}
                   />
                 );
               })}
@@ -177,14 +192,14 @@ export function BarChart({
           );
         })}
       </Svg>
-      <View style={{ flexDirection: 'row', gap: 16, justifyContent: 'center' }}>
+      {barColors ? null : <View style={{ flexDirection: 'row', gap: 16, justifyContent: 'center' }}>
         {series.map((s) => (
           <View key={s.name} style={{ flexDirection: 'row', alignItems: 'center', gap: 6 }}>
             <View style={{ width: 10, height: 10, borderRadius: 2, backgroundColor: s.color }} />
             <Text style={{ fontSize: 12, color: muted }}>{s.name}</Text>
           </View>
         ))}
-      </View>
+      </View>}
     </View>
   );
 }
@@ -368,7 +383,8 @@ export function CompareLines({ current, previous, width, height = 150, format, l
 /** Half-circle score gauge (0–100) on a red → orange → green band, with the score in large type. */
 export function HealthGauge({ score, label, size = 240, light }: { score: number; label: string; size?: number; light?: boolean }) {
   const id = useId().replace(/:/g, '');
-  const stroke = 18;
+  const stroke = Math.max(10, Math.round(size * 0.075));
+  const big = size < 200; // compact size: smaller text and label
   const r = (size - stroke) / 2;
   const cx = size / 2;
   const cy = r + stroke / 2;
@@ -398,12 +414,12 @@ export function HealthGauge({ score, label, size = 240, light }: { score: number
         <Circle cx={tip.x} cy={tip.y} r={stroke / 2 + 3} fill="#fff" stroke={color} strokeWidth={4} />
       </Svg>
       <View style={{ position: 'absolute', left: 0, right: 0, bottom: 0, alignItems: 'center' }}>
-        <Text style={{ fontSize: 48, fontWeight: '800', color: light ? '#fff' : colors.text, lineHeight: 52 }}>{score}</Text>
-        <Text style={{ fontSize: 12, color: light ? '#ffffffaa' : colors.muted }}>out of 100</Text>
+        <Text style={{ fontSize: Math.round(size * 0.2), fontWeight: '800', color: light ? '#fff' : colors.text, lineHeight: Math.round(size * 0.22) }}>{score}</Text>
+        <Text style={{ fontSize: big ? 10 : 12, color: light ? '#ffffffaa' : colors.muted }}>out of 100</Text>
       </View>
       </View>
-      <View style={{ marginTop: 10, backgroundColor: light ? '#ffffff26' : color + '22', borderRadius: 999, paddingHorizontal: 18, paddingVertical: 5 }}>
-        <Text style={{ color: light ? '#FFD978' : color, fontWeight: '800', fontSize: 15 }}>{label}</Text>
+      <View style={{ marginTop: big ? 6 : 10, backgroundColor: light ? '#ffffff26' : color + '22', borderRadius: 999, paddingHorizontal: big ? 10 : 18, paddingVertical: big ? 3 : 5 }}>
+        <Text style={{ color: light ? '#FFD978' : color, fontWeight: '800', fontSize: big ? 12 : 15 }}>{label}</Text>
       </View>
     </View>
   );

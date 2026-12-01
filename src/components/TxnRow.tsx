@@ -4,7 +4,6 @@ import { txnSign } from '../logic/money2';
 import type { Account, Category, Member, Transaction } from '../logic/types';
 import { colors } from '../theme';
 import { Pressable, Text, View } from 'react-native';
-import { GradientBg } from './GradientBg';
 import { Icon } from './ui';
 
 /** One transaction in a list: money in is "+" and green, money out is "−" and red, moves between your own accounts are blue. */
@@ -45,9 +44,9 @@ export function TxnRow({ t, accounts, categories, members, money, detailed, hide
       accessibilityLabel={`${title}, ${sign < 0 ? 'minus' : sign > 0 ? 'plus' : ''} ${money(t.amount)}`}
       style={({ pressed }) => ({ flexDirection: 'row', alignItems: 'center', gap: 12, paddingVertical: 10, opacity: pressed ? 0.6 : 1 })}
     >
-      <View style={{ width: 40, height: 40, borderRadius: 12, overflow: 'hidden', alignItems: 'center', justifyContent: 'center' }}>
-        <GradientBg id={`tx-${iconColor.replace('#', '')}`} colors={[iconColor, `${iconColor}B3`]} />
-        <Icon name={t.person ? 'people-outline' : cardBill ? 'card' : isTransfer ? 'swap-horizontal' : c?.icon ?? 'pricetag-outline'} size={19} color="#fff" />
+      {/* Soft tint of the category colour: calm, still easy to scan */}
+      <View style={{ width: 40, height: 40, borderRadius: 12, alignItems: 'center', justifyContent: 'center', backgroundColor: `${iconColor}1f` }}>
+        <Icon name={t.person ? 'people-outline' : cardBill ? 'card' : isTransfer ? 'swap-horizontal' : c?.icon ?? 'pricetag-outline'} size={19} color={iconColor} />
       </View>
       <View style={{ flex: 1, gap: 2 }}>
         <Text style={{ fontSize: 15, fontWeight: '600', color: colors.text }} numberOfLines={1}>

@@ -1,7 +1,7 @@
 import { router, type Href } from 'expo-router';
 import { t } from '../../i18n';
 import { useMemo, useState } from 'react';
-import { Pressable, Text, View } from 'react-native';
+import { Pressable, ScrollView, Text, View } from 'react-native';
 import { GradientBg } from '../../components/GradientBg';
 import { TipCard } from '../../components/TipCard';
 import { Chip, ChipRow, Empty, Icon, Row, Screen, SectionTitle } from '../../components/ui';
@@ -17,8 +17,8 @@ import { colors, isDark } from '../../theme';
 
 const SECTIONS: { key: ActionStatus; title: string; color: string; bg: string }[] = [
   { key: 'overdue', title: t('Overdue'), color: colors.danger, bg: colors.dangerSoft },
-  { key: 'due', title: t('Due soon (reminder reached)'), color: colors.warning, bg: colors.warningSoft },
-  { key: 'upcoming', title: t('Later this cycle'), color: colors.info, bg: colors.infoSoft },
+  { key: 'due', title: t('Due soon (next 7 days)'), color: colors.warning, bg: colors.warningSoft },
+  { key: 'upcoming', title: t('Later'), color: colors.info, bg: colors.infoSoft },
   { key: 'done', title: t('Done this cycle'), color: colors.success, bg: colors.successSoft },
 ];
 
@@ -122,7 +122,7 @@ export default function Actions() {
         title="How the Actions tab works"
         points={[
           'Everything to pay or renew in your spending cycle is listed here: card bills, bills, EMIs, insurance, documents and warranties.',
-          'Red = overdue, orange = the reminder date has come, blue = later this cycle.',
+          'Red = overdue, orange = due in the next 7 days, blue = later. Your reminder setting decides when an item first shows up and when you get a notification.',
           '“Pay & record” lets you choose the account and details; “Mark paid” asks which account you paid from and records it (skipped if you already logged it).',
           'Set how many days before you want a reminder on each bill, EMI, card or document.',
         ]}
@@ -131,15 +131,16 @@ export default function Actions() {
       <View style={{ borderRadius: 20, overflow: 'hidden' }}>
         <GradientBg id="actbg" />
         <View style={{ position: 'absolute', width: 200, height: 200, borderRadius: 100, backgroundColor: '#ffffff12', top: -80, right: -60 }} />
-        <View style={{ padding: 16, gap: 12 }}>
+        <View style={{ padding: 12, gap: 8 }}>
           <View>
-            <Text style={{ color: '#ffffffaa', fontSize: 13 }}>
+            <Text style={{ color: '#ffffffaa', fontSize: 12 }}>
               This cycle · {cycle.label} · {cycle.progress.left} days left
             </Text>
-            <Text style={{ color: '#fff', fontSize: 30, fontWeight: '800' }}>{money(toPay)}</Text>
-            <Text style={{ color: '#FFD978', fontSize: 13, fontWeight: '700' }}>still to pay</Text>
+            <Text style={{ color: '#fff', fontSize: 24, fontWeight: '900' }}>
+              {money(toPay)} <Text style={{ color: '#FFD978', fontSize: 12, fontWeight: '700' }}>still to pay</Text>
+            </Text>
           </View>
-          <Row style={{ gap: 8 }}>
+          <Row style={{ gap: 6 }}>
             {(
               [
                 ['overdue', 'Overdue', '#FF9E8A', 'alert-circle'],
@@ -156,13 +157,13 @@ export default function Actions() {
                   accessibilityRole="button"
                   accessibilityState={{ selected: on }}
                   accessibilityLabel={`${label}: ${counts(k)}`}
-                  style={{ flex: 1, backgroundColor: on ? '#fff' : '#ffffff1a', borderRadius: 14, paddingVertical: 10, alignItems: 'center', gap: 2, borderWidth: 1.5, borderColor: on ? c : '#ffffff26' }}
+                  style={{ flex: 1, backgroundColor: on ? '#fff' : '#ffffff1a', borderRadius: 12, paddingVertical: 5, alignItems: 'center', gap: 0, borderWidth: 1.5, borderColor: on ? c : '#ffffff26' }}
                 >
-                  <View style={{ width: 26, height: 26, borderRadius: 13, alignItems: 'center', justifyContent: 'center', backgroundColor: on ? '#1B1F5E' : c + '33' }}>
-                    <Icon name={icon} size={15} color={c} />
-                  </View>
-                  <Text style={{ color: on ? '#1B1F5E' : c, fontSize: 24, fontWeight: '900', letterSpacing: -0.5 }}>{counts(k)}</Text>
-                  <Text style={{ color: on ? '#1B1F5E' : '#ffffffd9', fontSize: 11, fontWeight: '700' }}>{label}</Text>
+                  <Row style={{ gap: 4 }}>
+                    <Icon name={icon} size={13} color={on ? '#1B1F5E' : c} />
+                    <Text style={{ color: on ? '#1B1F5E' : c, fontSize: 17, fontWeight: '900' }}>{counts(k)}</Text>
+                  </Row>
+                  <Text style={{ color: on ? '#1B1F5E' : '#ffffffd9', fontSize: 10, fontWeight: '700' }}>{label}</Text>
                 </Pressable>
               );
             })}
@@ -170,11 +171,12 @@ export default function Actions() {
         </View>
       </View>
 
-      <ChipRow>
+      {/* One scrolling row of filters instead of two wrapped lines */}
+      <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={{ gap: 6 }}>
         {FILTERS.map((f) => (
           <Chip key={f.key} label={f.label} selected={filter === f.key} onPress={() => setFilter(f.key)} />
         ))}
-      </ChipRow>
+      </ScrollView>
 
       {sel ? (
         <Pressable onPress={() => setStatus(null)} accessibilityRole="button" style={{ borderRadius: 14, overflow: 'hidden' }}>
@@ -199,8 +201,8 @@ export default function Actions() {
         const items = shown.filter((a) => a.status === sec.key);
         if (!items.length) return null;
         return (
-          <View key={sec.key} style={{ gap: 10 }}>
-            <Row style={{ gap: 8, marginTop: 8 }}>
+          <View key={sec.key} style={{ gap: 7 }}>
+            <Row style={{ gap: 8, marginTop: 4 }}>
               <View style={{ width: 4, height: 18, borderRadius: 2, backgroundColor: GRAD[sec.key][1] }} />
               <Text style={{ fontSize: 13, fontWeight: '800', letterSpacing: 1, color: colors.muted, flex: 1 }}>{sec.title.replace(/ \(.*\)/, '').toUpperCase()}</Text>
               <Text style={{ color: colors.muted, fontWeight: '700', fontSize: 13 }}>
@@ -215,18 +217,17 @@ export default function Actions() {
               const [c1, c2] = GRAD[sec.key];
               const gid = `ag${a.id.replace(/[^a-zA-Z0-9]/g, '')}`;
               return (
-                <View key={a.id} style={{ backgroundColor: colors.card, borderRadius: 18, padding: 12, gap: 12, borderWidth: 1, borderColor: colors.border, opacity: done ? 0.75 : 1 }}>
-                  <Row style={{ alignItems: 'center', gap: 12 }}>
+                <View key={a.id} style={{ backgroundColor: colors.card, borderRadius: 16, padding: 10, gap: 8, borderWidth: 1, borderColor: colors.border, opacity: done ? 0.75 : 1 }}>
+                  <Row style={{ alignItems: 'center', gap: 10 }}>
                     {/* Calendar-style date block in the status colour */}
-                    <View style={{ width: 54, height: 58, borderRadius: 14, overflow: 'hidden', alignItems: 'center', justifyContent: 'center' }}>
-                      <GradientBg id={gid} colors={[c1, c2]} />
-                      <Text style={{ color: '#fff', fontSize: 11, fontWeight: '800', letterSpacing: 1 }}>{MONTHS[a.date.getMonth()]}</Text>
-                      <Text style={{ color: '#fff', fontSize: 22, fontWeight: '900', lineHeight: 26 }}>{a.date.getDate()}</Text>
+                    <View style={{ width: 44, height: 46, borderRadius: 12, alignItems: 'center', justifyContent: 'center', backgroundColor: `${c1}1a`, borderWidth: 1, borderColor: `${c1}33` }}>
+                      <Text style={{ color: isDark ? c2 : c1, fontSize: 9, fontWeight: '800', letterSpacing: 1 }}>{MONTHS[a.date.getMonth()]}</Text>
+                      <Text style={{ color: isDark ? c2 : c1, fontSize: 18, fontWeight: '900', lineHeight: 21 }}>{a.date.getDate()}</Text>
                     </View>
-                    <View style={{ flex: 1, gap: 4 }}>
+                    <View style={{ flex: 1, gap: 2 }}>
                       <Row style={{ gap: 6 }}>
                         <Icon name={done ? 'checkmark-circle' : a.icon} color={c1} size={15} />
-                        <Text style={{ flex: 1, fontSize: 15, fontWeight: '700', color: colors.text }} numberOfLines={1}>
+                        <Text style={{ flex: 1, fontSize: 14, fontWeight: '700', color: colors.text }} numberOfLines={1}>
                           {a.title}
                         </Text>
                       </Row>
@@ -239,7 +240,7 @@ export default function Actions() {
                         <View style={{ backgroundColor: c2 + '33', borderRadius: 999, paddingHorizontal: 8, paddingVertical: 2 }}>
                           <Text style={{ color: isDark ? c2 : c1, fontSize: 11, fontWeight: '800' }}>{chip}</Text>
                         </View>
-                        {a.amount ? <Text style={{ fontSize: 16, fontWeight: '900', color: colors.text, marginLeft: 'auto' }}>{money(a.amount)}</Text> : null}
+                        {a.amount ? <Text style={{ fontSize: 15, fontWeight: '900', color: colors.text, marginLeft: 'auto' }}>{money(a.amount)}</Text> : null}
                       </Row>
                     </View>
                   </Row>
@@ -247,7 +248,7 @@ export default function Actions() {
                     <Row style={{ gap: 8 }}>
                       <Pressable onPress={() => pay(a)} accessibilityRole="button" style={{ flex: 1, borderRadius: 12, overflow: 'hidden' }}>
                         <GradientBg id={`${gid}p`} />
-                        <Row style={{ gap: 6, justifyContent: 'center', paddingVertical: 10 }}>
+                        <Row style={{ gap: 6, justifyContent: 'center', paddingVertical: 7 }}>
                           <Icon name={a.kind === 'document' ? 'create-outline' : a.kind === 'warranty' ? 'receipt-outline' : 'wallet-outline'} size={15} color="#fff" />
                           <Text style={{ color: '#fff', fontWeight: '800', fontSize: 13 }}>{a.kind === 'document' ? t('Update expiry') : a.kind === 'warranty' ? t('View purchase') : t('Pay & record')}</Text>
                         </Row>
@@ -256,7 +257,7 @@ export default function Actions() {
                         <Pressable
                           onPress={() => markDone(a)}
                           accessibilityRole="button"
-                          style={{ flex: 1, flexDirection: 'row', gap: 6, alignItems: 'center', justifyContent: 'center', backgroundColor: '#7EE3B526', borderRadius: 12, paddingVertical: 10 }}
+                          style={{ flex: 1, flexDirection: 'row', gap: 6, alignItems: 'center', justifyContent: 'center', backgroundColor: '#7EE3B526', borderRadius: 12, paddingVertical: 7 }}
                         >
                           <Icon name="checkmark-circle" size={15} color={colors.success} />
                           <Text style={{ color: colors.success, fontWeight: '800', fontSize: 13 }}>{t('Mark paid')}</Text>

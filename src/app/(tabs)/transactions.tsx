@@ -12,7 +12,8 @@ import { addDays, cycleBounds, cycleKeyOf, cycleLabel, diffDays, formatDate, shi
 import { FREE_HISTORY_CYCLES } from '../../logic/premium';
 import type { TxnType } from '../../logic/types';
 import { useAppData, useCycle, useMoney } from '../../store/hooks';
-import { colors } from '../../theme';
+import { Rise } from '../../components/Motion';
+import { colors, isDark } from '../../theme';
 
 type Period = 'cycle' | 'year' | 'lastyear' | 'custom';
 const PERIODS: [Period, string][] = [
@@ -24,6 +25,8 @@ const PERIODS: [Period, string][] = [
 
 // Bright accents that stand out on the gradient card (category colours are too dark there).
 const BRIGHT = ['#FFD978', '#7EE3B5', '#9CC3FF', '#FF9E8A', '#C9A7FF'];
+// Category colours on the white chart card (bright ones in dark mode).
+const PALETTE = isDark ? BRIGHT : ['#0E4D64', '#C9A54C', '#C2414F', '#2F6FC4', '#0E8A7A'];
 
 export default function Transactions() {
   const data = useAppData();
@@ -95,7 +98,7 @@ export default function Transactions() {
   const pickSlice = (key: string, keys: string[]) => setPicked(active?.key === key ? null : { key, keys });
   // Same grouping as the donut: top 5 categories, the rest as "Others".
   const slices = [
-    ...byCat.slice(0, 5).map((c, i) => ({ ...c, color: BRIGHT[i], keys: [c.key], icon: data.categories.find((x) => x.id === c.key)?.icon ?? 'pricetag' })),
+    ...byCat.slice(0, 5).map((c, i) => ({ ...c, color: PALETTE[i], keys: [c.key], icon: data.categories.find((x) => x.id === c.key)?.icon ?? 'pricetag' })),
     ...(byCat.length > 5 ? [{ key: '_rest', label: 'Others', color: '#B0BEC5', icon: 'ellipsis-horizontal', value: byCat.slice(5).reduce((s, c) => s + c.value, 0), keys: byCat.slice(5).map((c) => c.key) }] : []),
   ];
   const pickedLabel = active ? (active.key === '_rest' ? 'Others' : byCat.find((c) => c.key === active.key)?.label) : null;
@@ -141,7 +144,10 @@ export default function Transactions() {
   const daysLeft = cycleDays.filter((d) => d.iso > todayIso).length;
   const biggestDay = [...pastDays].sort((a, b) => b.spent - a.spent)[0]?.iso;
   // A spend is "big" when it is well above this period's usual expense.
-  const sortedOut = base.filter((t) => t.type === 'expense').map((t) => t.amount).sort((a, b) => a - b);
+  const sortedOut = base
+    .filter((t) => t.type === 'expense')
+    .map((t) => t.amount)
+    .sort((a, b) => a - b);
   const bigFrom = sortedOut.length >= 5 ? sortedOut[Math.floor(sortedOut.length / 2)] * 4 : Infinity;
   const counts = { all: base.length, expense: base.filter((t) => t.type === 'expense').length, income: base.filter((t) => t.type === 'income').length, transfer: base.filter((t) => t.type === 'transfer').length };
   const [chartTab, setChartTab] = useState<'categories' | 'calendar'>('categories');
@@ -153,14 +159,38 @@ export default function Transactions() {
       <View style={{ paddingHorizontal: 16, paddingVertical: 10, gap: 8, backgroundColor: colors.card }}>
         {/* Compact period row: ‹ date › on the left, period choice on the right */}
         <View style={{ flexDirection: 'row', alignItems: 'center', gap: 6 }}>
-          {range ? null : <Pressable hitSlop={10} accessibilityRole="button" accessibilityLabel="Previous period" onPress={() => { setDay(''); setMonth(shiftMonthKey(month, -1)); }}><Icon name="chevron-back" size={20} /></Pressable>}
+          {range ? null : (
+            <Pressable
+              hitSlop={10}
+              accessibilityRole="button"
+              accessibilityLabel="Previous period"
+              onPress={() => {
+                setDay('');
+                setMonth(shiftMonthKey(month, -1));
+              }}
+            >
+              <Icon name="chevron-back" size={20} />
+            </Pressable>
+          )}
           <Pressable accessibilityRole="button" accessibilityLabel="Show calendar" onPress={() => setCalendar((c) => !c)} style={{ flexDirection: 'row', alignItems: 'center', gap: 4, flexShrink: 1 }}>
             <Icon name="calendar-outline" size={18} color={colors.primary} />
             <Text style={{ fontSize: 15, fontWeight: '700', color: colors.text }} numberOfLines={1}>
               {day ? formatDate(day) : period === 'year' ? `${thisYear}` : period === 'lastyear' ? `${thisYear - 1}` : range ? `${formatDate(range[0])} – ${formatDate(range[1])}` : cycleLabel(month, cycle.startDay)}
             </Text>
           </Pressable>
-          {range ? null : <Pressable hitSlop={10} accessibilityRole="button" accessibilityLabel="Next period" onPress={() => { setDay(''); setMonth(shiftMonthKey(month, 1)); }}><Icon name="chevron-forward" size={20} /></Pressable>}
+          {range ? null : (
+            <Pressable
+              hitSlop={10}
+              accessibilityRole="button"
+              accessibilityLabel="Next period"
+              onPress={() => {
+                setDay('');
+                setMonth(shiftMonthKey(month, 1));
+              }}
+            >
+              <Icon name="chevron-forward" size={20} />
+            </Pressable>
+          )}
           <View style={{ flex: 1 }} />
           <Pressable
             hitSlop={8}
@@ -174,7 +204,12 @@ export default function Transactions() {
           >
             <Icon name={searching ? 'close' : 'search'} size={16} color={searching || query ? '#fff' : colors.primary} />
           </Pressable>
-          <Pressable onPress={() => setPeriodMenu((m) => !m)} accessibilityRole="button" accessibilityLabel="Choose period" style={{ flexDirection: 'row', alignItems: 'center', gap: 4, backgroundColor: periodMenu ? colors.primary : colors.primarySoft, borderRadius: 999, paddingHorizontal: 10, paddingVertical: 5 }}>
+          <Pressable
+            onPress={() => setPeriodMenu((m) => !m)}
+            accessibilityRole="button"
+            accessibilityLabel="Choose period"
+            style={{ flexDirection: 'row', alignItems: 'center', gap: 4, backgroundColor: periodMenu ? colors.primary : colors.primarySoft, borderRadius: 999, paddingHorizontal: 10, paddingVertical: 5 }}
+          >
             <Text style={{ fontSize: 12, fontWeight: '700', color: periodMenu ? '#fff' : colors.primary }}>{PERIODS.find(([k]) => k === period)![1]} ▾</Text>
           </Pressable>
         </View>
@@ -196,8 +231,12 @@ export default function Transactions() {
         ) : null}
         {period === 'custom' ? (
           <View style={{ flexDirection: 'row', gap: 8 }}>
-            <View style={{ flex: 1 }}><DateField label="From" value={from} onChange={setFrom} quick={false} /></View>
-            <View style={{ flex: 1 }}><DateField label="To" value={to} onChange={setTo} quick={false} /></View>
+            <View style={{ flex: 1 }}>
+              <DateField label="From" value={from} onChange={setFrom} quick={false} />
+            </View>
+            <View style={{ flex: 1 }}>
+              <DateField label="To" value={to} onChange={setTo} quick={false} />
+            </View>
           </View>
         ) : null}
         {calendar ? (
@@ -258,15 +297,46 @@ export default function Transactions() {
           ).map(([k, label, c]) => {
             const on = type === k;
             return (
-              <Pressable key={k} onPress={() => setType(k)} accessibilityRole="button" accessibilityState={{ selected: on }} style={{ flexDirection: 'row', alignItems: 'center', gap: 6, paddingHorizontal: 12, paddingVertical: 7, borderRadius: 999, backgroundColor: on ? c : `${c}1a` }}>
-                <Text style={{ color: on ? '#fff' : c, fontWeight: '700', fontSize: 13 }}>{label}</Text>
-                <View style={{ backgroundColor: on ? '#ffffff33' : `${c}26`, borderRadius: 999, paddingHorizontal: 6 }}>
-                  <Text style={{ color: on ? '#fff' : c, fontSize: 11, fontWeight: '800' }}>{counts[k]}</Text>
+              <Pressable
+                key={k}
+                onPress={() => setType(k)}
+                accessibilityRole="button"
+                accessibilityState={{ selected: on }}
+                style={{
+                  flexDirection: 'row',
+                  alignItems: 'center',
+                  gap: 6,
+                  paddingHorizontal: 12,
+                  paddingVertical: 7,
+                  borderRadius: 999,
+                  backgroundColor: on ? colors.primary : colors.card,
+                  borderWidth: 1,
+                  borderColor: on ? colors.primary : colors.border,
+                }}
+              >
+                {k !== 'all' ? <View style={{ width: 7, height: 7, borderRadius: 4, backgroundColor: on ? '#fff' : c }} /> : null}
+                <Text style={{ color: on ? '#fff' : colors.text, fontWeight: '700', fontSize: 13 }}>{label}</Text>
+                <View style={{ backgroundColor: on ? '#ffffff33' : colors.bg, borderRadius: 999, paddingHorizontal: 6 }}>
+                  <Text style={{ color: on ? '#fff' : colors.muted, fontSize: 11, fontWeight: '800' }}>{counts[k]}</Text>
                 </View>
               </Pressable>
             );
           })}
-          <Pressable onPress={() => setAccSheet(true)} accessibilityRole="button" style={{ flexDirection: 'row', alignItems: 'center', gap: 4, paddingHorizontal: 12, paddingVertical: 7, borderRadius: 999, borderWidth: 1, borderColor: accountId ? colors.primary : colors.border, backgroundColor: accountId ? colors.primarySoft : colors.card }}>
+          <Pressable
+            onPress={() => setAccSheet(true)}
+            accessibilityRole="button"
+            style={{
+              flexDirection: 'row',
+              alignItems: 'center',
+              gap: 4,
+              paddingHorizontal: 12,
+              paddingVertical: 7,
+              borderRadius: 999,
+              borderWidth: 1,
+              borderColor: accountId ? colors.primary : colors.border,
+              backgroundColor: accountId ? colors.primarySoft : colors.card,
+            }}
+          >
             <Icon name="wallet-outline" size={14} color={colors.primary} />
             <Text style={{ color: colors.text, fontWeight: '700', fontSize: 13 }}>{accountId ? acc(accountId)?.name : 'All accounts'} ▾</Text>
           </Pressable>
@@ -278,17 +348,17 @@ export default function Transactions() {
         contentContainerStyle={{ padding: 16, paddingBottom: 100 }}
         ListHeaderComponent={
           byCat.length ? (
-            <View style={{ marginBottom: 12, borderRadius: 20, overflow: 'hidden' }}>
-              <GradientBg id="wherebg" />
-              <View pointerEvents="none" style={{ position: 'absolute', width: 200, height: 200, borderRadius: 100, backgroundColor: '#ffffff10', top: -80, right: -60 }} />
+            <View style={{ marginBottom: 12, borderRadius: 20, overflow: 'hidden', backgroundColor: colors.card, borderWidth: 1, borderColor: colors.border }}>
               <View style={{ padding: 14, gap: 10 }}>
                 <Pressable onPress={() => setShowChart((v) => !v)} accessibilityRole="button" accessibilityState={{ expanded: showChart }} style={{ flexDirection: 'row', alignItems: 'center', gap: 10 }}>
                   <View style={{ flex: 1 }}>
-                    <Text style={{ color: '#fff', fontSize: 16, fontWeight: '800' }}>{chartTab === 'calendar' ? 'Spending calendar' : 'Where the money went'}</Text>
-                    <Text style={{ color: '#ffffffb3', fontSize: 12 }}>{chartTab === 'calendar' ? 'Darker = more spent · tap a day' : `${byCat.length} categor${byCat.length === 1 ? 'y' : 'ies'} · tap one to filter`}</Text>
+                    <Text style={{ color: colors.text, fontSize: 16, fontWeight: '800' }}>{chartTab === 'calendar' ? 'Spending calendar' : 'Where the money went'}</Text>
+                    <Text style={{ color: colors.muted, fontSize: 12 }}>
+                      {chartTab === 'calendar' ? 'Darker = more spent · tap a day' : `${byCat.length} categor${byCat.length === 1 ? 'y' : 'ies'} · tap one to filter`}
+                    </Text>
                   </View>
-                  <View style={{ backgroundColor: '#ffffff26', borderRadius: 999, paddingHorizontal: 12, paddingVertical: 5 }}>
-                    <Text style={{ color: '#fff', fontWeight: '700', fontSize: 12 }}>{showChart ? 'Hide ▴' : 'Show ▾'}</Text>
+                  <View style={{ backgroundColor: colors.primarySoft, borderRadius: 999, paddingHorizontal: 12, paddingVertical: 5 }}>
+                    <Text style={{ color: colors.text, fontWeight: '700', fontSize: 12 }}>{showChart ? 'Hide ▴' : 'Show ▾'}</Text>
                   </View>
                 </Pressable>
                 {showChart && showPulse ? (
@@ -299,9 +369,15 @@ export default function Transactions() {
                         ['calendar', 'Calendar', 'calendar-outline'],
                       ] as const
                     ).map(([k, label, icon]) => (
-                      <Pressable key={k} onPress={() => setChartTab(k)} accessibilityRole="tab" accessibilityState={{ selected: chartTab === k }} style={{ flexDirection: 'row', gap: 4, alignItems: 'center', paddingHorizontal: 12, paddingVertical: 5, borderRadius: 999, backgroundColor: chartTab === k ? '#fff' : '#ffffff1f' }}>
-                        <Icon name={icon} size={13} color={chartTab === k ? '#1B1F5E' : '#fff'} />
-                        <Text style={{ color: chartTab === k ? '#1B1F5E' : '#fff', fontWeight: '700', fontSize: 12 }}>{label}</Text>
+                      <Pressable
+                        key={k}
+                        onPress={() => setChartTab(k)}
+                        accessibilityRole="tab"
+                        accessibilityState={{ selected: chartTab === k }}
+                        style={{ flexDirection: 'row', gap: 4, alignItems: 'center', paddingHorizontal: 12, paddingVertical: 5, borderRadius: 999, backgroundColor: chartTab === k ? colors.primary : colors.primarySoft }}
+                      >
+                        <Icon name={icon} size={13} color={chartTab === k ? '#fff' : colors.primary} />
+                        <Text style={{ color: chartTab === k ? '#fff' : colors.primary, fontWeight: '700', fontSize: 12 }}>{label}</Text>
                       </Pressable>
                     ))}
                   </View>
@@ -310,7 +386,9 @@ export default function Transactions() {
                   <View style={{ gap: 4 }}>
                     <View style={{ flexDirection: 'row' }}>
                       {['M', 'T', 'W', 'T', 'F', 'S', 'S'].map((w, i) => (
-                        <Text key={i} style={{ flex: 1, textAlign: 'center', color: '#ffffffaa', fontSize: 11, fontWeight: '700' }}>{w}</Text>
+                        <Text key={i} style={{ flex: 1, textAlign: 'center', color: colors.muted, fontSize: 11, fontWeight: '700' }}>
+                          {w}
+                        </Text>
                       ))}
                     </View>
                     <View style={{ flexDirection: 'row', flexWrap: 'wrap' }}>
@@ -321,30 +399,45 @@ export default function Transactions() {
                       {cycleDays.map((d) => {
                         const share = d.spent / maxDay;
                         return (
-                          <Pressable key={d.iso} onPress={() => !d.future && setDay(d.iso)} accessibilityRole="button" accessibilityLabel={`${formatDate(d.iso)}: ${money(d.spent)}`} style={{ width: `${100 / 7}%`, height: 42, padding: 2 }}>
-                            <View style={{ flex: 1, borderRadius: 8, alignItems: 'center', justifyContent: 'center', borderWidth: d.iso === todayIso ? 2 : 0, borderColor: '#FFD978', backgroundColor: d.future ? '#ffffff0d' : d.spent ? `rgba(255,158,138,${0.25 + share * 0.75})` : '#7EE3B533' }}>
-                              <Text style={{ color: '#fff', fontSize: 12, fontWeight: '700' }}>{Number(d.iso.slice(8))}</Text>
+                          <Pressable
+                            key={d.iso}
+                            onPress={() => !d.future && setDay(d.iso)}
+                            accessibilityRole="button"
+                            accessibilityLabel={`${formatDate(d.iso)}: ${money(d.spent)}`}
+                            style={{ width: `${100 / 7}%`, height: 42, padding: 2 }}
+                          >
+                            <View
+                              style={{
+                                flex: 1,
+                                borderRadius: 8,
+                                alignItems: 'center',
+                                justifyContent: 'center',
+                                borderWidth: d.iso === todayIso ? 2 : 0,
+                                borderColor: '#FFD978',
+                                backgroundColor: d.future ? colors.bg : d.spent ? `rgba(255,158,138,${0.25 + share * 0.75})` : '#7EE3B533',
+                              }}
+                            >
+                              <Text style={{ color: colors.text, fontSize: 12, fontWeight: '700' }}>{Number(d.iso.slice(8))}</Text>
                               {!d.future && !d.spent ? <Text style={{ fontSize: 8 }}>🌿</Text> : null}
                             </View>
                           </Pressable>
                         );
                       })}
                     </View>
-                    <Text style={{ color: '#ffffffb3', fontSize: 11, textAlign: 'center' }}>🌿 no-spend day · {pastDays.filter((d) => !d.spent).length} so far this cycle</Text>
+                    <Text style={{ color: colors.muted, fontSize: 11, textAlign: 'center' }}>🌿 no-spend day · {pastDays.filter((d) => !d.spent).length} so far this cycle</Text>
                   </View>
                 ) : null}
                 {showChart && (!showPulse || chartTab === 'categories') ? (
                   <View style={{ flexDirection: 'row', alignItems: 'center', gap: 10 }}>
                     <View>
                       <DonutChart
-                        data={byCat.map((c, i) => ({ ...c, color: BRIGHT[i] ?? '#B0BEC5' }))}
-                        centerLabel={active ? pickedLabel ?? 'Spent' : 'Spent'}
+                        data={byCat.map((c, i) => ({ ...c, color: PALETTE[i] ?? '#B0BEC5' }))}
+                        centerLabel={active ? (pickedLabel ?? 'Spent') : 'Spent'}
                         centerValue={compact(active ? list.reduce((s, t) => s + t.amount, 0) : totalOut)}
                         format={money}
                         maxSlices={5}
                         selected={active?.key}
                         onSelect={pickSlice}
-                        light
                         size={128}
                         legend={false}
                       />
@@ -359,23 +452,32 @@ export default function Transactions() {
                             onPress={() => pickSlice(c.key, c.keys)}
                             accessibilityRole="button"
                             accessibilityState={{ selected: on }}
-                            style={{ flexDirection: 'row', alignItems: 'center', gap: 7, paddingHorizontal: 5, paddingVertical: 3, borderRadius: 8, backgroundColor: on ? '#ffffff26' : 'transparent', opacity: active && !on ? 0.5 : 1 }}
+                            style={{
+                              flexDirection: 'row',
+                              alignItems: 'center',
+                              gap: 7,
+                              paddingHorizontal: 5,
+                              paddingVertical: 3,
+                              borderRadius: 8,
+                              backgroundColor: on ? colors.primarySoft : 'transparent',
+                              opacity: active && !on ? 0.5 : 1,
+                            }}
                           >
                             <View style={{ width: 22, height: 22, borderRadius: 11, backgroundColor: c.color + '40', alignItems: 'center', justifyContent: 'center', borderWidth: 1.5, borderColor: c.color }}>
-                              <Icon name={c.icon} size={11} color="#fff" />
+                              <Icon name={c.icon} size={11} color={c.color} />
                             </View>
                             <View style={{ flex: 1, gap: 3 }}>
                               <View style={{ flexDirection: 'row', justifyContent: 'space-between', gap: 8 }}>
-                                <Text style={{ flex: 1, color: '#fff', fontWeight: '700', fontSize: 12 }} numberOfLines={1}>
+                                <Text style={{ flex: 1, color: colors.text, fontWeight: '700', fontSize: 12 }} numberOfLines={1}>
                                   {c.label}
                                 </Text>
-                                <Text style={{ color: '#fff', fontWeight: '800', fontSize: 12 }}>{compact(c.value)}</Text>
+                                <Text style={{ color: colors.text, fontWeight: '800', fontSize: 12 }}>{compact(c.value)}</Text>
                               </View>
                               <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8 }}>
-                                <View style={{ flex: 1, height: 4, borderRadius: 2, backgroundColor: '#ffffff1f', overflow: 'hidden' }}>
+                                <View style={{ flex: 1, height: 4, borderRadius: 2, backgroundColor: colors.primarySoft, overflow: 'hidden' }}>
                                   <View style={{ width: `${Math.max(2, Math.round(pct * 100))}%`, height: '100%', borderRadius: 3, backgroundColor: c.color }} />
                                 </View>
-                                <Text style={{ color: '#ffffffb3', fontSize: 11, fontWeight: '700', width: 34, textAlign: 'right' }}>{Math.round(pct * 100)}%</Text>
+                                <Text style={{ color: colors.muted, fontSize: 11, fontWeight: '700', width: 34, textAlign: 'right' }}>{Math.round(pct * 100)}%</Text>
                               </View>
                             </View>
                           </Pressable>
@@ -385,11 +487,15 @@ export default function Transactions() {
                   </View>
                 ) : null}
                 {active ? (
-                  <Pressable onPress={() => setPicked(null)} accessibilityRole="button" style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', backgroundColor: '#fff', borderRadius: 12, paddingHorizontal: 12, paddingVertical: 9 }}>
-                    <Text style={{ color: '#1B1F5E', fontWeight: '800', flex: 1 }} numberOfLines={1}>
+                  <Pressable
+                    onPress={() => setPicked(null)}
+                    accessibilityRole="button"
+                    style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', backgroundColor: colors.primarySoft, borderRadius: 12, paddingHorizontal: 12, paddingVertical: 9 }}
+                  >
+                    <Text style={{ color: colors.text, fontWeight: '800', flex: 1 }} numberOfLines={1}>
                       Showing {pickedLabel} · {list.length} · {money(list.reduce((s, t) => s + t.amount, 0))}
                     </Text>
-                    <Text style={{ color: '#0B6E4F', fontWeight: '800' }}>Clear ✕</Text>
+                    <Text style={{ color: colors.primary, fontWeight: '800' }}>Clear ✕</Text>
                   </Pressable>
                 ) : null}
               </View>
@@ -402,7 +508,9 @@ export default function Transactions() {
               <GradientBg id="histlock" colors={['#141A4A', '#3B2275', '#7A5A12']} />
               <View style={{ padding: 16, gap: 4, alignItems: 'center' }}>
                 <Text style={{ fontSize: 30 }}>🔒</Text>
-                <Text style={{ color: '#fff', fontWeight: '900', fontSize: 16, textAlign: 'center' }}>{hidden} older {hidden === 1 ? 'entry is' : 'entries are'} saved safely</Text>
+                <Text style={{ color: '#fff', fontWeight: '900', fontSize: 16, textAlign: 'center' }}>
+                  {hidden} older {hidden === 1 ? 'entry is' : 'entries are'} saved safely
+                </Text>
                 <Text style={{ color: '#ffffffcc', fontSize: 13, textAlign: 'center' }}>The free plan shows the last {FREE_HISTORY_CYCLES} months. Premium shows your full history, any time.</Text>
                 <Text style={{ color: '#FFD978', fontWeight: '900', marginTop: 4 }}>💎 See Premium ›</Text>
               </View>
@@ -416,28 +524,32 @@ export default function Transactions() {
             </View>
             <Text style={{ color: colors.text, fontSize: 17, fontWeight: '800' }}>{day ? 'Nothing spent this day' : 'Nothing here yet'}</Text>
             <Text style={[styles.hint, { textAlign: 'center' }]}>{day ? 'A no-spend day. Nice!' : 'Nothing matches this period and filter.'}</Text>
-            <View style={{ width: 200 }}><Button title="Add one" icon="add" onPress={() => router.push('/add')} /></View>
+            <View style={{ width: 200 }}>
+              <Button title="Add one" icon="add" onPress={() => router.push('/add')} />
+            </View>
           </View>
         }
-        renderItem={({ item: x }) =>
-          x.kind === 'day' ? (
-            <DayHeader date={x.date} label={dayLabel(x.date)} out={x.out} avg={avgDay} biggest={x.date === biggestDay && x.out > 0} money={money} />
-          ) : (
-            <View
-              style={{
-                backgroundColor: colors.card,
-                paddingHorizontal: 14,
-                borderTopLeftRadius: x.first ? 16 : 0,
-                borderTopRightRadius: x.first ? 16 : 0,
-                borderBottomLeftRadius: x.last ? 16 : 0,
-                borderBottomRightRadius: x.last ? 16 : 0,
-              }}
-            >
-              <TxnRow t={x.t} accounts={data.accounts} categories={data.categories} members={data.members} money={money} detailed hideDate big={x.t.type === 'expense' && x.t.amount >= bigFrom} />
-              {x.last ? null : <View style={{ height: 1, backgroundColor: colors.border, marginLeft: 52 }} />}
-            </View>
-          )
-        }
+        renderItem={({ item: x, index }) => (
+          <Rise index={Math.min(index, 10)}>
+            {x.kind === 'day' ? (
+              <DayHeader date={x.date} label={dayLabel(x.date)} out={x.out} avg={avgDay} biggest={x.date === biggestDay && x.out > 0} money={money} />
+            ) : (
+              <View
+                style={{
+                  backgroundColor: colors.card,
+                  paddingHorizontal: 14,
+                  borderTopLeftRadius: x.first ? 16 : 0,
+                  borderTopRightRadius: x.first ? 16 : 0,
+                  borderBottomLeftRadius: x.last ? 16 : 0,
+                  borderBottomRightRadius: x.last ? 16 : 0,
+                }}
+              >
+                <TxnRow t={x.t} accounts={data.accounts} categories={data.categories} members={data.members} money={money} detailed hideDate big={x.t.type === 'expense' && x.t.amount >= bigFrom} />
+                {x.last ? null : <View style={{ height: 1, backgroundColor: colors.border, marginLeft: 52 }} />}
+              </View>
+            )}
+          </Rise>
+        )}
       />
       <Modal visible={accSheet} transparent animationType="slide" onRequestClose={() => setAccSheet(false)}>
         <Pressable style={{ flex: 1, backgroundColor: '#0007' }} onPress={() => setAccSheet(false)} accessibilityLabel="Close" />
@@ -445,7 +557,15 @@ export default function Transactions() {
           <Text style={{ color: colors.text, fontSize: 18, fontWeight: '800', marginBottom: 4 }}>Show account</Text>
           <ScrollView>
             {[{ id: '', name: 'All accounts', type: 'bank' as const }, ...data.accounts.filter((a) => !a.archived && a.type !== 'people')].map((a) => (
-              <Pressable key={a.id || 'all'} onPress={() => { setAccountId(a.id); setAccSheet(false); }} accessibilityRole="button" style={{ flexDirection: 'row', alignItems: 'center', gap: 12, paddingVertical: 10, borderTopWidth: 1, borderTopColor: colors.border }}>
+              <Pressable
+                key={a.id || 'all'}
+                onPress={() => {
+                  setAccountId(a.id);
+                  setAccSheet(false);
+                }}
+                accessibilityRole="button"
+                style={{ flexDirection: 'row', alignItems: 'center', gap: 12, paddingVertical: 10, borderTopWidth: 1, borderTopColor: colors.border }}
+              >
                 <Icon name={a.id ? ACCOUNT_TYPE_ICON[a.type] : 'apps-outline'} color={colors.primary} />
                 <Text style={{ flex: 1, color: colors.text, fontSize: 15, fontWeight: accountId === a.id ? '800' : '500' }}>{a.name}</Text>
                 {accountId === a.id ? <Icon name="checkmark-circle" color={colors.primary} /> : null}

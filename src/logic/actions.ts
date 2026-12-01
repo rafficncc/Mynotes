@@ -49,10 +49,14 @@ export function documentTypeInfo(type: DocumentType) {
 const CARD_REMIND_DEFAULT = 5;
 export const WARRANTY_REMIND_DAYS = 30;
 
-function status(date: Date, remindOn: Date, on: Date): ActionStatus {
-  if (diffDays(date, on) < 0) return 'overdue';
-  if (diffDays(remindOn, on) <= 0) return 'due';
-  return 'upcoming';
+/** Days ahead that count as "due soon". */
+export const DUE_SOON_DAYS = 7;
+
+/** By the due date only: the reminder date decides when an item appears and when you're notified, not how urgent it is. */
+function status(date: Date, on: Date): ActionStatus {
+  const days = diffDays(date, on);
+  if (days < 0) return 'overdue';
+  return days <= DUE_SOON_DAYS ? 'due' : 'upcoming';
 }
 
 /** Next unpaid instalment: payments cover the nearest instalment, otherwise everything before `from` is assumed paid. */
@@ -94,7 +98,7 @@ export function generateActions(data: AppData, on: Date = new Date()): ActionIte
       date: info.dueDate,
       remindOn,
       amount: info.amountDue,
-      status: status(info.dueDate, remindOn, on),
+      status: status(info.dueDate, on),
       icon: 'card',
       accountId: card.id,
     });
@@ -120,7 +124,7 @@ export function generateActions(data: AppData, on: Date = new Date()): ActionIte
       date: due,
       remindOn,
       amount: bill.amount,
-      status: status(due, remindOn, on),
+      status: status(due, on),
       icon: t.icon,
       billId: bill.id,
       route: bill.id.startsWith('policy:') ? `/add?type=expense&policyId=${bill.id.slice(7)}` : undefined,
@@ -146,7 +150,7 @@ export function generateActions(data: AppData, on: Date = new Date()): ActionIte
       date: due,
       remindOn,
       amount: plan.monthlyAmount,
-      status: status(due, remindOn, on),
+      status: status(due, on),
       icon: 'calendar-number-outline',
       emiId: plan.id,
     });
@@ -167,7 +171,7 @@ export function generateActions(data: AppData, on: Date = new Date()): ActionIte
       subtitle: days < 0 ? `Expired ${-days} days ago` : `Expires in ${days} days`,
       date: exp,
       remindOn,
-      status: days < 0 ? 'overdue' : status(exp, remindOn, on),
+      status: status(exp, on),
       icon: documentTypeInfo(doc.type).icon,
       documentId: doc.id,
       route: doc.id.startsWith('policy:') ? '/policies' : doc.id.startsWith('account:') ? '/investments' : undefined,
@@ -187,7 +191,7 @@ export function generateActions(data: AppData, on: Date = new Date()): ActionIte
       subtitle: `Bought ${toISODate(parseDate(t.date))}${t.photoUri ? ' · bill photo saved' : ''}. Check it for faults now.`,
       date: end,
       remindOn: addDays(end, -WARRANTY_REMIND_DAYS),
-      status: 'due',
+      status: status(end, on),
       icon: 'shield-half-outline',
       transactionId: t.id,
     });

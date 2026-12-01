@@ -1,14 +1,18 @@
 import { router } from 'expo-router';
-import { useMemo, useState } from 'react';
-import { Pressable, Text, useWindowDimensions, View } from 'react-native';
-import { AreaChart, BarChart, CompareLines, HealthGauge } from '../../components/charts';
-import { GradientBg, HeroCard } from '../../components/GradientBg';
+import { useMemo, useState, type ReactNode } from 'react';
+import { Pressable, ScrollView, Text, useWindowDimensions, View } from 'react-native';
+import { DateField } from '../../components/DateField';
+import { AreaChart, BarChart, CompareLines, DonutChart, HealthGauge } from '../../components/charts';
+import { CountUp, Grow } from '../../components/Motion';
+import Svg, { Circle } from 'react-native-svg';
+import { GradientBg } from '../../components/GradientBg';
 import { t } from '../../i18n';
-import { Button, Card, Chip, ChipRow, Icon, InsightCard, Row, Screen, SectionTitle, styles } from '../../components/ui';
+import { Button, Card, Chip, Icon, InsightCard, Row, Screen, SectionTitle, styles } from '../../components/ui';
 import {
   categoryChanges,
   cumulativeDaily,
   inMonth,
+  expenses,
   incomes,
   monthlyTotals,
   needsWantsSavings,
@@ -16,17 +20,30 @@ import {
   spendByMember,
   spendByMerchant,
   spendByPaymentMode,
+  spendByCategory,
   spendByWeekday,
   sum,
 } from '../../logic/analytics';
-import { cycleBounds, diffDays, formatShortDate, monthLabel, parseDate, shiftMonthKey } from '../../logic/dates';
+import { cycleBounds, diffDays, formatDate, formatShortDate, monthLabel, parseDate, shiftMonthKey, toISODate } from '../../logic/dates';
+import { inRange } from '../../logic/reports';
+import type { Slice } from '../../logic/analytics';
 import { generateInsights, healthScore, totalPotentialSaving } from '../../logic/insights';
 import { priceRises } from '../../logic/coach';
 import { shareMonthlyReport } from '../../services/monthlyPdf';
 import { useAppData, useCycle, useMoney } from '../../store/hooks';
-import { colors } from '../../theme';
+import { colors, isDark } from '../../theme';
 
-type Range = 'month' | 'last' | '3m';
+type Range = 'month' | 'last' | '3m' | '6m' | '12m' | 'custom';
+const RANGES: [Range, string][] = [
+  ['month', 'This cycle'],
+  ['last', 'Last cycle'],
+  ['3m', '3 cycles'],
+  ['6m', '6 cycles'],
+  ['12m', '12 cycles'],
+  ['custom', 'Pick dates'],
+];
+// The free plan keeps 3 cycles of history (FREE_HISTORY_CYCLES), so longer views are Premium.
+const PREMIUM_RANGES: Range[] = ['6m', '12m', 'custom'];
 const WEEKDAYS = ['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun'];
 const WEEKDAY_NAMES = ['Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday', 'Sunday'];
 
@@ -37,12 +54,17 @@ export default function Insights() {
   const chartW = Math.min(width, 760) - 64;
   const [range, setRange] = useState<Range>('month');
   const [allTips, setAllTips] = useState(false);
+  const [from, setFrom] = useState(() => toISODate(new Date(new Date().getFullYear(), new Date().getMonth(), 1)));
+  const [to, setTo] = useState(() => toISODate(new Date()));
   const on = new Date();
   const { key, startDay, progress } = useCycle();
 
   const v = useMemo(() => {
-    const keys = range === 'month' ? [key] : range === 'last' ? [shiftMonthKey(key, -1)] : [0, 1, 2].map((i) => shiftMonthKey(key, -i));
-    const txns = keys.flatMap((k) => inMonth(data.transactions, k, startDay));
+    const n = range === '3m' ? 3 : range === '6m' ? 6 : range === '12m' ? 12 : 1;
+    const keys = range === 'last' ? [shiftMonthKey(key, -1)] : Array.from({ length: n }, (_, i) => shiftMonthKey(key, -i));
+    const txns = range === 'custom' ? inRange(data.transactions, from <= to ? from : to, from <= to ? to : from) : keys.flatMap((k) => inMonth(data.transactions, k, startDay));
+    // Period shown in the picker: first day of the oldest cycle to the last day of the newest
+    const span = range === 'custom' ? [from <= to ? from : to, from <= to ? to : from] : [toISODate(cycleBounds(keys[keys.length - 1], startDay).start), toISODate(cycleBounds(keys[0], startDay).end)];
     const cur = inMonth(data.transactions, key, startDay);
     const prevKey = shiftMonthKey(key, -1);
     const prev = inMonth(data.transactions, prevKey, startDay);
@@ -50,7 +72,7 @@ export default function Insights() {
     const prevB = cycleBounds(prevKey, startDay);
     const elapsed = Math.min(diffDays(on, curB.start) + 1, diffDays(curB.end, curB.start) + 1);
     const pace = { current: cumulativeDaily(cur, curB.start, elapsed), previous: cumulativeDaily(prev, prevB.start, diffDays(prevB.end, prevB.start) + 1) };
-    const months = monthlyTotals(data.transactions, key, 6, startDay);
+    const months = monthlyTotals(data.transactions, range === 'last' ? shiftMonthKey(key, -1) : key, range === '12m' ? 12 : 6, startDay);
     // Budget-exceeded alerts live on the Budgets screen; Insights keeps saving ideas only.
     const insights = generateInsights(data, on).filter((i) => !i.id.startsWith('budget-over-'));
     return {
@@ -67,14 +89,17 @@ export default function Insights() {
       ),
       members: spendByMember(txns, data.members),
       nws: needsWantsSavings(txns, data.categories),
+      byCat: spendByCategory(txns, data.categories),
       income: sum(incomes(txns)),
+      spent: sum(expenses(txns)),
+      span,
       insights,
       potential: totalPotentialSaving(insights),
       health: healthScore(data, on),
       rises: priceRises(data.transactions, on),
     };
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [data, range, key, startDay]);
+  }, [data, range, key, startDay, from, to]);
 
   const day = v.pace.current.length;
   const nowSpent = v.pace.current[day - 1] ?? 0;
@@ -85,37 +110,100 @@ export default function Insights() {
   const topDay = v.weekday.indexOf(Math.max(...v.weekday));
   const tips = allTips ? v.insights : v.insights.slice(0, 3);
   const spentTotal = v.byMode.reduce((t2, m) => t2 + m.value, 0);
+  const catTotal = v.byCat.reduce((t2, c) => t2 + c.value, 0);
 
   return (
     <Screen>
-      {/* Financial health, in the app's hero colours */}
+      {/* Financial health: gauge beside the factor bars, in the app's hero colours */}
       <View style={{ borderRadius: 20, overflow: 'hidden' }}>
         <GradientBg id="healthbg" />
-        <View style={{ position: 'absolute', width: 220, height: 220, borderRadius: 110, backgroundColor: '#ffffff12', top: -90, right: -70 }} />
-        <View style={{ padding: 16, alignItems: 'center', gap: 12 }}>
-          <Text style={{ alignSelf: 'flex-start', color: '#fff', fontSize: 18, fontWeight: '800' }}>{t('Financial health')}</Text>
-          <HealthGauge score={v.health.score} label={v.health.label} size={Math.min(260, chartW)} light />
-          <View style={{ alignSelf: 'stretch', gap: 10, marginTop: 4 }}>
-            {v.health.parts.map((p) => {
-              const ok = p.score / p.max >= 0.6;
-              return (
-                <View key={p.name} style={{ gap: 4 }}>
-                  <Row style={{ gap: 8 }}>
-                    <Icon name={ok ? 'checkmark-circle' : 'alert-circle'} size={18} color={ok ? '#7EE3B5' : '#FFD978'} />
-                    <Text style={{ flex: 1, color: '#fff', fontSize: 14 }}>{p.name}</Text>
-                    <Text style={{ color: '#fff', fontSize: 14, fontWeight: '700' }}>
-                      {p.score}/{p.max}
-                    </Text>
-                  </Row>
-                  <View style={{ height: 6, borderRadius: 3, backgroundColor: '#ffffff26', overflow: 'hidden' }}>
-                    <View style={{ width: `${Math.round((p.score / p.max) * 100)}%`, height: '100%', borderRadius: 3, backgroundColor: ok ? '#7EE3B5' : '#FFD978' }} />
+        <View style={{ position: 'absolute', width: 200, height: 200, borderRadius: 100, backgroundColor: '#ffffff12', top: -90, right: -70 }} />
+        <View style={{ padding: 14, gap: 8 }}>
+          <Text style={{ color: '#ffffffcc', fontSize: 12, fontWeight: '800', letterSpacing: 1 }}>{t('Financial health').toUpperCase()}</Text>
+          <Row style={{ gap: 12, alignItems: 'center' }}>
+            <HealthGauge score={v.health.score} label={v.health.label} size={130} light />
+            <View style={{ flex: 1, gap: 7 }}>
+              {v.health.parts.map((p, i) => {
+                const ok = p.score / p.max >= 0.6;
+                return (
+                  <View key={p.name} style={{ gap: 3 }}>
+                    <Row style={{ gap: 4 }}>
+                      <Text style={{ flex: 1, color: '#ffffffe6', fontSize: 11, fontWeight: '600' }} numberOfLines={1}>
+                        {p.name}
+                      </Text>
+                      <Text style={{ color: ok ? '#7EE3B5' : '#FFD978', fontSize: 11, fontWeight: '800' }}>
+                        {p.score}/{p.max}
+                      </Text>
+                    </Row>
+                    <View style={{ height: 5, borderRadius: 3, backgroundColor: '#ffffff26', overflow: 'hidden' }}>
+                      <Grow from="left" delay={300 + i * 120}>
+                        <View style={{ width: `${Math.round((p.score / p.max) * 100)}%`, height: 5, borderRadius: 3, backgroundColor: ok ? '#7EE3B5' : '#FFD978' }} />
+                      </Grow>
+                    </View>
                   </View>
-                </View>
-              );
-            })}
-          </View>
+                );
+              })}
+            </View>
+          </Row>
         </View>
       </View>
+
+      {/* Period for the tiles and spending charts below */}
+      <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={{ gap: 6 }}>
+        {RANGES.map(([k, l]) => (
+          <Chip
+            key={k}
+            label={PREMIUM_RANGES.includes(k) && !data.settings.premium ? `${l} 💎` : l}
+            icon={k === 'custom' ? 'calendar-outline' : undefined}
+            selected={range === k}
+            onPress={() => (PREMIUM_RANGES.includes(k) && !data.settings.premium ? router.push('/premium') : setRange(k))}
+          />
+        ))}
+      </ScrollView>
+      {range === 'custom' ? (
+        <Row style={{ alignItems: 'flex-start' }}>
+          <View style={{ flex: 1 }}><DateField label="From" value={from} onChange={setFrom} quick={false} /></View>
+          <View style={{ flex: 1 }}><DateField label="To" value={to} onChange={setTo} quick={false} /></View>
+        </Row>
+      ) : (
+        <Text style={{ color: DIM, fontSize: 12, marginTop: -4 }}>
+          {formatDate(v.span[0])} – {formatDate(v.span[1])}
+        </Text>
+      )}
+      <Row style={{ gap: 8 }}>
+        {(
+          [
+            ['Income', v.income, MINT, 'arrow-down-circle'],
+            ['Spent', v.spent, CORAL, 'arrow-up-circle'],
+            ['Saved', v.income - v.spent, GOLD, 'leaf'],
+          ] as const
+        ).map(([label, value, c, icon]) => (
+          <View key={label} style={{ flex: 1, backgroundColor: colors.card, borderRadius: 14, borderWidth: 1, borderColor: colors.border, borderTopWidth: 2, borderTopColor: c, paddingVertical: 8, paddingHorizontal: 10, gap: 2 }}>
+            <Row style={{ gap: 4 }}>
+              <Icon name={icon} size={13} color={c} />
+              <Text style={{ color: DIM, fontSize: 11, fontWeight: '700' }}>{label}</Text>
+            </Row>
+            <CountUp value={value} format={compact} style={{ color: WHITE, fontSize: 16, fontWeight: '900' }} numberOfLines={1} />
+          </View>
+        ))}
+      </Row>
+
+      {/* Six months of money in and out */}
+      <Panel id="iobg" tone={MINT}>
+        <CardHead icon="bar-chart-outline" title="Income vs spending" note={`${v.months.length} cycles${avgRate === null ? '' : ` · you keep ${avgRate}% on average`}`} tone={MINT} />
+        <Grow>
+          <BarChart
+            labels={v.months.map((m) => monthLabel(m.key).slice(0, 3))}
+            series={[
+              { name: 'Income', color: MINT, values: v.months.map((m) => m.income) },
+              { name: 'Spent', color: CORAL, values: v.months.map((m) => m.expense) },
+            ]}
+            width={chartW - 4}
+            height={150}
+            format={compact}
+          />
+        </Grow>
+      </Panel>
 
       {/* Suggestions */}
       {v.potential > 0 ? (
@@ -159,55 +247,52 @@ export default function Insights() {
       ) : null}
 
       <Row style={{ gap: 10 }}>
-        <Pressable onPress={() => router.push('/week')} accessibilityRole="button" style={{ flex: 1, borderRadius: 16, overflow: 'hidden' }}>
-          <GradientBg id="insweek" colors={['#3B2275', '#6E48C2']} />
+        <Pressable onPress={() => router.push('/week')} accessibilityRole="button" style={{ flex: 1, borderRadius: 16, backgroundColor: colors.card, borderWidth: 1, borderColor: colors.border }}>
           <View style={{ padding: 12, gap: 2 }}>
             <Text style={{ fontSize: 20 }}>📖</Text>
-            <Text style={{ color: '#fff', fontWeight: '800' }}>Where did it go?</Text>
-            <Text style={{ color: '#ffffffcc', fontSize: 12 }}>Your week in 5 cards</Text>
+            <Text style={{ color: colors.text, fontWeight: '800' }}>Where did it go?</Text>
+            <Text style={{ color: colors.muted, fontSize: 12 }}>Your week in 5 cards</Text>
           </View>
         </Pressable>
-        <Pressable onPress={() => router.push('/afford')} accessibilityRole="button" style={{ flex: 1, borderRadius: 16, overflow: 'hidden' }}>
-          <GradientBg id="insafford" colors={['#0B5D3B', '#14915F']} />
+        <Pressable onPress={() => router.push('/afford')} accessibilityRole="button" style={{ flex: 1, borderRadius: 16, backgroundColor: colors.card, borderWidth: 1, borderColor: colors.border }}>
           <View style={{ padding: 12, gap: 2 }}>
             <Text style={{ fontSize: 20 }}>🤔</Text>
-            <Text style={{ color: '#fff', fontWeight: '800' }}>Can I afford it?</Text>
-            <Text style={{ color: '#ffffffcc', fontSize: 12 }}>Check a big purchase</Text>
+            <Text style={{ color: colors.text, fontWeight: '800' }}>Can I afford it?</Text>
+            <Text style={{ color: colors.muted, fontSize: 12 }}>Check a big purchase</Text>
           </View>
         </Pressable>
       </Row>
-      <Pressable onPress={() => (data.settings.premium ? shareMonthlyReport(data, money).catch(() => undefined) : router.push('/premium'))} accessibilityRole="button" style={{ borderRadius: 16, overflow: 'hidden' }}>
-        <GradientBg id="insreport" colors={['#6B4A07', '#B9860F']} />
+      <Pressable onPress={() => (data.settings.premium ? shareMonthlyReport(data, money).catch(() => undefined) : router.push('/premium'))} accessibilityRole="button" style={{ borderRadius: 16, backgroundColor: colors.card, borderWidth: 1, borderColor: colors.border, borderTopWidth: 2, borderTopColor: '#C9A54C' }}>
         <Row style={{ padding: 12, gap: 10 }}>
           <Text style={{ fontSize: 20 }}>📰</Text>
           <View style={{ flex: 1 }}>
-            <Text style={{ color: '#fff', fontWeight: '800' }}>Last month’s money report</Text>
-            <Text style={{ color: '#ffffffcc', fontSize: 12 }}>Wins, budgets and tips as a PDF{data.settings.premium ? '' : ' · 💎 Premium'}</Text>
+            <Text style={{ color: colors.text, fontWeight: '800' }}>Last month’s money report</Text>
+            <Text style={{ color: colors.muted, fontSize: 12 }}>Wins, budgets and tips as a PDF{data.settings.premium ? '' : ' · 💎 Premium'}</Text>
           </View>
-          <Icon name="chevron-forward" size={18} color="#fff" />
+          <Icon name="chevron-forward" size={18} color={colors.muted} />
         </Row>
       </Pressable>
 
       {/* Pace: are we spending faster than last cycle? */}
       <SectionTitle title="Spending pace" />
-      <HeroCard id="pacebg">
+      <Panel id="pacebg" tone={BLUE}>
         <CardHead icon="speedometer-outline" title={thenSpent === 0 && nowSpent === 0 ? 'No spending yet this cycle' : paceDiff > 0 ? `${money(paceDiff)} more than last cycle` : `${money(-paceDiff)} less than last cycle`} note={`By day ${day} · spent ${money(nowSpent)} · ${progress.left} days left`} tone={paceDiff > 0 ? CORAL : MINT} />
-        <CompareLines current={v.pace.current} previous={v.pace.previous} width={chartW - 4} format={compact} labels={['This cycle', 'Last cycle']} light />
-      </HeroCard>
+        <CompareLines current={v.pace.current} previous={v.pace.previous} width={chartW - 4} format={compact} labels={['This cycle', 'Last cycle']} />
+      </Panel>
 
       {/* What changed */}
       {v.changes.length ? (
         <>
           <SectionTitle title="What changed vs last cycle" />
-          <HeroCard id="changebg">
+          <Panel id="changebg" tone={CORAL}>
             {v.changes.map((c) => {
               const max = Math.max(...v.changes.map((x) => Math.abs(x.diff)));
               const up = c.diff > 0;
               return (
                 <View key={c.key} style={{ gap: 5 }}>
                   <Row style={{ gap: 10 }}>
-                    <View style={{ width: 28, height: 28, borderRadius: 14, alignItems: 'center', justifyContent: 'center', backgroundColor: (up ? CORAL : MINT) + '33' }}>
-                      <Icon name={up ? 'arrow-up' : 'arrow-down'} size={15} color={up ? CORAL : MINT} />
+                    <View style={{ width: 28, height: 28, borderRadius: 14, alignItems: 'center', justifyContent: 'center', backgroundColor: c.color + '2e' }}>
+                      <Icon name={up ? 'arrow-up' : 'arrow-down'} size={15} color={c.color} />
                     </View>
                     <Text style={{ flex: 1, color: WHITE, fontWeight: '700', fontSize: 14 }}>{c.label}</Text>
                     <Text style={{ fontWeight: '900', fontSize: 14, color: up ? CORAL : MINT }}>
@@ -215,82 +300,65 @@ export default function Insights() {
                       {money(Math.abs(c.diff))}
                     </Text>
                   </Row>
-                  <Bar value={Math.abs(c.diff) / max} color={up ? CORAL : MINT} />
+                  <Bar value={Math.abs(c.diff) / max} color={c.color} />
                   <Text style={{ color: DIM, fontSize: 12 }}>
                     {money(c.before)} → {money(c.now)}
                   </Text>
                 </View>
               );
             })}
-          </HeroCard>
+          </Panel>
         </>
       ) : null}
 
       {/* Savings rate trend */}
       <SectionTitle title="Savings rate · 6 months" />
-      <HeroCard id="ratebg">
+      <Panel id="ratebg" tone={MINT}>
         <CardHead icon="leaf-outline" title={avgRate === null ? 'Add income to see your savings rate' : `You keep ${avgRate}% of income`} note="A healthy target is 20% or more" tone={avgRate !== null && avgRate >= 20 ? MINT : GOLD} />
-        <AreaChart values={v.rates} labels={v.months.map((m) => `${monthLabel(m.key).slice(0, 3)} ${v.rates[v.months.indexOf(m)]}%`)} width={chartW - 4} height={110} light lineColor={MINT} />
-      </HeroCard>
+        <AreaChart values={v.rates} labels={v.months.map((m) => `${monthLabel(m.key).slice(0, 3)} ${v.rates[v.months.indexOf(m)]}%`)} width={chartW - 4} height={110} lineColor={MINT} />
+      </Panel>
 
       {/* Spending patterns, for the chosen period */}
-      <SectionTitle title="Spending patterns" />
-      <ChipRow>
-        <Chip label="This cycle" selected={range === 'month'} onPress={() => setRange('month')} />
-        <Chip label="Last cycle" selected={range === 'last'} onPress={() => setRange('last')} />
-        <Chip label="Last 3 cycles" selected={range === '3m'} onPress={() => setRange('3m')} />
-      </ChipRow>
+      <SectionTitle title={`Spending patterns · ${RANGES.find(([k]) => k === range)?.[1].toLowerCase()}`} />
 
-      <HeroCard id="nwsbg">
-        <CardHead icon="pie-chart-outline" title="Needs · Wants · Savings" note="Compared with the 50-30-20 rule" tone={BLUE} />
-        {(
-          [
-            ['Needs', v.nws.needs, 0.5, BLUE],
-            ['Wants', v.nws.wants, 0.3, GOLD],
-            ['Savings & investments', v.nws.savings, 0.2, MINT],
-          ] as const
-        ).map(([label, value, target, color]) => (
-          <View key={label} style={{ gap: 5 }}>
-            <Row style={{ justifyContent: 'space-between' }}>
-              <Text style={{ color: WHITE, fontWeight: '700', fontSize: 14 }}>{label}</Text>
-              <Text style={{ color: DIM, fontSize: 12 }}>
-                {v.income > 0 ? (
-                  <>
-                    <Text style={{ color, fontWeight: '900', fontSize: 14 }}>{Math.round((value / v.income) * 100)}%</Text> · ideal {target * 100}%
-                  </>
-                ) : (
-                  money(value)
-                )}
-              </Text>
-            </Row>
-            <Bar value={v.income > 0 ? value / v.income : 0} color={color} mark={target} />
-          </View>
-        ))}
+      {v.byCat.length ? (
+        <Panel id="catbg" tone={CORAL}>
+          <CardHead icon="pie-chart-outline" title="Where the money went" note={`${v.byCat[0].label} is the biggest · ${pct(v.byCat[0].value, catTotal)}%`} tone={GOLD} />
+          <PickDonut data={v.byCat} centerLabel="Spent" format={money} compact={compact} size={140} maxSlices={5} />
+        </Panel>
+      ) : null}
+
+      <Panel id="nwsbg" tone={BLUE}>
+        <CardHead icon="git-branch-outline" title="Needs · Wants · Savings" note="Compared with the 50-30-20 rule" tone={BLUE} />
+        {v.income > 0 ? (
+          <Row style={{ gap: 4 }}>
+            <Ring value={v.nws.needs / v.income} color={BLUE} label="Needs" ideal={50} />
+            <Ring value={v.nws.wants / v.income} color={GOLD} label="Wants" ideal={30} />
+            <Ring value={v.nws.savings / v.income} color={MINT} label="Savings" ideal={20} />
+          </Row>
+        ) : null}
         {v.income === 0 ? <Text style={{ color: DIM, fontSize: 12 }}>Add your income to compare against the 50-30-20 rule.</Text> : null}
-      </HeroCard>
+      </Panel>
 
       {v.weekday.some((x) => x > 0) ? (
-        <HeroCard id="weekbg">
+        <Panel id="weekbg" tone={GOLD}>
           <CardHead icon="calendar-outline" title="Spending by day of the week" note={`Most spent on ${WEEKDAY_NAMES[topDay]}s`} tone={GOLD} />
-          <BarChart labels={WEEKDAYS} series={[{ name: 'Spent', color: GOLD, values: v.weekday }]} width={chartW - 4} height={150} format={compact} light />
-        </HeroCard>
+          <BarChart labels={WEEKDAYS} series={[{ name: 'Spent', color: GOLD, values: v.weekday }]} barColors={WEEKDAYS.map((_, i) => (i === topDay ? CORAL : RAINBOW[i % RAINBOW.length]))} width={chartW - 4} height={150} format={compact} />
+        </Panel>
       ) : null}
 
       {v.byMode.length ? (
-        <HeroCard id="paybg">
+        <Panel id="paybg" tone={VIOLET}>
           <CardHead icon="card-outline" title="How you pay" note={`Most by ${v.byMode[0].label} · ${pct(v.byMode[0].value, spentTotal)}%`} tone={BLUE} />
-          <Breakdown
-            rows={v.byMode.map((m) => ({ key: m.key, label: m.label, value: m.value, color: MODE_COLOR[m.key] ?? GOLD, icon: MODE_ICON[m.key] ?? 'ellipsis-horizontal' }))}
-            money={money}
-          />
+          <PickDonut data={v.byMode.map((m) => ({ ...m, color: MODE_COLOR[m.key] ?? GOLD }))} centerLabel="Paid" format={money} compact={compact} size={130} />
           {pct(v.byMode.find((m) => m.key === 'credit_card')?.value ?? 0, spentTotal) >= 40 ? (
             <Text style={{ color: GOLD, fontSize: 12 }}>💡 Over 40% goes on credit cards. Pay the full bill each month to avoid interest.</Text>
           ) : null}
-        </HeroCard>
+        </Panel>
       ) : null}
 
       {v.merchants.length ? (
-        <HeroCard id="shopbg">
+        <Panel id="shopbg" tone={GOLD}>
           <CardHead icon="storefront-outline" title="Top places you spend" note={`${v.merchants[0].merchant} leads with ${money(v.merchants[0].total)}`} tone={GOLD} />
           {v.merchants.map((m, i) => (
             <Row key={m.merchant} style={{ gap: 12 }}>
@@ -312,14 +380,14 @@ export default function Insights() {
               </View>
             </Row>
           ))}
-        </HeroCard>
+        </Panel>
       ) : null}
 
       {v.members.length > 1 || (v.members[0] && v.members[0].id !== '_family') ? (
-        <HeroCard id="whobg">
+        <Panel id="whobg" tone={MINT}>
           <CardHead icon="people-outline" title="Who spends" note={`Shared and personal spending · ${money(spentTotal)}`} tone={MINT} />
-          <Breakdown rows={v.members.map((m, i) => ({ key: m.id, label: m.name, value: m.total, color: PEOPLE_COLORS[i % PEOPLE_COLORS.length], initial: m.id === '_family' ? '👪' : m.name.slice(0, 1).toUpperCase() }))} money={money} />
-        </HeroCard>
+          <PickDonut data={v.members.map((m, i) => ({ key: m.id, label: m.name, value: m.total, color: PEOPLE_COLORS[i % PEOPLE_COLORS.length] }))} centerLabel="Spent" format={money} compact={compact} size={130} />
+        </Panel>
       ) : null}
     </Screen>
   );
@@ -327,22 +395,24 @@ export default function Insights() {
 
 const pct = (n: number, total: number) => (total > 0 ? Math.round((n / total) * 100) : 0);
 // Same look as the Financial health card: hero gradient, white text, bright accents.
-const WHITE = '#fff';
-const DIM = '#ffffffb3';
-const TRACK = '#ffffff26';
-const GOLD = '#FFD978';
-const MINT = '#7EE3B5';
-const CORAL = '#FF9E8A';
-const BLUE = '#9CC3FF';
-const MODE_ICON: Record<string, string> = { bank: 'business-outline', credit_card: 'card-outline', debit_card: 'card-outline', wallet: 'phone-portrait-outline', cash: 'cash-outline', people: 'people-outline' };
-const MODE_COLOR: Record<string, string> = { bank: BLUE, credit_card: CORAL, debit_card: '#7FDBEA', wallet: '#C9A7FF', cash: MINT };
+// Calm white cards (dark cards in dark mode); bright accents only on small marks.
+const WHITE = colors.text;
+const DIM = colors.muted;
+const TRACK = isDark ? '#ffffff1a' : '#EFEBE1';
+const GOLD = isDark ? '#FFD978' : '#B8912F';
+const MINT = isDark ? '#7EE3B5' : '#0E8A7A';
+const CORAL = isDark ? '#FF9E8A' : '#C2414F';
+const BLUE = isDark ? '#9CC3FF' : '#2F6FC4';
+const MODE_COLOR: Record<string, string> = { bank: BLUE, credit_card: CORAL, debit_card: '#2BB3C0', wallet: '#9B6FE0', cash: MINT };
+const VIOLET = isDark ? '#C9A7FF' : '#7A4FD0';
+const RAINBOW = [BLUE, MINT, GOLD, VIOLET, '#2BB3C0', '#E07A5F', '#5C7CFA'];
 const MEDALS = [GOLD, '#D5DCE4', '#E9A36A'];
 const PEOPLE_COLORS = [BLUE, CORAL, MINT, GOLD, '#C9A7FF', '#7FDBEA'];
 
 function CardHead({ icon, title, note, tone }: { icon: string; title: string; note: string; tone: string }) {
   return (
     <Row style={{ gap: 10 }}>
-      <View style={{ width: 36, height: 36, borderRadius: 12, alignItems: 'center', justifyContent: 'center', backgroundColor: TRACK }}>
+      <View style={{ width: 36, height: 36, borderRadius: 12, alignItems: 'center', justifyContent: 'center', backgroundColor: tone + '26' }}>
         <Icon name={icon} size={18} color={tone} />
       </View>
       <View style={{ flex: 1 }}>
@@ -365,32 +435,65 @@ function Bar({ value, color, mark }: { value: number; color: string; mark?: numb
   );
 }
 
-/** One stacked bar showing each share, then a row per item with its amount and percentage. */
-function Breakdown({ rows, money }: { rows: { key: string; label: string; value: number; color: string; icon?: string; initial?: string }[]; money: (n: number) => string }) {
-  const total = rows.reduce((t2, r) => t2 + r.value, 0);
+/** A white card (dark in dark mode) with a soft glow and top edge in the chart's colour. */
+function Panel({ children, tone = GOLD }: { id: string; tone?: string; children: ReactNode }) {
   return (
-    <View style={{ gap: 12 }}>
-      <View style={{ flexDirection: 'row', height: 14, borderRadius: 7, overflow: 'hidden', gap: 2 }}>
-        {rows.map((r) => (
-          <View key={r.key} style={{ flex: Math.max(r.value, total * 0.01), backgroundColor: r.color }} />
-        ))}
+    <View style={{ backgroundColor: colors.card, borderRadius: 20, borderWidth: 1, borderColor: colors.border, borderTopWidth: 3, borderTopColor: tone, padding: 16, gap: 12, overflow: 'hidden' }}>
+      <View pointerEvents="none" style={{ position: 'absolute', width: 160, height: 160, borderRadius: 80, backgroundColor: tone + (isDark ? '14' : '12'), top: -70, right: -50 }} />
+      {children}
+    </View>
+  );
+}
+
+/** Donut where tapping a slice (or its legend row) highlights it and shows its amount in the middle; tap again to clear. */
+function PickDonut({ data, centerLabel, format, compact, size, maxSlices }: { data: Slice[]; centerLabel: string; format: (n: number) => string; compact: (n: number) => string; size: number; maxSlices?: number }) {
+  const [picked, setPicked] = useState<{ key: string; keys: string[] } | null>(null);
+  const on = picked && data.some((d) => picked.keys.includes(d.key)) ? picked : null; // forget a pick that left with a period change
+  const total = data.reduce((t2, d) => t2 + d.value, 0);
+  const value = on ? data.filter((d) => on.keys.includes(d.key)).reduce((t2, d) => t2 + d.value, 0) : total;
+  const label = on ? (on.key === '_rest' ? 'Others' : (data.find((d) => d.key === on.key)?.label ?? centerLabel)) : centerLabel;
+  return (
+    <View style={{ gap: 10 }}>
+      <DonutChart
+        data={data}
+        centerLabel={label}
+        centerValue={compact(value)}
+        format={format}
+        size={size}
+        maxSlices={maxSlices}
+        selected={on?.key}
+        onSelect={(key, keys) => setPicked(on?.key === key ? null : { key, keys })}
+      />
+      {on ? (
+        <Pressable onPress={() => setPicked(null)} accessibilityRole="button" accessibilityLabel="Show all" hitSlop={6} style={{ alignSelf: 'center', flexDirection: 'row', alignItems: 'center', gap: 6, backgroundColor: colors.primarySoft, borderRadius: 999, paddingHorizontal: 14, paddingVertical: 6 }}>
+          <Text style={{ color: colors.primary, fontWeight: '800', fontSize: 12 }}>
+            Showing {label} · {pct(value, total)}%
+          </Text>
+          <Text style={{ color: colors.primary, fontWeight: '900', fontSize: 12 }}>Show all ✕</Text>
+        </Pressable>
+      ) : null}
+    </View>
+  );
+}
+
+/** A ring showing a share of income, with the 50-30-20 ideal underneath. */
+function Ring({ value, color, label, ideal }: { value: number; color: string; label: string; ideal: number }) {
+  const size = 84;
+  const stroke = 9;
+  const r = (size - stroke) / 2;
+  const c = 2 * Math.PI * r;
+  const f = Math.max(0, Math.min(1, value));
+  return (
+    <View style={{ flex: 1, alignItems: 'center', gap: 4 }}>
+      <View style={{ width: size, height: size, alignItems: 'center', justifyContent: 'center' }}>
+        <Svg width={size} height={size} style={{ position: 'absolute' }}>
+          <Circle cx={size / 2} cy={size / 2} r={r} stroke={color + '26'} strokeWidth={stroke} fill="none" />
+          <Circle cx={size / 2} cy={size / 2} r={r} stroke={color} strokeWidth={stroke} fill="none" strokeLinecap="round" strokeDasharray={`${c * f} ${c}`} transform={`rotate(-90 ${size / 2} ${size / 2})`} />
+        </Svg>
+        <Text style={{ color, fontSize: 18, fontWeight: '900' }}>{Math.round(value * 100)}%</Text>
       </View>
-      <View style={{ gap: 10 }}>
-        {rows.map((r) => (
-          <Row key={r.key} style={{ gap: 10 }}>
-            <View style={{ width: 32, height: 32, borderRadius: 16, alignItems: 'center', justifyContent: 'center', backgroundColor: r.color + '33' }}>
-              {r.icon ? <Icon name={r.icon} size={16} color={r.color} /> : <Text style={{ color: r.color, fontWeight: '900', fontSize: 14 }}>{r.initial}</Text>}
-            </View>
-            <Text style={{ flex: 1, color: WHITE, fontWeight: '600', fontSize: 14 }} numberOfLines={1}>
-              {r.label}
-            </Text>
-            <View style={{ alignItems: 'flex-end' }}>
-              <Text style={{ color: WHITE, fontWeight: '800', fontSize: 14 }}>{money(r.value)}</Text>
-              <Text style={{ color: r.color, fontWeight: '700', fontSize: 11 }}>{pct(r.value, total)}%</Text>
-            </View>
-          </Row>
-        ))}
-      </View>
+      <Text style={{ color: WHITE, fontWeight: '800', fontSize: 13 }}>{label}</Text>
+      <Text style={{ color: DIM, fontSize: 11 }}>ideal {ideal}%</Text>
     </View>
   );
 }

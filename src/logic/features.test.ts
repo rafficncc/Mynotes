@@ -96,8 +96,19 @@ describe('actions & reminders on demo data', () => {
     expect(kinds.has('emi')).toBe(true);
     expect(kinds.has('document')).toBe(true);
     expect(actions.find((a) => a.title.startsWith('Traffic challan'))?.status).toBe('overdue');
-    expect(actions.find((a) => a.title.includes('Visa'))?.status).toBe('due');
+    // Visa expires in 25 days: shown (30-day reminder reached) but not yet due soon
+    expect(actions.find((a) => a.title.includes('Visa'))?.status).toBe('upcoming');
     expect(actions.some((a) => a.title.includes('Driving licence'))).toBe(false);
+  });
+
+  it('groups by days to the due date, not the reminder date', () => {
+    // e.g. an EMI due in 4 days with a 3-day reminder is due soon; a visa 25 days away with a 30-day reminder is later
+    for (const a of actions.filter((x) => x.status !== 'done')) {
+      const days = Math.round((a.date.getTime() - on.getTime()) / 86400000);
+      expect(a.status).toBe(days < 0 ? 'overdue' : days <= 7 ? 'due' : 'upcoming');
+    }
+    const soon = generateActions(data, d('2026-12-01')).find((a) => a.title === 'Car loan EMI');
+    expect(soon?.status).toBe('due');
   });
 
   it('schedules reminders for today or later, never the past', () => {
