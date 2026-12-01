@@ -8,7 +8,9 @@ import { ACCOUNT_GROUP_OF, ACCOUNT_GROUPS, ACCOUNT_TYPE_ICON, ACCOUNT_TYPE_LABEL
 import { accountLimitReached, FREE_PER_CATEGORY, limitLabel } from '../logic/region';
 import { interestFreeDays } from '../logic/creditCard';
 import { addDays, clampedDate } from '../logic/dates';
-import type { AccountType, InvestKind } from '../logic/types';
+import type { AccountType, CardFinish, CardNetwork, InvestKind } from '../logic/types';
+import { CardFace, cardLook, FINISH_KEYS, FINISHES, NETWORKS } from '../components/CardArt';
+import { GradientBg } from '../components/GradientBg';
 import { useStore } from '../store/useStore';
 import { colors } from '../theme';
 
@@ -53,6 +55,12 @@ export default function AccountForm() {
   const [billingDay, setBillingDay] = useState(existing?.billingDay ? String(existing.billingDay) : '');
   const [dueDay, setDueDay] = useState(existing?.dueDay ? String(existing.dueDay) : '');
   const [reward, setReward] = useState(existing?.rewardRate ? String(existing.rewardRate) : '');
+  const [network, setNetwork] = useState<CardNetwork | undefined>(existing?.cardNetwork);
+  const [finish, setFinish] = useState<CardFinish | undefined>(existing?.cardFinish);
+  const [cardName, setCardName] = useState(existing?.cardName ?? '');
+  // Position among credit cards, so a card without a finish gets the same one as on the Cards tab
+  const cardList = store.accounts.filter((a) => a.type === 'credit_card' && !a.archived);
+  const cardIndex = existing ? Math.max(0, cardList.findIndex((a) => a.id === existing.id)) : cardList.length;
   const [linkedBankId, setLinkedBankId] = useState(existing?.linkedBankId ?? '');
   const [emergency, setEmergency] = useState(existing?.emergency ?? params.emergency === '1');
   const canBeEmergency = ['bank', 'cash', 'wallet', 'deposit'].includes(type);
@@ -98,6 +106,9 @@ export default function AccountForm() {
       billingDay: isCard ? bd : undefined,
       dueDay: isCard ? dd : undefined,
       rewardRate: isCard ? parseFloat(reward) || undefined : undefined,
+      cardNetwork: isCard ? network : undefined,
+      cardFinish: isCard ? finish : undefined,
+      cardName: isCard ? cardName.trim() || undefined : undefined,
       linkedBankId: type === 'debit_card' ? linkedBankId || undefined : undefined,
       emergency: canBeEmergency && emergency ? true : undefined,
     };
@@ -252,6 +263,32 @@ export default function AccountForm() {
               <Chip key={d} label={`${d} day${d === 1 ? '' : 's'}`} selected={remindCard === d} onPress={() => setRemindCard(d)} />
             ))}
           </ChipRow>
+        </Card>
+      ) : null}
+
+      {isCard ? (
+        <Card style={{ gap: 12 }}>
+          <Text style={styles.itemTitle}>Card look</Text>
+          <CardFace card={{ id: existing?.id ?? 'new', name: name.trim() || 'Your card', cardNetwork: network, cardFinish: finish ?? cardLook({}, cardIndex).key, cardName }} index={cardIndex} />
+          <Text style={styles.label}>Network</Text>
+          <ChipRow>
+            {NETWORKS.map((n) => (
+              <Chip key={n.key} label={n.label} selected={network === n.key} onPress={() => setNetwork(network === n.key ? undefined : n.key)} />
+            ))}
+          </ChipRow>
+          <Text style={styles.label}>Finish</Text>
+          <Row style={{ gap: 8, flexWrap: 'wrap' }}>
+            {FINISH_KEYS.map((k) => {
+              const on = (finish ?? cardLook({}, cardIndex).key) === k;
+              return (
+                <Pressable key={k} onPress={() => setFinish(k)} accessibilityRole="radio" accessibilityState={{ selected: on }} accessibilityLabel={FINISHES[k].label} style={{ width: 46, height: 30, borderRadius: 7, overflow: 'hidden', borderWidth: 2, borderColor: on ? colors.primary : 'transparent' }}>
+                  <GradientBg id={`fin${k}`} colors={FINISHES[k].colors} />
+                </Pressable>
+              );
+            })}
+          </Row>
+          <Field label="Name on card (optional)" value={cardName} onChangeText={setCardName} autoCapitalize="characters" placeholder="As printed on the card" />
+          <Text style={styles.hint}>Only for the picture. FamilyFin never asks for or stores your card number.</Text>
         </Card>
       ) : null}
 

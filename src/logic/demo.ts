@@ -93,8 +93,8 @@ export function buildDemoData(on: Date = new Date()): AppData {
     { id: 'debit', name: 'Salary debit card', type: 'debit_card', openingBalance: 0, linkedBankId: 'bank', createdAt: now },
     { id: 'upi', name: 'UPI wallet', type: 'wallet', openingBalance: 15000, createdAt: now },
     { id: 'efund', name: 'Emergency fund – savings', type: 'bank', openingBalance: 180000, emergency: true, createdAt: now },
-    { id: 'hdfc', name: 'Rewards Card', type: 'credit_card', openingBalance: 0, creditLimit: 150000, billingDay: 5, dueDay: 25, rewardRate: 1.5, rewardPoints: 4200, pointValue: 0.25, createdAt: now },
-    { id: 'sbi', name: 'Shopping Card', type: 'credit_card', openingBalance: 0, creditLimit: 60000, billingDay: 18, dueDay: 7, rewardRate: 1, createdAt: now },
+    { id: 'hdfc', name: 'Rewards Card', type: 'credit_card', openingBalance: 0, creditLimit: 150000, billingDay: 5, dueDay: 25, rewardRate: 1.5, rewardPoints: 4200, pointValue: 0.25, cardNetwork: 'visa', cardFinish: 'black', createdAt: now },
+    { id: 'sbi', name: 'Shopping Card', type: 'credit_card', openingBalance: 0, creditLimit: 60000, billingDay: 18, dueDay: 7, rewardRate: 1, cardNetwork: 'mastercard', cardFinish: 'sapphire', createdAt: now },
     {
       id: 'mf', name: 'Groww mutual funds', type: 'investment', investKind: 'mutual_fund', openingBalance: 240000, createdAt: now,
       // Several SIPs in one account; `last` is the latest debit already past, so the demo doesn't record extra ones.

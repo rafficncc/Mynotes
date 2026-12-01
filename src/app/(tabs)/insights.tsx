@@ -24,7 +24,7 @@ import {
   spendByWeekday,
   sum,
 } from '../../logic/analytics';
-import { cycleBounds, diffDays, formatDate, formatShortDate, monthLabel, parseDate, shiftMonthKey, toISODate } from '../../logic/dates';
+import { addDays, currentCycleKey, cycleBounds, diffDays, formatDate, formatShortDate, monthLabel, parseDate, shiftMonthKey, toISODate } from '../../logic/dates';
 import { inRange } from '../../logic/reports';
 import type { Slice } from '../../logic/analytics';
 import { generateInsights, healthScore, totalPotentialSaving } from '../../logic/insights';
@@ -57,7 +57,7 @@ export default function Insights() {
   const [from, setFrom] = useState(() => toISODate(new Date(new Date().getFullYear(), new Date().getMonth(), 1)));
   const [to, setTo] = useState(() => toISODate(new Date()));
   const on = new Date();
-  const { key, startDay, progress } = useCycle();
+  const { key, startDay } = useCycle();
 
   const v = useMemo(() => {
     const n = range === '3m' ? 3 : range === '6m' ? 6 : range === '12m' ? 12 : 1;
@@ -65,19 +65,29 @@ export default function Insights() {
     const txns = range === 'custom' ? inRange(data.transactions, from <= to ? from : to, from <= to ? to : from) : keys.flatMap((k) => inMonth(data.transactions, k, startDay));
     // Period shown in the picker: first day of the oldest cycle to the last day of the newest
     const span = range === 'custom' ? [from <= to ? from : to, from <= to ? to : from] : [toISODate(cycleBounds(keys[keys.length - 1], startDay).start), toISODate(cycleBounds(keys[0], startDay).end)];
-    const cur = inMonth(data.transactions, key, startDay);
-    const prevKey = shiftMonthKey(key, -1);
-    const prev = inMonth(data.transactions, prevKey, startDay);
-    const curB = cycleBounds(key, startDay);
-    const prevB = cycleBounds(prevKey, startDay);
-    const elapsed = Math.min(diffDays(on, curB.start) + 1, diffDays(curB.end, curB.start) + 1);
-    const pace = { current: cumulativeDaily(cur, curB.start, elapsed), previous: cumulativeDaily(prev, prevB.start, diffDays(prevB.end, prevB.start) + 1) };
-    const months = monthlyTotals(data.transactions, range === 'last' ? shiftMonthKey(key, -1) : key, range === '12m' ? 12 : 6, startDay);
+    // Everything below follows the chosen period, compared with the period of the same length just before it.
+    const start = parseDate(span[0]);
+    const len = diffDays(parseDate(span[1]), start) + 1;
+    const prevB =
+      range === 'custom'
+        ? { start: addDays(start, -len), end: addDays(start, -1) }
+        : { start: cycleBounds(shiftMonthKey(keys[keys.length - 1], -keys.length), startDay).start, end: addDays(start, -1) };
+    const prevLen = diffDays(prevB.end, prevB.start) + 1;
+    const prev = inRange(data.transactions, toISODate(prevB.start), toISODate(prevB.end));
+    const elapsed = Math.max(1, Math.min(diffDays(on, start) + 1, len));
+    const pace = { current: cumulativeDaily(txns, start, elapsed), previous: cumulativeDaily(prev, prevB.start, prevLen) };
+    // Cycles the period covers, for the income vs spending bars and the savings rate
+    const lastKey = range === 'custom' ? currentCycleKey(parseDate(span[1]), startDay) : keys[0];
+    let count = keys.length;
+    if (range === 'custom') for (count = 1; count < 24 && shiftMonthKey(lastKey, -(count - 1)) > currentCycleKey(start, startDay); ) count++;
+    const months = monthlyTotals(data.transactions, lastKey, count, startDay);
     // Budget-exceeded alerts live on the Budgets screen; Insights keeps saving ideas only.
     const insights = generateInsights(data, on).filter((i) => !i.id.startsWith('budget-over-'));
     return {
       pace,
-      changes: categoryChanges(cur, prev, data.categories),
+      changes: categoryChanges(txns, prev, data.categories),
+      ongoing: diffDays(on, start) >= 0 && diffDays(parseDate(span[1]), on) >= 0,
+      daysLeft: Math.max(0, len - elapsed),
       months,
       rates: savingsRates(months),
       weekday: spendByWeekday(txns),
@@ -105,6 +115,9 @@ export default function Insights() {
   const nowSpent = v.pace.current[day - 1] ?? 0;
   const thenSpent = v.pace.previous[Math.min(day, v.pace.previous.length) - 1] ?? 0;
   const paceDiff = nowSpent - thenSpent;
+  const n = range === '3m' ? 3 : range === '6m' ? 6 : range === '12m' ? 12 : 1;
+  const periodName = range === 'month' ? 'this cycle' : range === 'last' ? 'last cycle' : range === 'custom' ? 'these dates' : `these ${n} cycles`;
+  const beforeName = range === 'month' ? 'last cycle' : range === 'last' ? 'the cycle before' : range === 'custom' ? 'the same days before' : `the ${n} cycles before`;
   const ratesWithIncome = v.rates.filter((_, i) => v.months[i].income > 0);
   const avgRate = ratesWithIncome.length ? Math.round(ratesWithIncome.reduce((s, r) => s + r, 0) / ratesWithIncome.length) : null;
   const topDay = v.weekday.indexOf(Math.max(...v.weekday));
@@ -190,7 +203,7 @@ export default function Insights() {
 
       {/* Six months of money in and out */}
       <Panel id="iobg" tone={MINT}>
-        <CardHead icon="bar-chart-outline" title="Income vs spending" note={`${v.months.length} cycles${avgRate === null ? '' : ` · you keep ${avgRate}% on average`}`} tone={MINT} />
+        <CardHead icon="bar-chart-outline" title="Income vs spending" note={`${v.months.length} cycle${v.months.length === 1 ? '' : 's'}${avgRate === null ? '' : ` · you keep ${avgRate}% on average`}`} tone={MINT} />
         <Grow>
           <BarChart
             labels={v.months.map((m) => monthLabel(m.key).slice(0, 3))}
@@ -276,14 +289,14 @@ export default function Insights() {
       {/* Pace: are we spending faster than last cycle? */}
       <SectionTitle title="Spending pace" />
       <Panel id="pacebg" tone={BLUE}>
-        <CardHead icon="speedometer-outline" title={thenSpent === 0 && nowSpent === 0 ? 'No spending yet this cycle' : paceDiff > 0 ? `${money(paceDiff)} more than last cycle` : `${money(-paceDiff)} less than last cycle`} note={`By day ${day} · spent ${money(nowSpent)} · ${progress.left} days left`} tone={paceDiff > 0 ? CORAL : MINT} />
-        <CompareLines current={v.pace.current} previous={v.pace.previous} width={chartW - 4} format={compact} labels={['This cycle', 'Last cycle']} />
+        <CardHead icon="speedometer-outline" title={thenSpent === 0 && nowSpent === 0 ? `No spending in ${periodName}` : paceDiff > 0 ? `${money(paceDiff)} more than ${beforeName}` : `${money(-paceDiff)} less than ${beforeName}`} note={`By day ${day} · spent ${money(nowSpent)}${v.ongoing ? ` · ${v.daysLeft} days left` : ''}`} tone={paceDiff > 0 ? CORAL : MINT} />
+        <CompareLines current={v.pace.current} previous={v.pace.previous} width={chartW - 4} format={compact} labels={[periodName.replace(/^./, (c) => c.toUpperCase()), beforeName.replace(/^./, (c) => c.toUpperCase())]} />
       </Panel>
 
       {/* What changed */}
       {v.changes.length ? (
         <>
-          <SectionTitle title="What changed vs last cycle" />
+          <SectionTitle title={`What changed vs ${beforeName}`} />
           <Panel id="changebg" tone={CORAL}>
             {v.changes.map((c) => {
               const max = Math.max(...v.changes.map((x) => Math.abs(x.diff)));
@@ -312,10 +325,10 @@ export default function Insights() {
       ) : null}
 
       {/* Savings rate trend */}
-      <SectionTitle title="Savings rate · 6 months" />
+      <SectionTitle title={`Savings rate · ${v.months.length} cycle${v.months.length === 1 ? '' : 's'}`} />
       <Panel id="ratebg" tone={MINT}>
         <CardHead icon="leaf-outline" title={avgRate === null ? 'Add income to see your savings rate' : `You keep ${avgRate}% of income`} note="A healthy target is 20% or more" tone={avgRate !== null && avgRate >= 20 ? MINT : GOLD} />
-        <AreaChart values={v.rates} labels={v.months.map((m) => `${monthLabel(m.key).slice(0, 3)} ${v.rates[v.months.indexOf(m)]}%`)} width={chartW - 4} height={110} lineColor={MINT} />
+        {v.months.length > 1 ? <AreaChart values={v.rates} labels={v.months.map((m) => `${monthLabel(m.key).slice(0, 3)} ${v.rates[v.months.indexOf(m)]}%`)} width={chartW - 4} height={110} lineColor={MINT} /> : null}
       </Panel>
 
       {/* Spending patterns, for the chosen period */}

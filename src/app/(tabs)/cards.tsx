@@ -5,6 +5,7 @@ import Svg, { Circle } from 'react-native-svg';
 import { GradientBg } from '../../components/GradientBg';
 import { HBars } from '../../components/charts';
 import { Breathe } from '../../components/Motion';
+import { CardChip, CardFace, CardSkin, cardLook, NetworkMark } from '../../components/CardArt';
 import { inMonth } from '../../logic/analytics';
 import { TipCard } from '../../components/TipCard';
 import { Button, Card, Chip, ChipRow, Empty, Field, HeaderAdd, Icon, ProgressBar, Row, Screen, SectionTitle, styles } from '../../components/ui';
@@ -13,16 +14,6 @@ import { addDays, diffDays, formatShortDate, toISODate } from '../../logic/dates
 import { estimatedRewards } from '../../logic/trackers';
 import { useAppData, useBalances, useCycle, useMoney } from '../../store/hooks';
 import { colors } from '../../theme';
-
-/** Each card gets its own look, like a real card. */
-const CARD_LOOKS: [string, string][] = [
-  ['#1B1F5E', '#0B6E4F'],
-  ['#5B247A', '#1BCEDF'],
-  ['#3A1C71', '#D76D77'],
-  ['#0F2027', '#2C5364'],
-  ['#C33764', '#1D2671'],
-  ['#134E5E', '#71B280'],
-];
 
 /** Small ring for use on a coloured card. */
 function MiniRing({ value, size = 46 }: { value: number; size?: number }) {
@@ -80,7 +71,7 @@ export default function SmartCard() {
     const limit = infos.reduce((s, i) => s + (i.account.creditLimit ?? 0), 0);
     const available = infos.reduce((s, i) => s + (i.available ?? 0), 0);
     const cycleTxns = inMonth(data.transactions, cycle.key, cycle.startDay);
-    const spend = allCards.map((c, idx) => ({ label: c.name, value: Math.round(cycleTxns.filter((t) => t.type === 'expense' && t.accountId === c.id).reduce((s2, t) => s2 + t.amount, 0)), color: CARD_LOOKS[idx % CARD_LOOKS.length][1] }));
+    const spend = allCards.map((c, idx) => ({ label: c.name, value: Math.round(cycleTxns.filter((t) => t.type === 'expense' && t.accountId === c.id).reduce((s2, t) => s2 + t.amount, 0)), color: cardLook(c, idx).accent }));
     return { outstanding, due, limit, available, util: limit ? outstanding / limit : null, spend };
   }, [infos, data.transactions, cycle.key, cycle.startDay]); // eslint-disable-line react-hooks/exhaustive-deps
 
@@ -106,7 +97,9 @@ export default function SmartCard() {
 
   const premium = !!data.settings.premium;
   const best = today[0];
-  const lookOf = (id: string) => CARD_LOOKS[allCards.findIndex((c) => c.id === id) % CARD_LOOKS.length];
+  const indexOf = (id: string) => allCards.findIndex((c) => c.id === id);
+  const lookOf = (id: string) => cardLook(allCards[indexOf(id)] ?? {}, indexOf(id));
+  const B = best ? lookOf(best.account.id) : null;
   const tooSmall = amt > 0 ? cards.filter((c) => !recs.some((r) => r.account.id === c.id)) : [];
   const whenLabel = WHEN.find((w) => w.days === whenDays)?.label ?? 'Today';
 
@@ -129,8 +122,7 @@ export default function SmartCard() {
           {/* The winner, drawn as the card itself with a gold edge */}
           <View style={{ borderRadius: 22, padding: 2, backgroundColor: '#E5C46A', shadowColor: '#C9A54C', shadowOpacity: 0.45, shadowRadius: 14, shadowOffset: { width: 0, height: 6 }, elevation: 6 }}>
             <View style={{ borderRadius: 20, overflow: 'hidden' }}>
-              <GradientBg id={`best${best.account.id}`} colors={lookOf(best.account.id)} />
-              <View style={{ position: 'absolute', width: 200, height: 200, borderRadius: 100, backgroundColor: '#ffffff14', top: -70, right: -60 }} />
+              <CardSkin id={`best${best.account.id}`} colors={B!.colors} dark={B!.text !== '#FFFFFF'} />
               <View style={{ padding: 16, gap: 10 }}>
                 <Row style={{ justifyContent: 'space-between' }}>
                   <Breathe>
@@ -138,22 +130,30 @@ export default function SmartCard() {
                       <Text style={{ color: '#1B1F5E', fontSize: 10, fontWeight: '900', letterSpacing: 1 }}>SWIPE THIS TODAY</Text>
                     </View>
                   </Breathe>
-                  <Icon name="wifi" color="#ffffffcc" size={18} />
+                  {best.account.cardNetwork ? (
+                    <NetworkMark network={best.account.cardNetwork} size={20} color={B!.text} />
+                  ) : (
+                    <View style={{ transform: [{ rotate: '90deg' }] }}>
+                      <Icon name="wifi" color={B!.soft} size={18} />
+                    </View>
+                  )}
                 </Row>
                 <Row style={{ gap: 12 }}>
                   <View style={{ flex: 1, gap: 3 }}>
-                    <Text style={{ color: '#fff', fontSize: 20, fontWeight: '900' }} numberOfLines={1}>{best.account.name}</Text>
-                    <Text style={{ color: '#ffffffd9', fontSize: 12 }}>Bill {formatShortDate(best.statementDate)} · pay by {formatShortDate(best.dueDate)}</Text>
-                    <View style={{ width: 36, height: 27, borderRadius: 6, backgroundColor: '#FFD978cc', marginTop: 8 }} />
+                    <Text style={{ color: B!.text, fontSize: 20, fontWeight: '900' }} numberOfLines={1}>{best.account.name}</Text>
+                    <Text style={{ color: B!.soft, fontSize: 12 }}>Bill {formatShortDate(best.statementDate)} · pay by {formatShortDate(best.dueDate)}</Text>
+                    <View style={{ marginTop: 8 }}>
+                      <CardChip w={36} />
+                    </View>
                   </View>
-                  <DaysRing days={best.freeDays} />
+                  <DaysRing days={best.freeDays} color={B!.text} soft={B!.soft} />
                 </Row>
                 <Row style={{ justifyContent: 'space-between' }}>
-                  <Text style={{ color: '#ffffffe6', fontSize: 12, flex: 1 }} numberOfLines={1}>
+                  <Text style={{ color: B!.soft, fontSize: 12, flex: 1 }} numberOfLines={1}>
                     {best.available !== null ? `${compact(best.available)} limit free · ${Math.round(best.utilAfter * 100)}% used` : 'Interest-free if paid in full'}
                   </Text>
                   <Pressable onPress={() => router.push(`/add?type=expense&accountId=${best.account.id}`)} accessibilityRole="button" style={{ backgroundColor: '#fff', borderRadius: 999, paddingHorizontal: 14, paddingVertical: 8 }}>
-                    <Text style={{ color: lookOf(best.account.id)[0], fontWeight: '900', fontSize: 13 }}>Use this card ›</Text>
+                    <Text style={{ color: B!.colors[0], fontWeight: '900', fontSize: 13 }}>Use this card ›</Text>
                   </Pressable>
                 </Row>
               </View>
@@ -169,12 +169,12 @@ export default function SmartCard() {
               </Row>
               {premium ? (
                 today.slice(1).map((r, i) => (
-                  <RankRow key={r.account.id} medal={['🥈', '🥉'][i] ?? `${i + 2}`} look={lookOf(r.account.id)} name={r.account.name} days={r.freeDays} share={r.freeDays / Math.max(1, best.freeDays)} />
+                  <RankRow key={r.account.id} medal={['🥈', '🥉'][i] ?? `${i + 2}`} look={lookOf(r.account.id)} card={r.account} index={indexOf(r.account.id)} name={r.account.name} days={r.freeDays} share={r.freeDays / Math.max(1, best.freeDays)} />
                 ))
               ) : (
                 <Locked label="Unlock the full ranking">
                   {today.slice(1, 3).map((r, i) => (
-                    <RankRow key={r.account.id} medal={['🥈', '🥉'][i]} look={lookOf(r.account.id)} name="•••• ••••" days={null} share={0.6 - i * 0.25} />
+                    <RankRow key={r.account.id} medal={['🥈', '🥉'][i]} look={cardLook({ cardFinish: 'platinum' }, 0)} card={{ id: `lock${i}`, name: '', cardFinish: 'platinum' }} index={0} name="•••• ••••" days={null} share={0.6 - i * 0.25} />
                   ))}
                 </Locked>
               )}
@@ -283,16 +283,8 @@ export default function SmartCard() {
           <Card key={info.account.id} style={{ gap: 9, padding: 11 }}>
             <Row style={{ gap: 11, alignItems: 'stretch' }}>
               {/* Small picture of the card; tap to edit */}
-              <Pressable onPress={() => router.push(`/account-form?id=${info.account.id}`)} accessibilityRole="button" accessibilityLabel={`Edit ${info.account.name}`} style={{ width: 104, height: 64, borderRadius: 10, overflow: 'hidden' }}>
-                <GradientBg id={`cg${info.account.id}`} colors={look} />
-                <View style={{ position: 'absolute', width: 70, height: 70, borderRadius: 35, backgroundColor: '#ffffff1a', top: -25, right: -20 }} />
-                <View style={{ flex: 1, padding: 7, justifyContent: 'space-between' }}>
-                  <Text style={{ color: '#fff', fontSize: 11, fontWeight: '800' }} numberOfLines={1}>{info.account.name}</Text>
-                  <Row style={{ justifyContent: 'space-between' }}>
-                    <View style={{ width: 20, height: 14, borderRadius: 3, backgroundColor: '#FFD978cc' }} />
-                    <Icon name="create-outline" size={12} color="#ffffffcc" />
-                  </Row>
-                </View>
+              <Pressable onPress={() => router.push(`/account-form?id=${info.account.id}`)} accessibilityRole="button" accessibilityLabel={`Edit ${info.account.name}`}>
+                <CardFace card={info.account} index={indexOf(info.account.id)} small />
               </Pressable>
               <View style={{ flex: 1, justifyContent: 'space-between' }}>
                 <Row style={{ justifyContent: 'space-between', alignItems: 'flex-start' }}>
@@ -315,7 +307,7 @@ export default function SmartCard() {
             </Row>
             {util !== null ? (
               <View style={{ gap: 3 }}>
-                <ProgressBar value={util} color={util > 0.3 ? colors.warning : look[1]} plain />
+                <ProgressBar value={util} color={util > 0.3 ? colors.warning : look.accent} plain />
                 <Text style={styles.hint}>
                   {Math.round(util * 100)}% limit used · bill day {info.account.billingDay} · due day {info.account.dueDay}
                 </Text>
@@ -346,7 +338,7 @@ function Stat({ label, value, color }: { label: string; value: string; color?: s
 }
 
 /** Gold ring with the interest-free days in the middle. */
-function DaysRing({ days }: { days: number }) {
+function DaysRing({ days, color = '#fff', soft = '#ffffffd9' }: { days: number; color?: string; soft?: string }) {
   const size = 88;
   const stroke = 8;
   const r = (size - stroke) / 2;
@@ -354,29 +346,27 @@ function DaysRing({ days }: { days: number }) {
   return (
     <View style={{ width: size, height: size, alignItems: 'center', justifyContent: 'center' }} accessibilityLabel={`${days} days interest-free`}>
       <Svg width={size} height={size} style={{ position: 'absolute' }}>
-        <Circle cx={size / 2} cy={size / 2} r={r} stroke="#ffffff33" strokeWidth={stroke} fill="none" />
-        <Circle cx={size / 2} cy={size / 2} r={r} stroke="#FFD978" strokeWidth={stroke} fill="none" strokeLinecap="round" strokeDasharray={`${c * Math.min(1, days / 50)} ${c}`} transform={`rotate(-90 ${size / 2} ${size / 2})`} />
+        <Circle cx={size / 2} cy={size / 2} r={r} stroke={color + '33'} strokeWidth={stroke} fill="none" />
+        <Circle cx={size / 2} cy={size / 2} r={r} stroke={color === '#fff' ? '#FFD978' : '#9A7420'} strokeWidth={stroke} fill="none" strokeLinecap="round" strokeDasharray={`${c * Math.min(1, days / 50)} ${c}`} transform={`rotate(-90 ${size / 2} ${size / 2})`} />
       </Svg>
-      <Text style={{ color: '#fff', fontSize: 28, fontWeight: '900', lineHeight: 30 }}>{days}</Text>
-      <Text style={{ color: '#ffffffd9', fontSize: 10 }}>days free</Text>
+      <Text style={{ color, fontSize: 28, fontWeight: '900', lineHeight: 30 }}>{days}</Text>
+      <Text style={{ color: soft, fontSize: 10 }}>days free</Text>
     </View>
   );
 }
 
-function RankRow({ medal, look, name, days, share }: { medal: string; look: [string, string]; name: string; days: number | null; share: number }) {
+function RankRow({ medal, look, card, index, name, days, share }: { medal: string; look: { accent: string }; card: Parameters<typeof CardFace>[0]['card']; index: number; name: string; days: number | null; share: number }) {
   return (
     <Row style={{ gap: 10 }}>
       <Text style={{ fontSize: 17, width: 22, textAlign: 'center' }}>{medal}</Text>
-      <View style={{ width: 50, height: 32, borderRadius: 7, overflow: 'hidden' }}>
-        <GradientBg id={`rk${name}${look[1]}`} colors={look} />
-      </View>
+      <CardFace card={card} index={index} tiny />
       <View style={{ flex: 1, gap: 5 }}>
         <Row style={{ justifyContent: 'space-between' }}>
           <Text style={{ fontWeight: '800', fontSize: 14, color: colors.text, flex: 1 }} numberOfLines={1}>{name}</Text>
           <Text style={{ fontWeight: '800', fontSize: 13, color: colors.text }}>{days === null ? '•• days' : `${days} days`}</Text>
         </Row>
         <View style={{ height: 7, borderRadius: 4, backgroundColor: colors.border, overflow: 'hidden' }}>
-          <View style={{ width: `${Math.round(Math.max(0.05, Math.min(1, share)) * 100)}%`, height: '100%', borderRadius: 4, backgroundColor: look[1] }} />
+          <View style={{ width: `${Math.round(Math.max(0.05, Math.min(1, share)) * 100)}%`, height: '100%', borderRadius: 4, backgroundColor: look.accent }} />
         </View>
       </View>
     </Row>

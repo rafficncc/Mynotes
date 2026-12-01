@@ -67,7 +67,15 @@ export interface Account {
   /** Credit cards: reward points balance and value of one point */
   rewardPoints?: number;
   pointValue?: number;
+  /** Credit cards: how the card is drawn. No card number is ever stored. */
+  cardNetwork?: CardNetwork;
+  cardFinish?: CardFinish;
+  /** Name printed on the card (optional) */
+  cardName?: string;
 }
+
+export type CardNetwork = 'visa' | 'mastercard' | 'rupay' | 'amex';
+export type CardFinish = 'black' | 'platinum' | 'gold' | 'sapphire' | 'emerald' | 'rose';
 
 export type TxnType = 'expense' | 'income' | 'transfer';
 
