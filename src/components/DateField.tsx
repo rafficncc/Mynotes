@@ -78,6 +78,7 @@ export function DateField({
   optional,
   quick = true,
   hint,
+  trigger,
 }: {
   label: string;
   value: string;
@@ -85,13 +86,16 @@ export function DateField({
   optional?: boolean;
   quick?: boolean;
   hint?: string;
+  /** Draw your own button instead of the boxed field; call `open` to show the calendar. */
+  trigger?: (open: () => void) => React.ReactNode;
 }) {
   const [open, setOpen] = useState(false);
   const today = toISODate(new Date());
   const yesterday = toISODate(addDays(new Date(), -1));
   return (
     <View style={{ gap: 4 }}>
-      {label ? <Text style={s.label}>{label}</Text> : null}
+      {label && !trigger ? <Text style={s.label}>{label}</Text> : null}
+      {trigger ? trigger(() => setOpen(true)) : (
       <Pressable style={s.field} onPress={() => setOpen(true)} accessibilityRole="button">
         <Icon name="calendar-outline" color={colors.primary} />
         <Text style={[s.value, !value && { color: colors.muted }]}>{value ? formatDate(value) : 'Pick a date'}</Text>
@@ -101,6 +105,7 @@ export function DateField({
           </Pressable>
         ) : null}
       </Pressable>
+      )}
       {hint ? <Text style={s.hint}>{hint}</Text> : null}
       <Modal visible={open} transparent animationType="fade" onRequestClose={() => setOpen(false)}>
         <Pressable style={s.backdrop} onPress={() => setOpen(false)}>

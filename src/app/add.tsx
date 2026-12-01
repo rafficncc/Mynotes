@@ -16,7 +16,7 @@ import { emiAmount } from '../logic/emi';
 import { ACCOUNT_TYPE_ICON, canPayFrom } from '../logic/balances';
 import { emiInterest } from '../logic/payments';
 import { cardCycleInfo, recommendCards } from '../logic/creditCard';
-import { addDays, formatShortDate, parseDate, toISODate } from '../logic/dates';
+import { addDays, formatDate, formatShortDate, parseDate, toISODate } from '../logic/dates';
 import { autoCategory, categoryImpact, loggingStreak, shopHistory, suggestShops, topCategories, type ShopHint } from '../logic/autofill';
 import { inMonth } from '../logic/analytics';
 import { matchAccount } from '../logic/receipt';
@@ -25,7 +25,9 @@ import type { TxnType } from '../logic/types';
 import { notifyBalance, useBalances, useCycle, useMoney } from '../store/hooks';
 import { selectData, useStore } from '../store/useStore';
 import { moneyOnHold } from '../logic/hold';
-import { colors } from '../theme';
+import { colors, isDark } from '../theme';
+import { Breathe, Rise } from '../components/Motion';
+import { CardFace } from '../components/CardArt';
 
 const TYPES: { key: TxnType; label: string; icon: string }[] = [
   { key: 'expense', label: t('Expense'), icon: 'remove-circle-outline' },
@@ -141,6 +143,9 @@ export default function AddTransaction() {
     const guess = autoCategory(v, store.transactions, store.categories, type);
     if (guess) { setCategoryId(guess); setCatAuto(true); }
   };
+  // The card the hint suggests, drawn with its look (same position-based finish as the Cards tab)
+  const creditCards = store.accounts.filter((a) => a.type === 'credit_card' && !a.archived);
+  const cardIndex = (id: string) => Math.max(0, creditCards.findIndex((c) => c.id === id));
   const pickCategory = (id: string) => { setCategoryId(id); setCatTouched(true); setCatAuto(false); setSheet(null); };
 
   const cardTip = useMemo(() => {
@@ -155,6 +160,7 @@ export default function AddTransaction() {
     if (!store.settings.payCardsInFull || amt < 500) return null;
     return { good: false, id: best.account.id, text: `Pay with ${best.account.name} to keep this money for ${best.freeDays} more days (if you clear the bill in full).` };
   }, [type, store.accounts, store.settings.payCardsInFull, balances, date, amt, accountId]);
+  const tipCard = cardTip && 'id' in cardTip && cardTip.id ? creditCards.find((c) => c.id === cardTip.id) : undefined;
 
   const simple = !existing && !bill && !emi && !receipt && !policy;
   const save = async (addAnother = false) => {
@@ -339,21 +345,11 @@ export default function AddTransaction() {
               {TYPES.map((x) => {
                 const on = type === x.key;
                 return (
-                  <Pressable key={x.key} onPress={() => { setType(x.key); if (!catTouched) { setCategoryId(''); setCatAuto(false); } }} accessibilityRole="tab" accessibilityState={{ selected: on }} style={{ flex: 1, paddingVertical: 8, borderRadius: 999, backgroundColor: on ? '#fff' : '#ffffff1f', alignItems: 'center' }}>
-                    <Text style={{ color: on ? TYPE_GRADIENT[x.key][0] : '#ffffffd9', fontWeight: '700', fontSize: 13 }}>{x.label}</Text>
+                  <Pressable key={x.key} onPress={() => { setType(x.key); if (!catTouched) { setCategoryId(''); setCatAuto(false); } }} accessibilityRole="tab" accessibilityState={{ selected: on }} style={{ flex: 1, paddingVertical: 8, borderRadius: 999, backgroundColor: on ? '#FFD978' : '#ffffff1f', alignItems: 'center' }}>
+                    <Text style={{ color: on ? '#1B1F5E' : '#ffffffd9', fontWeight: on ? '900' : '700', fontSize: 13 }}>{x.label}</Text>
                   </Pressable>
                 );
               })}
-              {simple && type === 'expense' ? (
-                <>
-                  <Pressable onPress={() => router.replace('/scan')} accessibilityRole="button" accessibilityLabel={t('Scan a bill instead')} style={heroIcon}>
-                    <Icon name="scan-outline" size={18} color="#fff" />
-                  </Pressable>
-                  <Pressable onPress={() => router.replace('/voice')} accessibilityRole="button" accessibilityLabel={t('Speak it instead')} style={heroIcon}>
-                    <Icon name="mic-outline" size={18} color="#fff" />
-                  </Pressable>
-                </>
-              ) : null}
             </Row>
             {/* Big centred amount, no box around it */}
             <View style={{ alignItems: 'center', paddingVertical: 4 }}>
@@ -434,7 +430,19 @@ export default function AddTransaction() {
           </Card>
         ) : null}
 
+        {/* The quickest ways in: scan a bill or say it */}
+        {simple && type === 'expense' ? (
+          <Rise index={1}>
+            <Row style={{ gap: 8 }}>
+              <QuickWay icon="scan-outline" title={t('Scan bill')} sub="Snap a receipt, we fill it in" onPress={() => router.replace('/scan')} />
+              <QuickWay icon="mic-outline" title={t('Say it')} sub="“Lunch 250 at Cafe”" onPress={() => router.replace('/voice')} />
+            </Row>
+            <Text style={{ textAlign: 'center', color: colors.muted, fontSize: 11, fontWeight: '800', letterSpacing: 1, marginTop: 10 }}>OR TYPE IT</Text>
+          </Rise>
+        ) : null}
+
         {/* The form: one line per field */}
+        <Rise index={2}>
         <View style={{ backgroundColor: colors.card, borderRadius: 16, borderWidth: 1, borderColor: colors.border, overflow: 'hidden' }}>
           {type !== 'transfer' ? (
             <>
@@ -480,16 +488,25 @@ export default function AddTransaction() {
           <FormRow label={type === 'transfer' ? 'From' : type === 'income' ? 'Into' : 'Paid with'} value={accName(accountId)?.name ?? 'Choose'} icon={ACCOUNT_TYPE_ICON[accName(accountId)?.type ?? 'bank']} color="#2F6FC4" onPress={() => setSheet('account')} />
           {type === 'transfer' ? <FormRow label={t('To')} value={accName(toAccountId)?.name ?? 'Choose'} icon={ACCOUNT_TYPE_ICON[accName(toAccountId)?.type ?? 'bank']} color="#6E48C2" onPress={() => setSheet('to')} /> : null}
           {store.members.length > 1 ? <FormRow label="For" value={member?.name ?? t('Whole family')} icon="person-outline" color="#14918B" onPress={() => setSheet('member')} /> : null}
-          <View style={[rowStyle(false), { paddingVertical: 8 }]}>
-            <Tile icon="calendar" color="#B9860F" />
-            <View style={{ flex: 1 }}><DateField label="" value={date} onChange={setDate} quick={false} /></View>
-          </View>
+          <DateField
+            label="When"
+            value={date}
+            onChange={setDate}
+            quick={false}
+            trigger={(open) => <FormRow label="When" value={date === toISODate(new Date()) ? `Today · ${formatDate(date)}` : formatDate(date)} icon="calendar-outline" color="#B8912F" onPress={open} />}
+          />
         </View>
+        </Rise>
 
         {cardTip && !cardTip.good ? (
-          <Pressable onPress={() => cardTip.id && setAccountId(cardTip.id)} accessibilityRole="button" style={{ flexDirection: 'row', gap: 8, alignItems: 'center', backgroundColor: colors.infoSoft, borderRadius: 12, padding: 10 }}>
-            <Icon name="card" size={18} color={colors.info} />
-            <Text style={[styles.insightText, { flex: 1, fontSize: 13 }]}>{cardTip.text}{cardTip.id ? ' Tap to use it.' : ''}</Text>
+          <Pressable onPress={() => cardTip.id && setAccountId(cardTip.id)} accessibilityRole="button" style={{ flexDirection: 'row', gap: 10, alignItems: 'center', backgroundColor: colors.card, borderWidth: 1, borderColor: colors.border, borderLeftWidth: 3, borderLeftColor: '#C9A54C', borderRadius: 14, padding: 10 }}>
+            {tipCard ? <CardFace card={tipCard} index={cardIndex(tipCard.id)} tiny /> : <Icon name="card" size={18} color={colors.info} />}
+            <Text style={[styles.insightText, { flex: 1, fontSize: 13 }]}>{cardTip.text}</Text>
+            {cardTip.id ? (
+              <View style={{ backgroundColor: colors.primarySoft, borderRadius: 999, paddingHorizontal: 11, paddingVertical: 6 }}>
+                <Text style={{ color: colors.primary, fontWeight: '800', fontSize: 12 }}>Use it</Text>
+              </View>
+            ) : null}
           </Pressable>
         ) : null}
         {type === 'transfer' ? <Text style={styles.hint}>Use transfers for ATM withdrawals, paying credit card bills, or moving money to a wallet. Card bill payments aren’t counted as spending again.</Text> : null}
@@ -736,20 +753,37 @@ export default function AddTransaction() {
 }
 
 // Hero colours per type, same as the Home tiles (Expenses red, Income green, transfers blue).
-const TYPE_GRADIENT: Record<TxnType, string[]> = { expense: ['#7A1F33', '#C2414F'], income: ['#0B5D3B', '#14915F'], transfer: ['#123C7A', '#2F6FC4'] };
-const heroIcon = { width: 36, height: 36, borderRadius: 18, backgroundColor: '#ffffff1f', alignItems: 'center' as const, justifyContent: 'center' as const };
+// Deep, rich colours per type: wine, emerald, and the app's navy-teal.
+const TYPE_GRADIENT: Record<TxnType, string[]> = { expense: ['#3A0F1F', '#7A1F3A', '#A8324E'], income: ['#053B2E', '#0B6E4F', '#0E8A7A'], transfer: ['#1B1F5E', '#0E4D64', '#0B6E4F'] };
 const smallLabel = { color: colors.muted, fontSize: 12, fontWeight: '500' as const };
 // Web shows a focus box around text inputs; phones don't. Hide it so the form looks the same everywhere.
 const NO_OUTLINE = (Platform.OS === 'web' ? { outlineStyle: 'none' } : {}) as object;
 const rowStyle = (first: boolean) => ({ flexDirection: 'row' as const, alignItems: 'center' as const, gap: 12, paddingHorizontal: 14, paddingVertical: 11, borderTopWidth: first ? 0 : 1, borderTopColor: colors.border });
 
-/** Rounded gradient tile with a white icon, as on the More tab. */
+/** Soft tinted tile with the icon in its colour, as in the Transactions list. */
 function Tile({ icon, color }: { icon: string; color: string }) {
   return (
-    <View style={{ width: 36, height: 36, borderRadius: 11, overflow: 'hidden', alignItems: 'center', justifyContent: 'center' }}>
-      <GradientBg id={`tile-${color.replace('#', '')}`} colors={[color, `${color}B3`]} />
-      <Icon name={icon} size={18} color="#fff" />
+    <View style={{ width: 36, height: 36, borderRadius: 11, alignItems: 'center', justifyContent: 'center', backgroundColor: color + (isDark ? '2e' : '1f') }}>
+      <Icon name={icon} size={18} color={color} />
     </View>
+  );
+}
+
+/** Highlighted shortcut (Scan bill, Say it): gold edge, hero-coloured icon that gently breathes. */
+function QuickWay({ icon, title, sub, onPress }: { icon: string; title: string; sub: string; onPress: () => void }) {
+  return (
+    <Pressable onPress={onPress} accessibilityRole="button" accessibilityLabel={`${title}. ${sub}`} style={{ flex: 1, flexDirection: 'row', alignItems: 'center', gap: 9, backgroundColor: colors.card, borderWidth: 1.5, borderColor: '#E5C46A', borderRadius: 16, padding: 9, shadowColor: '#C9A54C', shadowOpacity: 0.2, shadowRadius: 8, shadowOffset: { width: 0, height: 3 }, elevation: 2 }}>
+      <Breathe>
+        <View style={{ width: 38, height: 38, borderRadius: 12, overflow: 'hidden', alignItems: 'center', justifyContent: 'center' }}>
+          <GradientBg id={`qw${icon}`} colors={isDark ? ['#FFD978', '#F5B841'] : undefined} />
+          <Icon name={icon} size={20} color={isDark ? '#0C1222' : '#FFD978'} />
+        </View>
+      </Breathe>
+      <View style={{ flex: 1 }}>
+        <Text style={{ color: colors.text, fontWeight: '900', fontSize: 14 }}>{title}</Text>
+        <Text style={{ color: colors.muted, fontSize: 11 }} numberOfLines={2}>{sub}</Text>
+      </View>
+    </Pressable>
   );
 }
 
