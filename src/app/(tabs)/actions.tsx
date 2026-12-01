@@ -14,6 +14,7 @@ import { alreadyPaid, billPayment, emiInterest, emiPayment, premiumPayment } fro
 import { notifyBalance, useAppData, useBalances, useCycle, useMoney } from '../../store/hooks';
 import { useStore } from '../../store/useStore';
 import { colors, isDark } from '../../theme';
+import { CountUp } from '../../components/Motion';
 
 const SECTIONS: { key: ActionStatus; title: string; color: string; bg: string }[] = [
   { key: 'overdue', title: t('Overdue'), color: colors.danger, bg: colors.dangerSoft },
@@ -136,9 +137,10 @@ export default function Actions() {
             <Text style={{ color: '#ffffffaa', fontSize: 12 }}>
               This cycle · {cycle.label} · {cycle.progress.left} days left
             </Text>
-            <Text style={{ color: '#fff', fontSize: 24, fontWeight: '900' }}>
-              {money(toPay)} <Text style={{ color: '#FFD978', fontSize: 12, fontWeight: '700' }}>still to pay</Text>
-            </Text>
+            <Row style={{ alignItems: 'baseline', gap: 6 }}>
+              <CountUp value={toPay} format={money} style={{ color: '#fff', fontSize: 24, fontWeight: '900' }} />
+              <Text style={{ color: '#FFD978', fontSize: 12, fontWeight: '700' }}>still to pay</Text>
+            </Row>
           </View>
           <Row style={{ gap: 6 }}>
             {(
@@ -161,7 +163,7 @@ export default function Actions() {
                 >
                   <Row style={{ gap: 4 }}>
                     <Icon name={icon} size={13} color={on ? '#1B1F5E' : c} />
-                    <Text style={{ color: on ? '#1B1F5E' : c, fontSize: 17, fontWeight: '900' }}>{counts(k)}</Text>
+                    <CountUp value={counts(k)} format={(n) => String(Math.round(n))} style={{ color: on ? '#1B1F5E' : c, fontSize: 17, fontWeight: '900' }} />
                   </Row>
                   <Text style={{ color: on ? '#1B1F5E' : '#ffffffd9', fontSize: 10, fontWeight: '700' }}>{label}</Text>
                 </Pressable>

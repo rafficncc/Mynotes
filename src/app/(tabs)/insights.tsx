@@ -204,7 +204,6 @@ export default function Insights() {
       {/* Six months of money in and out */}
       <Panel id="iobg" tone={MINT}>
         <CardHead icon="bar-chart-outline" title="Income vs spending" note={`${v.months.length} cycle${v.months.length === 1 ? '' : 's'}${avgRate === null ? '' : ` · you keep ${avgRate}% on average`}`} tone={MINT} />
-        <Grow>
           <BarChart
             labels={v.months.map((m) => monthLabel(m.key).slice(0, 3))}
             series={[
@@ -215,7 +214,6 @@ export default function Insights() {
             height={150}
             format={compact}
           />
-        </Grow>
       </Panel>
 
       {/* Suggestions */}

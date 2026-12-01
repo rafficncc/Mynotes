@@ -14,7 +14,7 @@ import {
 import { colors, radius, severityStyle, spacing } from '../theme';
 import type { Insight } from '../logic/types';
 import { GradientBg, HERO } from './GradientBg';
-import { Stagger } from './Motion';
+import { Grow, Stagger } from './Motion';
 
 export type IconName = ComponentProps<typeof Ionicons>['name'];
 
@@ -221,7 +221,7 @@ export function ProgressBar({ value, color = colors.primary, plain }: { value: n
   const barColor = plain ? color : value > 1 ? colors.danger : value > 0.85 ? colors.warning : color;
   return (
     <View style={styles.progressTrack} accessibilityRole="progressbar" accessibilityValue={{ min: 0, max: 100, now: Math.round(Math.min(value, 9.99) * 100) }}>
-      <View style={[styles.progressFill, { width: `${pct * 100}%`, backgroundColor: barColor }]} />
+      <Grow from="left" style={[styles.progressFill, { width: `${pct * 100}%`, backgroundColor: barColor }]}>{null}</Grow>
     </View>
   );
 }

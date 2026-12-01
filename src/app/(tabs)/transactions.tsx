@@ -4,15 +4,16 @@ import { FlatList, Modal, Pressable, ScrollView, Text, TextInput, View } from 'r
 import { GradientBg } from '../../components/GradientBg';
 import { Calendar, DateField } from '../../components/DateField';
 import { TxnRow } from '../../components/TxnRow';
+import { groupOf, type GroupBy } from '../../logic/grouping';
 import { DonutChart } from '../../components/charts';
-import { Button, Chip, Icon, styles } from '../../components/ui';
+import { Button, Chip, Icon, Row, styles } from '../../components/ui';
 import { ACCOUNT_TYPE_ICON } from '../../logic/balances';
 import { spendByCategory } from '../../logic/analytics';
 import { addDays, cycleBounds, cycleKeyOf, cycleLabel, diffDays, formatDate, shiftMonthKey, toISODate } from '../../logic/dates';
 import { FREE_HISTORY_CYCLES } from '../../logic/premium';
 import type { TxnType } from '../../logic/types';
 import { useAppData, useCycle, useMoney } from '../../store/hooks';
-import { Rise } from '../../components/Motion';
+import { CountUp, Rise } from '../../components/Motion';
 import { colors, isDark } from '../../theme';
 
 type Period = 'cycle' | 'year' | 'lastyear' | 'custom';
@@ -103,16 +104,54 @@ export default function Transactions() {
   ];
   const pickedLabel = active ? (active.key === '_rest' ? 'Others' : byCat.find((c) => c.key === active.key)?.label) : null;
 
-  // The list grouped by day: a heading with the day's spend, then that day's rows in one card.
-  type Item = { kind: 'day'; date: string; out: number } | { kind: 'txn'; t: (typeof list)[number]; first: boolean; last: boolean };
+  // Grouped like an inbox: weeks (or months), each with its totals; open groups list their days and rows.
+  const [groupBy, setGroupBy] = useState<GroupBy>('week');
+  const [toggled, setToggled] = useState<Record<string, boolean>>({});
+  const [full, setFull] = useState<Record<string, boolean>>({});
+  type Txn = (typeof list)[number];
+  type Item =
+    | { kind: 'group'; key: string; title: string; count: number; out: number; inn: number; open: boolean; bar: { color: string; value: number }[] }
+    | { kind: 'more'; key: string; left: number }
+    | { kind: 'day'; date: string; out: number }
+    | { kind: 'txn'; t: Txn; first: boolean; last: boolean };
   const items = useMemo(() => {
     const out: Item[] = [];
-    list.forEach((t, i) => {
-      if (t.date !== list[i - 1]?.date) out.push({ kind: 'day', date: t.date, out: list.filter((x) => x.date === t.date && x.type === 'expense').reduce((s, x) => s + x.amount, 0) });
-      out.push({ kind: 'txn', t, first: t.date !== list[i - 1]?.date, last: t.date !== list[i + 1]?.date });
+    // Day headings with the day's spend, then that day's rows in one card.
+    const dayRows = (rows: Txn[]) =>
+      rows.forEach((t, i) => {
+        if (t.date !== rows[i - 1]?.date) out.push({ kind: 'day', date: t.date, out: list.filter((x) => x.date === t.date && x.type === 'expense').reduce((s, x) => s + x.amount, 0) });
+        out.push({ kind: 'txn', t, first: t.date !== rows[i - 1]?.date, last: t.date !== rows[i + 1]?.date });
+      });
+    if (groupBy === 'day') {
+      dayRows(list);
+      return out;
+    }
+    const groups: { key: string; title: string; rows: Txn[] }[] = [];
+    for (const t of list) {
+      const g = groupOf(t.date, groupBy);
+      const last = groups[groups.length - 1];
+      if (last?.key === g.key) last.rows.push(t);
+      else groups.push({ ...g, rows: [t] });
+    }
+    groups.forEach((g, i) => {
+      // Open by default: the two newest weeks, or the newest month
+      const open = toggled[g.key] ?? (groupBy === 'week' ? i < 2 : i === 0);
+      const spent = g.rows.filter((t) => t.type === 'expense');
+      const byCatG = new Map<string, number>();
+      for (const t of spent) byCatG.set(t.categoryId ?? 'other', (byCatG.get(t.categoryId ?? 'other') ?? 0) + t.amount);
+      const top = [...byCatG.entries()].sort((a, b) => b[1] - a[1]);
+      const bar = [
+        ...top.slice(0, 4).map(([k, v]) => ({ color: cat(k)?.color ?? '#9AA3B5', value: v })),
+        ...(top.length > 4 ? [{ color: '#9AA3B5', value: top.slice(4).reduce((s, [, v]) => s + v, 0) }] : []),
+      ];
+      out.push({ kind: 'group', key: g.key, title: g.title, count: g.rows.length, out: spent.reduce((s, t) => s + t.amount, 0), inn: g.rows.filter((t) => t.type === 'income').reduce((s, t) => s + t.amount, 0), open, bar });
+      if (!open) return;
+      const shown = full[g.key] ? g.rows : g.rows.slice(0, GROUP_LIMIT);
+      dayRows(shown);
+      if (shown.length < g.rows.length) out.push({ kind: 'more', key: g.key, left: g.rows.length - shown.length });
     });
     return out;
-  }, [list]);
+  }, [list, groupBy, toggled, full]); // eslint-disable-line react-hooks/exhaustive-deps
   const dayLabel = (iso: string) => {
     const today = toISODate(new Date());
     const yesterday = toISODate(new Date(Date.parse(today) - 86400000));
@@ -268,10 +307,7 @@ export default function Transactions() {
               ).map(([label, value, color, sign]) => (
                 <View key={label} style={{ flex: 1, alignItems: 'center' }}>
                   <Text style={{ color: '#ffffffaa', fontSize: 11 }}>{label}</Text>
-                  <Text style={{ color, fontSize: 16, fontWeight: '800' }} numberOfLines={1}>
-                    {sign}
-                    {compact(Math.abs(value))}
-                  </Text>
+                  <CountUp value={Math.abs(value)} format={(n) => `${sign}${compact(n)}`} style={{ color, fontSize: 16, fontWeight: '800' }} numberOfLines={1} />
                 </View>
               ))}
             </View>
@@ -344,10 +380,11 @@ export default function Transactions() {
       </View>
       <FlatList
         data={items}
-        keyExtractor={(x) => (x.kind === 'day' ? `day-${x.date}` : x.t.id)}
+        keyExtractor={(x) => (x.kind === 'day' ? `day-${x.date}` : x.kind === 'group' ? `g-${x.key}` : x.kind === 'more' ? `more-${x.key}` : x.t.id)}
         contentContainerStyle={{ padding: 16, paddingBottom: 100 }}
         ListHeaderComponent={
-          byCat.length ? (
+          <>
+          {byCat.length ? (
             <View style={{ marginBottom: 12, borderRadius: 20, overflow: 'hidden', backgroundColor: colors.card, borderWidth: 1, borderColor: colors.border }}>
               <View style={{ padding: 14, gap: 10 }}>
                 <Pressable onPress={() => setShowChart((v) => !v)} accessibilityRole="button" accessibilityState={{ expanded: showChart }} style={{ flexDirection: 'row', alignItems: 'center', gap: 10 }}>
@@ -500,7 +537,20 @@ export default function Transactions() {
                 ) : null}
               </View>
             </View>
-          ) : undefined
+          ) : null}
+            {list.length ? (
+              <Row style={{ justifyContent: 'space-between', marginTop: byCat.length ? 12 : 0 }}>
+                <Text style={{ color: colors.muted, fontSize: 12, fontWeight: '700' }}>Group by</Text>
+                <Row style={{ gap: 6 }}>
+                  {(['week', 'day', 'month'] as const).map((g) => (
+                    <Pressable key={g} onPress={() => setGroupBy(g)} accessibilityRole="button" accessibilityState={{ selected: groupBy === g }} style={{ paddingHorizontal: 11, paddingVertical: 5, borderRadius: 999, borderWidth: 1, borderColor: groupBy === g ? colors.primary : colors.border, backgroundColor: groupBy === g ? colors.primary : colors.card }}>
+                      <Text style={{ color: groupBy === g ? '#fff' : colors.text, fontSize: 12, fontWeight: '700' }}>{g === 'week' ? 'Week' : g === 'day' ? 'Day' : 'Month'}</Text>
+                    </Pressable>
+                  ))}
+                </Row>
+              </Row>
+            ) : null}
+          </>
         }
         ListFooterComponent={
           hidden ? (
@@ -531,7 +581,13 @@ export default function Transactions() {
         }
         renderItem={({ item: x, index }) => (
           <Rise index={Math.min(index, 10)}>
-            {x.kind === 'day' ? (
+            {x.kind === 'group' ? (
+              <GroupHeader g={x} money={money} compact={compact} onPress={() => setToggled((m) => ({ ...m, [x.key]: !x.open }))} />
+            ) : x.kind === 'more' ? (
+              <Pressable onPress={() => setFull((m) => ({ ...m, [x.key]: true }))} accessibilityRole="button" style={{ alignItems: 'center', paddingVertical: 10 }}>
+                <Text style={{ color: colors.primary, fontWeight: '800', fontSize: 13 }}>Show {x.left} more ›</Text>
+              </Pressable>
+            ) : x.kind === 'day' ? (
               <DayHeader date={x.date} label={dayLabel(x.date)} out={x.out} avg={avgDay} biggest={x.date === biggestDay && x.out > 0} money={money} />
             ) : (
               <View
@@ -583,6 +639,36 @@ export default function Transactions() {
         <Icon name="add" size={30} color="#fff" />
       </Pressable>
     </View>
+  );
+}
+
+const GROUP_LIMIT = 8;
+
+/** Week or month heading: tap to open or close. Closed groups show a bar of where the money went. */
+function GroupHeader({ g, money, compact, onPress }: { g: { title: string; count: number; out: number; inn: number; open: boolean; bar: { color: string; value: number }[] }; money: (n: number) => string; compact: (n: number) => string; onPress: () => void }) {
+  const total = g.bar.reduce((s, b) => s + b.value, 0);
+  return (
+    <Pressable onPress={onPress} accessibilityRole="button" accessibilityState={{ expanded: g.open }} accessibilityLabel={`${g.title}, ${g.count} entries, spent ${money(g.out)}`} style={{ marginTop: 14, backgroundColor: colors.card, borderRadius: 16, borderWidth: 1, borderColor: colors.border, paddingHorizontal: 12, paddingVertical: 10, gap: 8 }}>
+      <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8 }}>
+        <Icon name={g.open ? 'chevron-down' : 'chevron-forward'} size={16} color={colors.muted} />
+        <Text style={{ color: colors.text, fontWeight: '900', fontSize: 15 }}>{g.title}</Text>
+        <View style={{ backgroundColor: colors.primarySoft, borderRadius: 999, paddingHorizontal: 8, paddingVertical: 1 }}>
+          <Text style={{ color: colors.primary, fontSize: 11, fontWeight: '800' }}>{g.count}</Text>
+        </View>
+        <View style={{ flex: 1 }} />
+        <View style={{ alignItems: 'flex-end' }}>
+          {g.out ? <Text style={{ color: colors.danger, fontWeight: '900', fontSize: 13 }}>−{compact(g.out)}</Text> : null}
+          {g.inn ? <Text style={{ color: colors.success, fontWeight: '900', fontSize: 13 }}>+{compact(g.inn)}</Text> : null}
+        </View>
+      </View>
+      {!g.open && total > 0 ? (
+        <View style={{ flexDirection: 'row', height: 5, borderRadius: 3, overflow: 'hidden', gap: 2 }}>
+          {g.bar.map((b, i) => (
+            <View key={i} style={{ flex: b.value, backgroundColor: b.color }} />
+          ))}
+        </View>
+      ) : null}
+    </Pressable>
   );
 }
 

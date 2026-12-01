@@ -4,7 +4,7 @@ import { Pressable, Text, View } from 'react-native';
 import Svg, { Circle } from 'react-native-svg';
 import { GradientBg } from '../../components/GradientBg';
 import { HBars } from '../../components/charts';
-import { Breathe } from '../../components/Motion';
+import { Breathe, CountUp, Spin } from '../../components/Motion';
 import { CardChip, CardFace, CardSkin, cardLook, NetworkMark } from '../../components/CardArt';
 import { inMonth } from '../../logic/analytics';
 import { TipCard } from '../../components/TipCard';
@@ -257,7 +257,7 @@ export default function SmartCard() {
             {totals.util !== null ? <MiniRing value={totals.util} size={72} /> : null}
             <View style={{ flex: 1, gap: 2 }}>
               <Text style={{ color: '#ffffffaa', fontSize: 12 }}>Total on {allCards.length} card{allCards.length === 1 ? '' : 's'}</Text>
-              <Text style={{ color: '#fff', fontSize: 24, fontWeight: '900' }}>{money(totals.outstanding)}</Text>
+              <CountUp value={totals.outstanding} format={money} style={{ color: '#fff', fontSize: 24, fontWeight: '900' }} />
               <Text style={{ color: '#FFD978', fontSize: 12, fontWeight: '700' }}>{totals.due > 0 ? `${money(totals.due)} due soon` : 'No bills due'}</Text>
               {totals.limit ? <Text style={{ color: '#ffffffcc', fontSize: 11 }}>{compact(totals.available)} available of {compact(totals.limit)} · keep use under 30%</Text> : null}
             </View>
@@ -345,11 +345,15 @@ function DaysRing({ days, color = '#fff', soft = '#ffffffd9' }: { days: number; 
   const c = 2 * Math.PI * r;
   return (
     <View style={{ width: size, height: size, alignItems: 'center', justifyContent: 'center' }} accessibilityLabel={`${days} days interest-free`}>
-      <Svg width={size} height={size} style={{ position: 'absolute' }}>
+      <View style={{ position: 'absolute' }}>
+      <Spin>
+      <Svg width={size} height={size}>
         <Circle cx={size / 2} cy={size / 2} r={r} stroke={color + '33'} strokeWidth={stroke} fill="none" />
         <Circle cx={size / 2} cy={size / 2} r={r} stroke={color === '#fff' ? '#FFD978' : '#9A7420'} strokeWidth={stroke} fill="none" strokeLinecap="round" strokeDasharray={`${c * Math.min(1, days / 50)} ${c}`} transform={`rotate(-90 ${size / 2} ${size / 2})`} />
       </Svg>
-      <Text style={{ color, fontSize: 28, fontWeight: '900', lineHeight: 30 }}>{days}</Text>
+      </Spin>
+      </View>
+      <CountUp value={days} format={(n) => String(Math.round(n))} style={{ color, fontSize: 28, fontWeight: '900', lineHeight: 30 }} />
       <Text style={{ color: soft, fontSize: 10 }}>days free</Text>
     </View>
   );

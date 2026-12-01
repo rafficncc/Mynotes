@@ -397,7 +397,6 @@ export default function Home() {
             style={[card, { paddingHorizontal: 11, paddingTop: 7, paddingBottom: 4 }]}
           >
             <Text style={{ color: colors.text, fontSize: 12, fontWeight: '800' }}>Income vs Expense · 6 months</Text>
-            <Grow delay={700}>
               <BarChart
                 labels={view.months.map((m) => monthLabel(m.key).slice(0, 3))}
                 series={[
@@ -408,7 +407,6 @@ export default function Home() {
                 height={74}
                 format={compact}
               />
-            </Grow>
           </Pressable>
         </Stagger>
       </ScrollView>

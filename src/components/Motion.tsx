@@ -46,6 +46,20 @@ export function Grow({ children, from = 'bottom', delay = 250, style }: { childr
   return <Animated.View style={[style, { transformOrigin: from === 'bottom' ? 'bottom' : 'left', transform: t }]}>{children}</Animated.View>;
 }
 
+/** Turns and grows into place (donuts and rings). */
+export function Spin({ children, delay = 150 }: { children: ReactNode; delay?: number }) {
+  const [v] = useState(() => new Animated.Value(reduceMotion ? 1 : 0));
+  useEffect(() => {
+    if (reduceMotion) return;
+    Animated.timing(v, { toValue: 1, duration: 900, delay, easing: Easing.out(Easing.cubic), useNativeDriver: native }).start();
+  }, [v, delay]);
+  return (
+    <Animated.View style={{ opacity: v, transform: [{ rotate: v.interpolate({ inputRange: [0, 1], outputRange: ['-90deg', '0deg'] }) }, { scale: v.interpolate({ inputRange: [0, 1], outputRange: [0.7, 1] }) }] }}>
+      {children}
+    </Animated.View>
+  );
+}
+
 /** A gentle, endless breathing glow (the + button). */
 export function Breathe({ children, style }: { children: ReactNode; style?: StyleProp<ViewStyle> }) {
   const [v] = useState(() => new Animated.Value(0));

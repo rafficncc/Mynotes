@@ -2,6 +2,7 @@ import { Pressable, Text, View } from 'react-native';
 import { useId } from 'react';
 import Svg, { Circle, Defs, G, Line, LinearGradient, Path, Rect, Stop, Text as SvgText } from 'react-native-svg';
 import type { Slice } from '../logic/analytics';
+import { CountUp, Grow, Spin } from './Motion';
 import { colors } from '../theme';
 
 function arcPath(cx: number, cy: number, r: number, start: number, end: number): string {
@@ -54,6 +55,7 @@ export function DonutChart({
   return (
     <View style={{ flexDirection: 'row', alignItems: 'center', gap: 16 }}>
       <View>
+        <Spin>
         <Svg width={size} height={size}>
           <Circle cx={size / 2} cy={size / 2} r={r} stroke={light ? '#ffffff1f' : colors.border} strokeWidth={stroke} fill="none" />
           {total > 0 &&
@@ -78,6 +80,7 @@ export function DonutChart({
               );
             })}
         </Svg>
+        </Spin>
         {/* Centre label lets taps through to the slices underneath */}
         <View pointerEvents="none" style={{ position: 'absolute', inset: 0, alignItems: 'center', justifyContent: 'center' }}>
           <Text style={{ fontSize: light ? 12 : 11, color: light ? '#ffffffb3' : colors.muted, maxWidth: size * 0.6, textAlign: 'center' }} numberOfLines={1}>{centerLabel}</Text>
@@ -146,6 +149,7 @@ export function BarChart({
   const fillOf = (si: number, i: number) => `url(#bar${id}${barColors ? i : si})`;
   return (
     <View>
+      <Grow>
       <Svg width={width} height={height}>
         {/* Bars fade a little towards the bottom */}
         <Defs>
@@ -192,6 +196,7 @@ export function BarChart({
           );
         })}
       </Svg>
+      </Grow>
       {barColors ? null : <View style={{ flexDirection: 'row', gap: 16, justifyContent: 'center' }}>
         {series.map((s) => (
           <View key={s.name} style={{ flexDirection: 'row', alignItems: 'center', gap: 6 }}>
@@ -219,7 +224,7 @@ export function HBars({ rows, format }: { rows: { label: string; value: number; 
             <Text style={{ fontSize: 13, fontWeight: '600', color: colors.text }}>{format(r.value)}</Text>
           </View>
           <View style={{ height: 6, backgroundColor: colors.border, borderRadius: 3 }}>
-            <View style={{ height: 6, borderRadius: 3, width: `${(r.value / max) * 100}%`, backgroundColor: r.color ?? colors.primary }} />
+            <Grow from="left" style={{ height: 6, borderRadius: 3, width: `${(r.value / max) * 100}%`, backgroundColor: r.color ?? colors.primary }}>{null}</Grow>
           </View>
         </View>
       ))}
@@ -250,7 +255,7 @@ export function ScoreRing({ score, size = 96, label }: { score: number; size?: n
         />
       </Svg>
       <View style={{ position: 'absolute', inset: 0, alignItems: 'center', justifyContent: 'center' }}>
-        <Text style={{ fontSize: 24, fontWeight: '800', color }}>{score}</Text>
+        <CountUp value={score} format={(n) => String(Math.round(n))} style={{ fontSize: 24, fontWeight: '800', color }} />
         <Text style={{ fontSize: 10, color: colors.muted }}>{label}</Text>
       </View>
     </View>
@@ -288,6 +293,7 @@ export function AreaChart({ values, labels, width, height = 90, color = colors.p
   const area = `${line} L ${x(values.length - 1)} ${h} L ${x(0)} ${h} Z`;
   const last = pts[pts.length - 1];
   return (
+    <Grow from="left">
     <Svg width={width} height={height} accessibilityLabel="Growth chart">
       <Defs>
         <LinearGradient id={`fill${id}`} x1="0" y1="0" x2="0" y2="1">
@@ -309,6 +315,7 @@ export function AreaChart({ values, labels, width, height = 90, color = colors.p
         </SvgText>
       ))}
     </Svg>
+    </Grow>
   );
 }
 
@@ -357,6 +364,7 @@ export function CompareLines({ current, previous, width, height = 150, format, l
   const path = (vals: number[]) => vals.map((v, i) => `${i ? 'L' : 'M'} ${x(i)} ${y(v)}`).join(' ');
   return (
     <View style={{ gap: 6 }}>
+      <Grow from="left">
       <Svg width={width} height={height}>
         {[0, 0.5, 1].map((f) => (
           <G key={f}>
@@ -372,6 +380,7 @@ export function CompareLines({ current, previous, width, height = 150, format, l
         <SvgText x={left} y={height - 2} fontSize={10} fill={muted}>Day 1</SvgText>
         <SvgText x={width - pad} y={height - 2} fontSize={10} fill={muted} textAnchor="end">Day {n}</SvgText>
       </Svg>
+      </Grow>
       <View style={{ flexDirection: 'row', gap: 14 }}>
         <Text style={{ fontSize: 12, color: main, fontWeight: '700' }}>━ {labels[0]}</Text>
         <Text style={{ fontSize: 12, color: muted }}>┅ {labels[1]}</Text>
@@ -414,7 +423,7 @@ export function HealthGauge({ score, label, size = 240, light }: { score: number
         <Circle cx={tip.x} cy={tip.y} r={stroke / 2 + 3} fill="#fff" stroke={color} strokeWidth={4} />
       </Svg>
       <View style={{ position: 'absolute', left: 0, right: 0, bottom: 0, alignItems: 'center' }}>
-        <Text style={{ fontSize: Math.round(size * 0.2), fontWeight: '800', color: light ? '#fff' : colors.text, lineHeight: Math.round(size * 0.22) }}>{score}</Text>
+        <CountUp value={score} format={(n) => String(Math.round(n))} style={{ fontSize: Math.round(size * 0.2), fontWeight: '800', color: light ? '#fff' : colors.text, lineHeight: Math.round(size * 0.22) }} />
         <Text style={{ fontSize: big ? 10 : 12, color: light ? '#ffffffaa' : colors.muted }}>out of 100</Text>
       </View>
       </View>

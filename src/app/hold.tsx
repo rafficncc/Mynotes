@@ -2,6 +2,7 @@ import { router } from 'expo-router';
 import { useMemo } from 'react';
 import { Pressable, Text, View } from 'react-native';
 import { GradientBg } from '../components/GradientBg';
+import { CountUp } from '../components/Motion';
 import { Button, Card, Icon, Row, Screen, SectionTitle, styles } from '../components/ui';
 import { formatDate } from '../logic/dates';
 import { daysUntil, moneyOnHold, type HoldItem } from '../logic/hold';
@@ -65,12 +66,12 @@ export default function Hold() {
           <Row style={{ alignItems: 'stretch', gap: 12 }}>
             <View style={{ flex: 1 }}>
               <Text style={{ color: '#ffffffb3', fontSize: 12 }}>In hand</Text>
-              <Text style={{ color: '#fff', fontSize: 24, fontWeight: '900' }}>{money(h.inHand)}</Text>
+              <CountUp value={h.inHand} format={money} style={{ color: '#fff', fontSize: 24, fontWeight: '900' }} />
             </View>
             <View style={{ width: 1, backgroundColor: '#ffffff40' }} />
             <View style={{ flex: 1 }}>
               <Text style={{ color: '#ffffffb3', fontSize: 12 }}>🔒 On hold</Text>
-              <Text style={{ color: '#FFD978', fontSize: 24, fontWeight: '900' }}>{money(h.onHold)}</Text>
+              <CountUp value={h.onHold} format={money} style={{ color: '#FFD978', fontSize: 24, fontWeight: '900' }} />
             </View>
           </Row>
           <View style={{ backgroundColor: '#00000026', borderRadius: 12, padding: 10 }}>
