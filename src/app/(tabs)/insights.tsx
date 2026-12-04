@@ -1,4 +1,4 @@
-import { router } from 'expo-router';
+import { router, useLocalSearchParams } from 'expo-router';
 import { useMemo, useState, type ReactNode } from 'react';
 import { ScrollView, Text, useWindowDimensions, View } from 'react-native';
 import { Pressable } from '../../components/Tap';
@@ -53,7 +53,8 @@ export default function Insights() {
   const { money, compact } = useMoney();
   const { width } = useWindowDimensions();
   const chartW = Math.min(width, 760) - 64;
-  const [range, setRange] = useState<Range>('month');
+  // Opened from the monthly summary notification: show the cycle that just finished.
+  const [range, setRange] = useState<Range>(useLocalSearchParams<{ range?: string }>().range === 'last' ? 'last' : 'month');
   const [allTips, setAllTips] = useState(false);
   const [from, setFrom] = useState(() => toISODate(new Date(new Date().getFullYear(), new Date().getMonth(), 1)));
   const [to, setTo] = useState(() => toISODate(new Date()));

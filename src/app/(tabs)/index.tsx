@@ -19,6 +19,7 @@ import { savingsThisYear } from '../../logic/savings';
 import { safetyNet } from '../../logic/insights';
 import { weekStory } from '../../logic/coach';
 import { daysUntil, moneyOnHold } from '../../logic/hold';
+import { dismissNudge, upgradeNudge } from '../../logic/nudges';
 import { useAppData, useBalances, useCycle, useMoney } from '../../store/hooks';
 import { useStore } from '../../store/useStore';
 import { colors, isDark } from '../../theme';
@@ -101,6 +102,7 @@ export default function Home() {
     };
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [data, balances, key, startDay]);
+  const nudge = upgradeNudge(data, new Date(), view.saved.total, money);
 
   const tiles: { label: string; value: number; pct: number | null; icon: string; bg: string; fg: string; good: 'up' | 'down'; href: Href; trend: number[]; meter?: { share: number; note: string } }[] = [
     {
@@ -266,6 +268,32 @@ export default function Home() {
                 <Icon name="close" size={16} color={colors.muted} />
               </Pressable>
             </Row>
+          ) : null}
+
+          {/* One gentle Premium reminder at a time, picked by what just happened */}
+          {nudge ? (
+            <View style={[card, { paddingHorizontal: 10, paddingVertical: 8, gap: 6, borderLeftWidth: 3, borderLeftColor: '#C9A54C' }]}>
+              <Row style={{ gap: 8, alignItems: 'flex-start' }}>
+                <Text style={{ fontSize: 18 }}>{nudge.emoji}</Text>
+                <View style={{ flex: 1 }}>
+                  <Text style={{ color: colors.text, fontSize: 13, fontWeight: '900' }}>{nudge.title}</Text>
+                  <Text style={{ color: colors.muted, fontSize: 12 }}>{nudge.text}</Text>
+                </View>
+                <Pressable onPress={() => updateSettings(dismissNudge(data, nudge.id, new Date()))} hitSlop={10} accessibilityRole="button" accessibilityLabel="Dismiss">
+                  <Icon name="close" size={16} color={colors.muted} />
+                </Pressable>
+              </Row>
+              <Pressable
+                onPress={() => {
+                  updateSettings(dismissNudge(data, nudge.id, new Date()));
+                  router.push('/premium');
+                }}
+                accessibilityRole="button"
+                style={{ alignSelf: 'flex-end', backgroundColor: L.navyText, borderRadius: 999, paddingHorizontal: 12, paddingVertical: 5 }}
+              >
+                <Text style={{ color: isDark ? '#0C1222' : '#fff', fontWeight: '900', fontSize: 12 }}>{nudge.cta} ›</Text>
+              </Pressable>
+            </View>
           ) : null}
 
           {view.saved.total > 0 ? (

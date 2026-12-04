@@ -1,5 +1,6 @@
 import Constants from 'expo-constants';
 import { useEffect, useState } from 'react';
+import { addDays, toISODate } from '../logic/dates';
 import { Text, View } from 'react-native';
 import { Pressable } from './Tap';
 import { premiumPrice } from '../logic/region';
@@ -42,6 +43,8 @@ export function PlanPicker({ onDone }: { onDone: () => void }) {
     const result = await buyPremium(plan);
     setBusy(false);
     if (result === 'purchased') {
+      // Yearly with Play's free trial: remember when it ends, for the reminder 2 days before.
+      if (plan === 'yearly' && prices?.trial) updateSettings({ trialEndsAt: toISODate(addDays(new Date(), 7)) });
       unlock(plan);
       return ask('Thank you!', 'Premium is now active on this phone.');
     }

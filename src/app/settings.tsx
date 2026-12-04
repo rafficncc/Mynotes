@@ -205,6 +205,13 @@ export default function Settings() {
           </View>
           <Switch value={s.weeklySummary !== false} onValueChange={(v) => updateSettings({ weeklySummary: v })} trackColor={{ true: colors.primary }} accessibilityLabel="Weekly summary" />
         </Row>
+        <Row>
+          <View style={{ flex: 1 }}>
+            <Text style={styles.itemTitle}>Monthly summary</Text>
+            <Text style={styles.itemSub}>When a new cycle starts: what came in, what went out and where it went.</Text>
+          </View>
+          <Switch value={s.monthlySummary !== false} onValueChange={(v) => updateSettings({ monthlySummary: v })} trackColor={{ true: colors.primary }} accessibilityLabel="Monthly summary" />
+        </Row>
         <Text style={styles.label}>Remind me at</Text>
         <ChipRow>
           {[7, 8, 9, 12, 18, 20].map((h) => (

@@ -1,9 +1,12 @@
 import AsyncStorage from '@react-native-async-storage/async-storage';
+import { router, type Href } from 'expo-router';
+import { useEffect, useRef } from 'react';
 import * as Notifications from 'expo-notifications';
 import { AndroidImportance } from 'expo-notifications';
 import { Platform } from 'react-native';
 import { upcomingReminders } from '../logic/actions';
 import { weeklySummary } from '../logic/reports';
+import { currentCycleKey, cycleBounds, shiftMonthKey } from '../logic/dates';
 import type { AppData } from '../logic/types';
 
 export const DEFAULT_REMINDER_HOUR = 9;
@@ -83,5 +86,38 @@ export async function syncReminders(data: AppData, money: (n: number) => string)
       trigger: { type: Notifications.SchedulableTriggerInputTypes.DATE, date: sunday, channelId: 'reminders' },
     });
   }
+  // Monthly summary on the 2nd morning of each cycle. Useful news only; any Premium offer stays inside the app.
+  if (data.settings.monthlySummary !== false) {
+    const sd = data.settings.cycleStartDay ?? 1;
+    const next = cycleBounds(shiftMonthKey(currentCycleKey(new Date(), sd), 1), sd).start;
+    next.setDate(next.getDate() + 1);
+    next.setHours(10, 0, 0, 0);
+    const finished = currentCycleKey(new Date(), sd);
+    await Notifications.scheduleNotificationAsync({
+      content: { title: `Your ${monthName(finished)} money summary is ready`, body: 'See what came in, what went out and where it went. Tap to open Insights.', data: { route: '/insights?range=last' } },
+      trigger: { type: Notifications.SchedulableTriggerInputTypes.DATE, date: next, channelId: 'reminders' },
+    });
+  }
   return count;
+}
+
+const monthName = (key: string) => new Date(Number(key.slice(0, 4)), Number(key.slice(5, 7)) - 1, 1).toLocaleString('en', { month: 'long' });
+
+/** Opens the screen a tapped notification points to (its `route`), once per notification. Phones only. */
+export function useNotificationRouting() {
+  const handled = useRef<string | null>(null);
+  useEffect(() => {
+    if (!notificationsSupported) return;
+    const open = (r: Notifications.NotificationResponse | null) => {
+      const id = r?.notification.request.identifier;
+      const route = r?.notification.request.content.data?.route;
+      if (!id || id === handled.current || typeof route !== 'string') return;
+      handled.current = id;
+      router.push(route as Href);
+    };
+    // Opened by tapping a notification while the app was closed, or tapped while it's running.
+    Notifications.getLastNotificationResponseAsync().then(open).catch(() => undefined);
+    const sub = Notifications.addNotificationResponseReceivedListener(open);
+    return () => sub.remove();
+  }, []);
 }

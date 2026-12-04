@@ -4,6 +4,7 @@ import { Tour } from '../../components/Tour';
 import { t } from '../../i18n';
 import { Tabs } from 'expo-router/js-tabs';
 import { useQuickActionRouting } from 'expo-quick-actions/router';
+import { useNotificationRouting } from '../../services/notifications';
 import { useMemo } from 'react';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import type { ColorValue } from 'react-native';
@@ -21,6 +22,8 @@ const tab = (icon: string, title: string) => ({
 export default function TabsLayout() {
   // App-icon shortcuts (long-press the icon) open these screens.
   useQuickActionRouting();
+  // Tapping a reminder or summary notification opens its screen.
+  useNotificationRouting();
   const hydrated = useHydrated();
   const data = useAppData();
   const pending = useMemo(() => pendingCount(generateActions(data)), [data]);

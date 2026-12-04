@@ -403,6 +403,13 @@ export interface Settings {
   tourPending?: boolean;
   /** The one-week Premium trial offer on Home was dismissed */
   trialOfferSeen?: boolean;
+  /** Premium reminders on Home already shown or dismissed, and when the last one was */
+  nudgesSeen?: string[];
+  nudgeSeenAt?: string;
+  /** Yearly plan bought with Play's free trial: when the trial ends (YYYY-MM-DD) */
+  trialEndsAt?: string;
+  /** Monthly summary notification at the start of each cycle (on unless turned off) */
+  monthlySummary?: boolean;
   emergencyAuto?: { amount: number; day: number; fromId: string; toId: string; last?: string };
   /** Hour of day (0–23) for bill and document reminders. Default 9. */
   reminderHour?: number;
