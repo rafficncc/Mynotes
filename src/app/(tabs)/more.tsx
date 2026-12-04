@@ -9,7 +9,8 @@ import { t } from '../../i18n';
 import { colors, isDark } from '../../theme';
 import { PREMIUM_ROUTES } from '../../logic/premium';
 import { useStore } from '../../store/useStore';
-import { useAppData } from '../../store/hooks';
+import { useAppData, useMoney } from '../../store/hooks';
+import { shareSampleVault } from '../../services/vaultPdf';
 import { readiness } from '../../logic/vault';
 import { safetyNet } from '../../logic/insights';
 import { formatDate } from '../../logic/dates';
@@ -84,6 +85,7 @@ const VAULT_POINTS = [
 export default function More() {
   const premium = useStore((st) => st.settings.premium);
   const data = useAppData();
+  const { money } = useMoney();
   const ready = useMemo(() => readiness(data), [data]);
   const shared = data.settings.vaultShared;
   const ef = useMemo(() => safetyNet(data).emergency, [data]);
@@ -154,6 +156,10 @@ export default function More() {
             <View style={{ backgroundColor: GOLD, borderRadius: 14, paddingVertical: 12, alignItems: 'center' }}>
               <Text style={{ color: '#141A4A', fontWeight: '900', fontSize: 15 }}>{ready.percent ? 'Open your vault  ›' : 'Start your vault in 5 minutes  ›'}</Text>
             </View>
+            <Pressable onPress={() => shareSampleVault(money)} accessibilityRole="button" hitSlop={6} style={{ alignSelf: 'center', flexDirection: 'row', alignItems: 'center', gap: 6 }}>
+              <Icon name="document-text-outline" size={14} color="#FFD978" />
+              <Text style={{ color: '#FFD978', fontWeight: '800', fontSize: 13, textDecorationLine: 'underline' }}>See a sample family file (PDF)</Text>
+            </Pressable>
             <Text style={{ color: '#ffffff99', fontSize: 11, textAlign: 'center' }}>Don’t leave your money unattended. Keep your loved ones informed.</Text>
           </View>
         </View>

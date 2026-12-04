@@ -8,20 +8,23 @@ import { GradientBg } from '../components/GradientBg';
 import { Button, Card, Field, Icon, Row, Screen, styles } from '../components/ui';
 import * as Crypto from 'expo-crypto';
 import { FREE_PER_CATEGORY, LIMIT_CATEGORIES, limitUsage, premiumPrice } from '../logic/region';
-import { FREE_MONTHLY } from '../logic/premium';
+import { activeBills, activeDocuments, FREE_BILLS, FREE_DOCUMENTS, FREE_MONTHLY } from '../logic/premium';
 import { PlanPicker } from '../components/PlanPicker';
 import { savingsThisYear } from '../logic/savings';
 import { useAppData, useMoney } from '../store/hooks';
 import { useStore } from '../store/useStore';
+import { toISODate } from '../logic/dates';
 import { colors } from '../theme';
 
 const PERKS: [string, string, string][] = [
   ['infinite-outline', 'Unlimited accounts & cards', `Free plan: ${FREE_PER_CATEGORY} in each category.`],
   ['scan-outline', 'Unlimited bill scans & voice entry', `Free plan: ${FREE_MONTHLY} of each a month.`],
+  ['notifications-outline', 'Unlimited bills & document reminders', `Free plan: ${FREE_BILLS} bills & reminders and ${FREE_DOCUMENTS} documents at a time.`],
   ['people-outline', 'Family group', 'Everyone logs spends against their own allowance.'],
   ['shield-checkmark-outline', 'Money Vault for your family', 'Keep accounts, nominees and contacts ready for your loved ones.'],
   ['trending-up-outline', 'Investments, gold & insurance', 'Mutual funds, SIPs, stocks, FDs, PPF, gold, policies and net worth trend.'],
   ['document-text-outline', 'Reports & year in review', 'Any dates, month comparison, PDF sharing.'],
+  ['cloud-download-outline', 'Import from CSV', 'Bring history from a bank statement or another app in one go.'],
   ['cloud-upload-outline', 'Google Drive backup', 'Back up by hand or automatically every day. Restoring is always free.'],
   ['airplane-outline', 'Money sent home & trips', 'Remittances, events and challenges.'],
 ];
@@ -34,6 +37,8 @@ const allowTestUnlock = Constants.expoConfig?.extra?.allowTestUnlock !== false;
 export default function Premium() {
   const settings = useStore((s) => s.settings);
   const accounts = useStore((s) => s.accounts);
+  const bills = useStore((s) => s.bills);
+  const documents = useStore((s) => s.documents);
   const updateSettings = useStore((s) => s.updateSettings);
   const [taps, setTaps] = useState(0);
   const [devCode, setDevCode] = useState('');
@@ -100,24 +105,27 @@ export default function Premium() {
       {!settings.premium ? (
         <Card style={{ gap: 10 }}>
           <Text style={styles.itemTitle}>Your free plan</Text>
-          {LIMIT_CATEGORIES.map((c) => {
-            const used = limitUsage(accounts, c.key);
-            const full = used >= FREE_PER_CATEGORY;
+          {[
+            ...LIMIT_CATEGORIES.map((c) => ({ key: c.key, label: c.label, used: limitUsage(accounts, c.key), max: FREE_PER_CATEGORY })),
+            { key: 'bills', label: 'bills & reminders', used: activeBills(bills), max: FREE_BILLS },
+            { key: 'docs', label: 'document reminders', used: activeDocuments(documents, toISODate(new Date())), max: FREE_DOCUMENTS },
+          ].map((c) => {
+            const full = c.used >= c.max;
             return (
               <View key={c.key} style={{ gap: 4 }}>
                 <Row style={{ justifyContent: 'space-between' }}>
                   <Text style={styles.insightText}>{c.label[0].toUpperCase() + c.label.slice(1)}</Text>
                   <Text style={{ fontWeight: '800', color: full ? colors.warning : colors.text }}>
-                    {Math.min(used, FREE_PER_CATEGORY)} of {FREE_PER_CATEGORY}{full ? ' · full' : ''}
+                    {Math.min(c.used, c.max)} of {c.max}{full ? ' · full' : ''}
                   </Text>
                 </Row>
                 <View style={{ height: 6, borderRadius: 3, backgroundColor: colors.border, overflow: 'hidden' }}>
-                  <View style={{ width: `${Math.min(100, (used / FREE_PER_CATEGORY) * 100)}%`, height: '100%', borderRadius: 3, backgroundColor: full ? colors.warning : colors.success }} />
+                  <View style={{ width: `${Math.min(100, (c.used / c.max) * 100)}%`, height: '100%', borderRadius: 3, backgroundColor: full ? colors.warning : colors.success }} />
                 </View>
               </View>
             );
           })}
-          <Text style={styles.hint}>Accounts you already have keep working. Premium removes the limit for new ones.</Text>
+          <Text style={styles.hint}>Accounts, bills and documents you already have keep working. Premium removes the limit for new ones.</Text>
         </Card>
       ) : null}
 

@@ -43,8 +43,8 @@ const RANGES: [Range, string][] = [
   ['12m', '12 cycles'],
   ['custom', 'Pick dates'],
 ];
-// The free plan keeps 3 cycles of history (FREE_HISTORY_CYCLES), so longer views are Premium.
-const PREMIUM_RANGES: Range[] = ['6m', '12m', 'custom'];
+// Free: this cycle and last cycle. Longer views and your own dates are Premium.
+const PREMIUM_RANGES: Range[] = ['3m', '6m', '12m', 'custom'];
 const WEEKDAYS = ['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun'];
 const WEEKDAY_NAMES = ['Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday', 'Sunday'];
 

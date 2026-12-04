@@ -2,7 +2,7 @@ import { router } from 'expo-router';
 import type { ComponentType } from 'react';
 import { Text, View } from 'react-native';
 import { GradientBg } from './GradientBg';
-import { FREE_MONTHLY, countUse, usesLeft, type UseKind } from '../logic/premium';
+import { FREE_BILLS, FREE_DOCUMENTS, FREE_MONTHLY, countUse, usesLeft, type UseKind } from '../logic/premium';
 import { savingsThisYear } from '../logic/savings';
 import { useAppData, useMoney } from '../store/hooks';
 import { useStore } from '../store/useStore';
@@ -24,7 +24,8 @@ export function PremiumBadge({ id = 'pbadge' }: { id?: string }) {
 }
 
 /** Wraps a screen so free users see what it offers and how to unlock it. */
-export function premiumOnly<P extends object>(Screen_: ComponentType<P>, title: string, text: string) {
+/** `sample`: a button that shows what the feature makes (e.g. a sample family file) before buying. */
+export function premiumOnly<P extends object>(Screen_: ComponentType<P>, title: string, text: string, sample?: { label: string; open: (money: (n: number) => string) => void }) {
   return function PremiumOnly(props: P) {
     const premium = useStore((s) => s.settings.premium);
     const data = useAppData();
@@ -46,6 +47,7 @@ export function premiumOnly<P extends object>(Screen_: ComponentType<P>, title: 
           ) : null}
           <Text style={[styles.hint, { textAlign: 'center' }]}>Part of FamilyFin Premium. Try it free for 7 days with the yearly plan.</Text>
         </Card>
+        {sample ? <Button title={sample.label} variant="secondary" icon="document-text-outline" onPress={() => sample.open(money)} /> : null}
         <Button title="See Premium" icon="diamond-outline" onPress={() => router.push('/premium')} />
         <Button title="Not now" variant="secondary" onPress={() => router.back()} />
       </Screen>
@@ -73,6 +75,27 @@ export function takeFreeUse(kind: UseKind): boolean {
 }
 
 /** "3 of 10 free scans left this month" line for free users. */
+/** Free plan limit on bills or documents: explain, keep what's there, offer Premium. */
+export function freeLimitReached(what: 'bills' | 'documents') {
+  const label = what === 'bills' ? 'bills & reminders' : 'document reminders';
+  const n = what === 'bills' ? FREE_BILLS : FREE_DOCUMENTS;
+  ask(`Free plan: ${n} ${label}`, `The free plan includes ${n} ${label} at a time. Your existing ones keep reminding you. Premium tracks unlimited bills and documents.`, [
+    { text: 'Not now', style: 'cancel' },
+    { text: 'See Premium', onPress: () => router.push('/premium') },
+  ]);
+}
+
+/** "3 of 5 free bills & reminders" under the Add button (free plan only). */
+export function FreeSlotsUsed({ used, max, label }: { used: number; max: number; label: string }) {
+  const full = used >= max;
+  return (
+    <Text style={[styles.hint, { textAlign: 'center', color: full ? colors.warning : colors.muted }]}>
+      <Icon name="diamond-outline" size={12} color={colors.accent} /> {Math.min(used, max)} of {max} free {label}
+      {full ? ' · Premium for more' : ''}
+    </Text>
+  );
+}
+
 export function FreeUsesLeft({ kind }: { kind: UseKind }) {
   const settings = useStore((s) => s.settings);
   if (settings.premium) return null;

@@ -258,7 +258,7 @@ export default function Settings() {
         <Text style={styles.itemSub}>
           {data.transactions.length} transactions · {data.accounts.length} accounts. Stored on this phone{data.google?.lastBackup ? ' and in your Google Drive backup' : ''}.
         </Text>
-        <Button title="Import transactions (CSV)" variant="secondary" icon="cloud-download-outline" onPress={() => router.push('/import')} />
+        <Button title={`Import transactions (CSV)${s.premium ? '' : ' 💎'}`} variant="secondary" icon="cloud-download-outline" onPress={() => router.push('/import')} />
         <Button title="Export transactions (CSV)" variant="secondary" icon="download-outline" onPress={() => shareFile(`familyfin-transactions-${today}.csv`, transactionsToCsv(data), 'text/csv')} />
         <Text style={styles.hint}>Opens in Excel or Google Sheets. Good for tax time or your accountant.</Text>
         <Button title="Share backup file (JSON)" variant="secondary" icon="share-outline" onPress={() => shareFile(`familyfin-backup-${today}.json`, JSON.stringify({ ...data, google: undefined, app: 'FamilyFin', savedAt: new Date().toISOString() }), 'application/json')} />

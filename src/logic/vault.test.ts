@@ -43,6 +43,13 @@ describe('money vault', () => {
     expect(html).toContain('Rajesh (brother)');
     expect(html).toContain('&lt;b&gt;x&lt;/b&gt;');
   });
+
+  it('prints who the copy is for on every page', () => {
+    const html = vaultHtml(data, String, 'Me', on, false, 'Priya <wife>');
+    expect(html).toContain('PREPARED FOR PRIYA &lt;WIFE&gt;');
+    expect(html).toContain('for <b>Priya &lt;wife&gt;</b>');
+    expect(vaultHtml(data, String, 'Me', on)).not.toContain('PREPARED FOR');
+  });
 });
 
 describe('own topics', () => {

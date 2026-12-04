@@ -14,7 +14,7 @@ const clock = () => Date.now();
 const KEYS = ['1', '2', '3', '4', '5', '6', '7', '8', '9', 'bio', '0', 'del'];
 
 /** PIN keypad with optional fingerprint / face button. Calls onUnlock when the PIN or biometrics match. */
-export function PinPad({ title, onUnlock, useBiometrics }: { title: string; onUnlock: () => void; useBiometrics?: boolean }) {
+export function PinPad({ title, onUnlock, useBiometrics, onCancel }: { title: string; onUnlock: () => void; useBiometrics?: boolean; onCancel?: () => void }) {
   const [entry, setEntry] = useState('');
   const [length, setLength] = useState(4);
   const [error, setError] = useState('');
@@ -76,6 +76,11 @@ export function PinPad({ title, onUnlock, useBiometrics }: { title: string; onUn
         )}
       </View>
       <Text style={s.hint}>Forgot your PIN? Use fingerprint/face if set up. Otherwise reinstall and restore from your Google Drive backup.</Text>
+      {onCancel ? (
+        <Pressable onPress={onCancel} accessibilityRole="button" style={{ padding: 10 }}>
+          <Text style={{ color: colors.primary, fontWeight: '800', textAlign: 'center' }}>Cancel</Text>
+        </Pressable>
+      ) : null}
     </View>
   );
 }

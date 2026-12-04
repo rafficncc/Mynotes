@@ -18,12 +18,21 @@ const encrypt = Platform.OS !== 'web';
 let keyPromise: Promise<AESEncryptionKey> | null = null;
 function getKey(): Promise<AESEncryptionKey> {
   keyPromise ??= (async () => {
-    const saved = await SecureStore.getItemAsync(KEY_NAME);
+    let saved: string | null = null;
+    try {
+      saved = await SecureStore.getItemAsync(KEY_NAME);
+    } catch {
+      // Some phones lose or can't read a keystore entry (after a reboot or a lock-screen change): start a new key.
+      await SecureStore.deleteItemAsync(KEY_NAME).catch(() => undefined);
+    }
     if (saved) return AESEncryptionKey.import(saved, 'base64');
     const key = await AESEncryptionKey.generate();
     await SecureStore.setItemAsync(KEY_NAME, await key.encoded('base64'));
     return key;
-  })();
+  })().catch((e) => {
+    keyPromise = null; // don't remember a failure: try the keystore again next time
+    throw e;
+  });
   return keyPromise;
 }
 
@@ -44,9 +53,13 @@ export const encryptedStorage: StateStorage = {
     }
   },
   setItem: (name, value) => {
-    queue = queue.then(async () => {
+    // One failed save must never block the saves after it.
+    queue = queue.catch(() => undefined).then(async () => {
       if (!encrypt) return AsyncStorage.setItem(name, value);
-      const sealed = await aesEncryptAsync(utf8ToBase64(value), await getKey());
+      const key = await getKey().catch(() => null);
+      // Keystore not working on this phone: keep the data (unencrypted, like the web) rather than lose it.
+      if (!key) return AsyncStorage.setItem(name, value);
+      const sealed = await aesEncryptAsync(utf8ToBase64(value), key);
       await AsyncStorage.setItem(name, PREFIX + (await sealed.combined('base64')));
     });
     return queue;

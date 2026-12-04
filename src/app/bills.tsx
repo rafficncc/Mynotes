@@ -12,6 +12,8 @@ import { toast } from '../components/Toast';
 import type { Bill, BillType, Frequency } from '../logic/types';
 import { useAppData, useMoney } from '../store/hooks';
 import { useStore } from '../store/useStore';
+import { FreeSlotsUsed, freeLimitReached } from '../components/PremiumGate';
+import { activeBills, FREE_BILLS } from '../logic/premium';
 import { colors } from '../theme';
 
 const REMIND = [0, 1, 2, 3, 5, 7, 15, 30];
@@ -42,10 +44,16 @@ export default function Bills() {
 
   const params = useLocalSearchParams<{ add?: string }>();
   const [editing, setEditing] = useState<string | null>(null);
-  const [adding, setAdding] = useState(params.add === '1');
+  // Free plan: 5 bills & reminders at a time (existing ones keep working)
+  const billsFull = !data.settings.premium && activeBills(data.bills) >= FREE_BILLS;
+  const [adding, setAdding] = useState(params.add === '1' && !billsFull);
+  const startAdd = () => (billsFull ? freeLimitReached('bills') : setAdding(true));
+  useEffect(() => {
+    if (params.add === '1' && billsFull) freeLimitReached('bills');
+  }, []); // eslint-disable-line react-hooks/exhaustive-deps
   const formOpen = adding || !!editing;
   const navigation = useNavigation();
-  useEffect(() => navigation.setOptions({ headerRight: formOpen ? undefined : () => <HeaderAdd label="Add a bill or reminder" onPress={() => setAdding(true)} /> }), [navigation, formOpen]);
+  useEffect(() => navigation.setOptions({ headerRight: formOpen ? undefined : () => <HeaderAdd label="Add a bill or reminder" onPress={startAdd} /> }), [navigation, formOpen, billsFull]); // eslint-disable-line react-hooks/exhaustive-deps
   const [type, setType] = useState<BillType>('mobile');
   const [name, setName] = useState('');
   const [amount, setAmount] = useState('');
@@ -70,6 +78,7 @@ export default function Bills() {
   const untracked = subs.filter((x) => data.categories.find((c) => c.id === x.categoryId)?.kind !== 'saving' && !data.bills.some((b) => normalize(b.name) === normalize(x.merchant)));
   // Turns a spotted charge into a monthly reminder, due a month after the last payment.
   const trackSub = (x: DetectedSubscription) => {
+    if (billsFull) return freeLimitReached('bills');
     saveBill({
       name: x.merchant,
       type: 'subscription',
@@ -116,6 +125,7 @@ export default function Bills() {
     if (!dueDate) return ask('Pick the due date');
     const t = billTypeInfo(type);
     const existing = data.bills.find((b) => b.id === editing);
+    if (!existing && billsFull) return freeLimitReached('bills');
     saveBill({
       id: editing ?? undefined,
       name: name.trim() || t.label,
@@ -260,7 +270,8 @@ export default function Bills() {
       })}
       {bills.length === 0 ? <Card><Text style={styles.itemSub}>Add mobile, internet, electricity, taxes, fines and other bills. FamilyFin reminds you before each due date.</Text></Card> : null}
 
-      <Button title="Add a bill or reminder" icon="add" onPress={() => setAdding(true)} />
+      <Button title="Add a bill or reminder" icon="add" onPress={startAdd} />
+      {data.settings.premium ? null : <FreeSlotsUsed used={activeBills(data.bills)} max={FREE_BILLS} label="bills & reminders" />}
 
       <SectionTitle title="Repeating charges we spotted" />
       <Card style={{ gap: 8 }}>

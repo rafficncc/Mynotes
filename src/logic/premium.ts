@@ -1,10 +1,22 @@
+import type { Bill, DocumentRecord } from './types';
+
 /** Free-plan limits for scans and voice entries, counted per calendar month. */
 export const FREE_MONTHLY = 10;
 /** Free plan: Transactions shows this many spending cycles (the current one included). */
 export const FREE_HISTORY_CYCLES = 3;
 
+/** Free plan: bills & reminders and document reminders tracked at a time. Existing ones keep working past the limit. */
+export const FREE_BILLS = 5;
+export const FREE_DOCUMENTS = 5;
+
+/** Bills using a free slot: a one-time bill that's been paid doesn't. */
+export const activeBills = (bills: Bill[]) => bills.filter((b) => !(b.frequency === 'once' && b.lastPaid)).length;
+
+/** Documents using a free slot: expired ones don't (their renewal reminder has already gone out). */
+export const activeDocuments = (docs: DocumentRecord[], today: string) => docs.filter((d) => !d.expiryDate || d.expiryDate >= today).length;
+
 /** Screens that need Premium. */
-export const PREMIUM_ROUTES = ['/family', '/vault', '/investments', '/policies', '/remittance', '/events', '/reports', '/year', '/challenges', '/debts', '/afford'];
+export const PREMIUM_ROUTES = ['/family', '/vault', '/investments', '/policies', '/remittance', '/events', '/reports', '/year', '/challenges', '/debts', '/afford', '/import'];
 
 export type UseKind = 'scans' | 'voice';
 export type Usage = { month: string; scans: number; voice: number };

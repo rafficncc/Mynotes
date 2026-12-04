@@ -7,7 +7,9 @@ import { GradientBg } from '../components/GradientBg';
 import { DateField } from '../components/DateField';
 import { Button, Card, Chip, ChipRow, Field, Icon, Row, Screen, SectionTitle, styles, HeaderAdd } from '../components/ui';
 import { DOCUMENT_TYPES, documentTypeInfo } from '../logic/actions';
-import { diffDays, parseDate } from '../logic/dates';
+import { diffDays, parseDate, toISODate } from '../logic/dates';
+import { FreeSlotsUsed, freeLimitReached } from '../components/PremiumGate';
+import { activeDocuments, FREE_DOCUMENTS } from '../logic/premium';
 import type { DocumentRecord, DocumentType } from '../logic/types';
 import { useAppData } from '../store/hooks';
 import { useStore } from '../store/useStore';
@@ -34,10 +36,16 @@ export default function Documents() {
   // Opened from the Actions tab with ?edit=<id> → start in edit mode for that document.
   const initial = data.documents.find((x) => x.id === params.edit);
   const [editing, setEditing] = useState<string | null>(initial?.id ?? null);
-  const [adding, setAdding] = useState(params.add === '1');
+  // Free plan: 5 document reminders at a time (existing ones keep working)
+  const docsFull = !data.settings.premium && activeDocuments(data.documents, toISODate(new Date())) >= FREE_DOCUMENTS;
+  const [adding, setAdding] = useState(params.add === '1' && !docsFull);
+  const startAdd = () => (docsFull ? freeLimitReached('documents') : setAdding(true));
+  useEffect(() => {
+    if (params.add === '1' && docsFull) freeLimitReached('documents');
+  }, []); // eslint-disable-line react-hooks/exhaustive-deps
   const formOpen = adding || !!editing;
   const navigation = useNavigation();
-  useEffect(() => navigation.setOptions({ headerRight: formOpen ? undefined : () => <HeaderAdd label="Add a document" onPress={() => setAdding(true)} /> }), [navigation, formOpen]);
+  useEffect(() => navigation.setOptions({ headerRight: formOpen ? undefined : () => <HeaderAdd label="Add a document" onPress={startAdd} /> }), [navigation, formOpen, docsFull]); // eslint-disable-line react-hooks/exhaustive-deps
   const close = () => reset();
   const [type, setType] = useState<DocumentType>(initial?.type ?? 'passport');
   const [name, setName] = useState(initial?.name ?? '');
@@ -74,6 +82,7 @@ export default function Documents() {
   };
 
   const save = () => {
+    if (!editing && docsFull) return freeLimitReached('documents');
     saveDocument({
       id: editing ?? undefined,
       type,
@@ -267,7 +276,8 @@ export default function Documents() {
         );
       })}
 
-      <Button title="Add a document" icon="add" onPress={() => setAdding(true)} />
+      <Button title="Add a document" icon="add" onPress={startAdd} />
+      {data.settings.premium ? null : <FreeSlotsUsed used={activeDocuments(data.documents, toISODate(new Date()))} max={FREE_DOCUMENTS} label="document reminders" />}
     </Screen>
   );
 }

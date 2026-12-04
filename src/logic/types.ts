@@ -390,6 +390,8 @@ export interface Settings {
   vaultNA?: string[];
   /** When the family file was last shared, and with whom. */
   vaultShared?: { at: string; with: string };
+  /** Everyone who has a copy of the family file, newest copy per person */
+  vaultCopies?: { at: string; with: string }[];
   /** Emergency fund target in months of expenses (default 6). */
   emergencyMonths?: number;
   /** Automatic monthly top-up of the emergency fund. */

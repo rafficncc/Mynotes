@@ -1,6 +1,6 @@
-import { randomUUID } from 'expo-crypto';
+import { getRandomValues, randomUUID } from 'expo-crypto';
 import { useMemo, useState } from 'react';
-import { Text, View } from 'react-native';
+import { Platform, Text, View } from 'react-native';
 import { Pressable } from '../components/Tap';
 import { ask } from '../components/Dialog';
 import { PinPad } from '../components/LockScreen';
@@ -11,7 +11,9 @@ import { t } from '../i18n';
 import { diffDays, formatDate } from '../logic/dates';
 import type { VaultEntry } from '../logic/types';
 import { allCategories, allGroups, looksSecret, readiness, vaultHtml, vaultRows, type VaultRow } from '../logic/vault';
-import { shareLockedPdf } from '../services/vaultPdf';
+import { shareLockedPdf, shareSampleVault } from '../services/vaultPdf';
+import { confirmOwner } from '../services/appLock';
+import { passwordProblem, passwordStrength, suggestPassword } from '../logic/vaultPassword';
 import { useAppData, useMoney } from '../store/hooks';
 import { useStore } from '../store/useStore';
 import { colors } from '../theme';
@@ -30,6 +32,8 @@ function Vault() {
   const [sharing, setSharing] = useState(false);
   const [password, setPassword] = useState('');
   const [sendTo, setSendTo] = useState(data.settings.vaultShared?.with ?? '');
+  const [showPw, setShowPw] = useState(false);
+  const [confirming, setConfirming] = useState(false);
   const rows = useMemo(() => vaultRows(data), [data]);
   const ready = useMemo(() => readiness(data, rows), [data, rows]);
   const na = new Set(data.settings.vaultNA ?? []);
@@ -41,6 +45,19 @@ function Vault() {
   const [newGroup, setNewGroup] = useState('');
 
   if (!unlocked) return <PinPad title={t('Unlock the money vault')} useBiometrics={!!data.settings.useBiometrics} onUnlock={() => setUnlocked(true)} />;
+  // Sharing the family file always asks for the PIN again (app lock on), right before the file is made.
+  if (confirming)
+    return (
+      <PinPad
+        title="Confirm it’s you to share the family file"
+        useBiometrics={!!data.settings.useBiometrics}
+        onUnlock={() => {
+          setConfirming(false);
+          void makeAndShare();
+        }}
+        onCancel={() => setConfirming(false)}
+      />
+    );
 
   const sharedDaysAgo = data.settings.vaultShared ? diffDays(new Date(), new Date(data.settings.vaultShared.at)) : null;
   const owner = data.members.find((m) => m.id === data.settings.currentMemberId)?.name ?? 'me';
@@ -87,19 +104,46 @@ function Vault() {
     setDraft(null);
   };
 
+  // Family names in the file make easy-to-guess passwords.
+  const familyNames = [...data.members.map((m) => m.name), owner, sendTo, ...rows.filter((r) => r.section === 'contact').map((r) => r.title)];
+  const pwProblem = password ? passwordProblem(password, familyNames) : null;
+  const strength = passwordStrength(password, familyNames);
+  const suggest = () => {
+    setPassword(suggestPassword((n) => getRandomValues(new Uint32Array(1))[0] % n));
+    setShowPw(true);
+  };
+
   const share = async () => {
-    if (password.length < 6) return ask('Set a family password', 'Use at least 6 characters. Tell it to your family in person or by phone, never in the same message as the file.');
+    const forWhom = sendTo.trim();
+    if (!forWhom) return ask('Who is this copy for?', 'Their name is printed on every page, so a forwarded copy can be traced back.');
+    const problem = passwordProblem(password, familyNames);
+    if (problem) return ask('Choose a stronger password', `${problem} Tap “Suggest” for one that’s easy to say on the phone.`);
+    if (data.settings.lockEnabled) return setConfirming(true);
+    if (Platform.OS === 'web') return makeAndShare();
+    const who = await confirmOwner('Confirm it’s you to share the family file');
+    if (who === 'ok') return makeAndShare();
+    if (who === 'failed') return;
+    ask('This phone has no screen lock', 'Anyone holding your phone could open the vault and share this file. Set a screen lock in your phone settings, or turn on App lock in More → Security.', [
+      { text: 'Cancel', style: 'cancel' },
+      { text: 'Share anyway', onPress: () => void makeAndShare() },
+    ]);
+  };
+
+  async function makeAndShare() {
+    const forWhom = sendTo.trim();
     try {
-      const ok = await shareLockedPdf(vaultHtml(data, money, owner, new Date()), password);
+      const ok = await shareLockedPdf(vaultHtml(data, money, owner, new Date(), false, forWhom), password);
       if (!ok) return ask('Works in the installed app', 'Password-locked PDFs are made on your phone. Open FamilyFin from Google Play to share.');
-      updateSettings({ vaultShared: { at: new Date().toISOString(), with: sendTo.trim() || 'family' } });
+      const at = new Date().toISOString();
+      const copies = (data.settings.vaultCopies ?? []).filter((c) => c.with.toLowerCase() !== forWhom.toLowerCase());
+      updateSettings({ vaultShared: { at, with: forWhom }, vaultCopies: [{ at, with: forWhom }, ...copies] });
       setSharing(false);
       setPassword('');
       toast('Family file shared. Tell them the password separately.');
     } catch (e) {
       ask('Could not create the file', `Please try again.\n\n(${(e as Error).message})`);
     }
-  };
+  }
 
   const cat = draft ? cats.find((c) => c.key === draft.section) : undefined;
 
@@ -184,11 +228,30 @@ function Vault() {
         <Text style={styles.hint}>
           {data.settings.vaultShared ? `Last shared ${formatDate(data.settings.vaultShared.at.slice(0, 10))} with ${data.settings.vaultShared.with}.` : 'Not shared yet.'}
         </Text>
+        {(data.settings.vaultCopies ?? []).length > 1 ? (
+          <Text style={styles.hint}>Who has a copy: {data.settings.vaultCopies!.map((c) => `${c.with} (${formatDate(c.at.slice(0, 10))})`).join(', ')}</Text>
+        ) : null}
         {sharing ? (
           <View style={{ gap: 8 }}>
-            <Field label="Family password (to open the PDF)" value={password} onChangeText={setPassword} secureTextEntry placeholder="At least 6 characters" autoCapitalize="none" />
-            <Field label="Sending to" value={sendTo} onChangeText={setSendTo} placeholder="e.g. Priya (wife)" />
-            <Text style={styles.hint}>Tell the password in person or by phone. Never send it in the same message as the file.</Text>
+            <Field label="Who is this copy for?" value={sendTo} onChangeText={setSendTo} placeholder="e.g. Priya (wife)" hint="Printed on every page, so a forwarded copy can be traced." />
+            <Field label="Family password (to open the PDF)" value={password} onChangeText={(v) => setPassword(v)} secureTextEntry={!showPw} placeholder="At least 8 characters" autoCapitalize="none" />
+            <Row style={{ gap: 8 }}>
+              <Chip label="Suggest one" icon="sparkles-outline" onPress={suggest} />
+              <Chip label={showPw ? 'Hide' : 'Show'} icon={showPw ? 'eye-off-outline' : 'eye-outline'} onPress={() => setShowPw((x) => !x)} />
+            </Row>
+            {password ? (
+              <View style={{ gap: 4 }}>
+                <View style={{ flexDirection: 'row', gap: 4 }}>
+                  {[0, 1, 2].map((i) => (
+                    <View key={i} style={{ flex: 1, height: 5, borderRadius: 3, backgroundColor: i <= strength ? [colors.danger, colors.warning, colors.success][strength] : colors.border }} />
+                  ))}
+                </View>
+                <Text style={{ fontSize: 12, fontWeight: '700', color: [colors.danger, colors.warning, colors.success][strength] }}>
+                  {pwProblem ?? ['Weak', 'Okay', 'Strong'][strength]}
+                </Text>
+              </View>
+            ) : null}
+            <Text style={styles.hint}>Tell the password in person or by phone. Never send it in the same message as the file. You’ll confirm it’s you before the file is made.</Text>
             <Button title="Create locked PDF & share" icon="lock-closed-outline" onPress={share} />
             <Button title="Cancel" variant="secondary" onPress={() => setSharing(false)} />
           </View>
@@ -269,4 +332,4 @@ function Vault() {
   );
 }
 
-export default premiumOnly(Vault, 'Money Vault', 'Everything your family should know (accounts, lockers, insurance, PF, property, who to call) in one password-locked file you can share.');
+export default premiumOnly(Vault, 'Money Vault', 'Everything your family should know (accounts, lockers, insurance, PF, property, who to call) in one password-locked file you can share.', { label: 'See a sample family file', open: shareSampleVault });

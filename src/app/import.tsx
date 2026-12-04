@@ -1,3 +1,4 @@
+import { premiumOnly } from '../components/PremiumGate';
 import { router } from 'expo-router';
 import { useMemo, useState } from 'react';
 import { Text, View } from 'react-native';
@@ -25,7 +26,7 @@ const FIELDS: [Field, string][] = [
 ];
 
 /** Import transactions from a CSV exported by a bank or another money app. */
-export default function Import() {
+function Import() {
   const data = useAppData();
   const { money } = useMoney();
   const addTransactions = useStore((s) => s.addTransactions);
@@ -161,3 +162,5 @@ export default function Import() {
     </Screen>
   );
 }
+
+export default premiumOnly(Import, 'Import from CSV', 'Bring your history from a bank statement or another money app in one go, with duplicates skipped.');

@@ -43,3 +43,14 @@ export async function unlockWithBiometrics(promptMessage = 'Unlock FamilyFin'): 
   const res = await LocalAuthentication.authenticateAsync({ promptMessage, cancelLabel: 'Use PIN', disableDeviceFallback: true });
   return res.success;
 }
+
+/**
+ * Before something sensitive (sharing the family file): the phone's own fingerprint, face or screen-lock PIN.
+ * 'unprotected' = this phone has no screen lock (or it's the browser preview), so there's nothing to check against.
+ */
+export async function confirmOwner(promptMessage: string): Promise<'ok' | 'failed' | 'unprotected'> {
+  if (web) return 'unprotected';
+  if ((await LocalAuthentication.getEnrolledLevelAsync()) === LocalAuthentication.SecurityLevel.NONE) return 'unprotected';
+  const res = await LocalAuthentication.authenticateAsync({ promptMessage });
+  return res.success ? 'ok' : 'failed';
+}
