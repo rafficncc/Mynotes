@@ -93,6 +93,13 @@ export function LockGate() {
   const useBiometrics = useStore((st) => !!st.settings.useBiometrics);
   const [locked, setLocked] = useState(true);
   const leftAt = useRef<number | null>(null);
+  // Turning the lock on while using the app (setup or Security) shouldn't lock you out right away.
+  const current = hydrated ? enabled : null;
+  const [prev, setPrev] = useState(current);
+  if (current !== prev) {
+    setPrev(current);
+    if (prev === false && current === true) setLocked(false);
+  }
 
   useEffect(() => {
     const sub = AppState.addEventListener('change', (state) => {

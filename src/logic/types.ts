@@ -49,6 +49,10 @@ export interface Account {
   interestRate?: number;
   /** Credit cards: remind this many days before the due date. */
   remindDaysBefore?: number;
+  /** Bank badge chosen by the user, or their own image. `{}` means no badge. */
+  logo?: { bank?: string; uri?: string };
+  /** Property: what it is, where, its paper number and what was paid */
+  property?: { kind?: 'flat' | 'house' | 'land' | 'shop' | 'other'; address?: string; docNumber?: string; purchasePrice?: number; purchaseDate?: string; owners?: string };
   /** Deposits: maturity date and amount */
   maturityDate?: string;
   maturityAmount?: number;
@@ -403,6 +407,11 @@ export interface Settings {
   tourPending?: boolean;
   /** The one-week Premium trial offer on Home was dismissed */
   trialOfferSeen?: boolean;
+  /** When the one-time 24-hour welcome offer started (first app open), ISO time. */
+  welcomeOfferStart?: string;
+  welcomeOfferHidden?: boolean;
+  /** The "Try demo" card on Home was closed */
+  demoCardHidden?: boolean;
   /** Premium reminders on Home already shown or dismissed, and when the last one was */
   nudgesSeen?: string[];
   nudgeSeenAt?: string;
@@ -437,6 +446,8 @@ export interface AppData {
   group?: FamilyGroup;
   google?: GoogleAccount;
   settings: Settings;
+  /** Demo mode: the real data is kept here untouched while sample data is shown */
+  demo?: { startedAt: string; backup: Omit<AppData, 'demo'> };
 }
 
 export type InsightSeverity = 'alert' | 'warning' | 'tip' | 'good';

@@ -9,9 +9,13 @@ import { ACCOUNT_GROUP_OF, ACCOUNT_GROUPS, ACCOUNT_TYPE_ICON, ACCOUNT_TYPE_LABEL
 import { accountLimitReached, FREE_PER_CATEGORY, limitLabel } from '../logic/region';
 import { interestFreeDays } from '../logic/creditCard';
 import { addDays, clampedDate } from '../logic/dates';
-import type { AccountType, CardFinish, CardNetwork, InvestKind } from '../logic/types';
+import type { Account, AccountType, CardFinish, CardNetwork, InvestKind } from '../logic/types';
 import { CardFace, cardLook, FINISH_KEYS, FINISHES, NETWORKS } from '../components/CardArt';
 import { GradientBg } from '../components/GradientBg';
+import { BankBadge } from '../components/BankBadge';
+import { bankOf, banksFor, HAS_BANK } from '../logic/banks';
+import { deletePhoto, keepPhoto } from '../services/billPhotos';
+import { pickImage } from '../services/scanReceipt';
 import { useStore } from '../store/useStore';
 import { colors } from '../theme';
 
@@ -49,6 +53,29 @@ export default function AccountForm() {
   const setSip = (i: number, patch: Partial<(typeof sips)[number]>) => setSips((l) => l.map((s, j) => (j === i ? { ...s, ...patch } : s)));
   // Opened from Investments (or editing one): only investment choices, no loans or cards.
   const investOnly = group === 'investment' && (params.type === 'investment' || !!existing);
+  const [prop, setProp] = useState({
+    kind: existing?.property?.kind ?? 'flat',
+    address: existing?.property?.address ?? '',
+    docNumber: existing?.property?.docNumber ?? '',
+    purchasePrice: existing?.property?.purchasePrice ? String(existing.property.purchasePrice) : '',
+    purchaseDate: existing?.property?.purchaseDate ?? '',
+    owners: existing?.property?.owners ?? '',
+  });
+  const [logo, setLogo] = useState(existing?.logo);
+  const [logoOpen, setLogoOpen] = useState(false);
+  const showLogo = (HAS_BANK as readonly string[]).includes(type);
+  const guessed = bankOf({ name, logo });
+  const ownImage = async () => {
+    try {
+      const uri = await pickImage('library');
+      if (!uri) return;
+      if (logo?.uri) deletePhoto(logo.uri);
+      setLogo({ uri: await keepPhoto(uri) });
+      setLogoOpen(false);
+    } catch (e) {
+      ask('Could not add the image', e instanceof Error ? e.message : String(e));
+    }
+  };
   const [goldGrams, setGoldGrams] = useState(existing?.goldGrams ? String(existing.goldGrams) : '');
   const [points, setPoints] = useState(existing?.rewardPoints ? String(existing.rewardPoints) : '');
   const [pointValue, setPointValue] = useState(existing?.pointValue ? String(existing.pointValue) : '');
@@ -93,6 +120,17 @@ export default function AccountForm() {
       openingBalance: owed ? -Math.abs(amt) : amt,
       interestRate: type === 'loan' || type === 'deposit' || isCard ? parseFloat(interest) || undefined : undefined,
       maturityDate: type === 'deposit' ? maturityDate || undefined : undefined,
+      property:
+        type === 'property'
+          ? {
+              kind: prop.kind as NonNullable<Account['property']>['kind'],
+              address: prop.address.trim() || undefined,
+              docNumber: prop.docNumber.trim() || undefined,
+              purchasePrice: parseFloat(prop.purchasePrice) || undefined,
+              purchaseDate: prop.purchaseDate || undefined,
+              owners: prop.owners.trim() || undefined,
+            }
+          : undefined,
       maturityAmount: type === 'deposit' ? parseFloat(maturityAmount) || undefined : undefined,
       investKind: type === 'investment' ? investKind : undefined,
       sips: type === 'investment' ? sips.map((s) => ({ name: s.name.trim() || name.trim(), amount: parseFloat(s.amount) || 0, day: validDay(s.day) ?? 0, last: s.last })).filter((s) => s.amount > 0 && s.day > 0) : undefined,
@@ -112,6 +150,7 @@ export default function AccountForm() {
       cardName: isCard ? cardName.trim() || undefined : undefined,
       linkedBankId: type === 'debit_card' ? linkedBankId || undefined : undefined,
       emergency: canBeEmergency && emergency ? true : undefined,
+      logo: showLogo ? logo : undefined,
     };
     if (existing) store.updateAccount(existing.id, payload);
     else store.addAccount(payload);
@@ -156,6 +195,38 @@ export default function AccountForm() {
         </>
       ) : null}
       <Field label="Name" value={name} onChangeText={setName} placeholder={isCard ? 'e.g. HDFC Millennia' : group === 'investment' ? 'e.g. Groww, Zerodha, HDFC MF' : 'e.g. SBI Savings'} />
+
+      {showLogo ? (
+        <Card style={{ gap: 12 }}>
+          <Pressable onPress={() => setLogoOpen((v) => !v)} accessibilityRole="button" accessibilityLabel={`Bank logo: ${guessed?.name ?? (logo?.uri ? 'your image' : 'none')}. Change`} style={{ flexDirection: 'row', alignItems: 'center', gap: 12 }}>
+            {guessed || logo?.uri ? <BankBadge bank={guessed} uri={logo?.uri} size={44} /> : (
+              <View style={{ width: 44, height: 44, borderRadius: 13, borderWidth: 1.5, borderStyle: 'dashed', borderColor: colors.border, alignItems: 'center', justifyContent: 'center' }}><Icon name="business-outline" color={colors.muted} /></View>
+            )}
+            <View style={{ flex: 1 }}>
+              <Text style={styles.itemTitle}>{guessed?.name ?? (logo?.uri ? 'Your own image' : 'Bank logo')}</Text>
+              <Text style={styles.hint}>{guessed && !logo ? 'Picked from the name. Tap to change.' : 'Pick your bank, or use your own image'}</Text>
+            </View>
+            <Icon name={logoOpen ? 'chevron-up' : 'chevron-down'} size={18} color={colors.muted} />
+          </Pressable>
+          {logoOpen ? (
+            <>
+              <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 10 }}>
+                {banksFor(store.settings.currencyCode).map((b) => (
+                  <Pressable key={b.key} onPress={() => { setLogo({ bank: b.key }); setLogoOpen(false); }} accessibilityRole="button" accessibilityLabel={b.name} accessibilityState={{ selected: guessed?.key === b.key }} style={{ width: 62, alignItems: 'center', gap: 4, padding: 4, borderRadius: 12, borderWidth: 2, borderColor: guessed?.key === b.key ? colors.primary : 'transparent' }}>
+                    <BankBadge bank={b} size={40} />
+                    <Text style={{ fontSize: 10, color: colors.muted, textAlign: 'center' }} numberOfLines={2}>{b.name.replace(/ Bank$/, '')}</Text>
+                  </Pressable>
+                ))}
+              </View>
+              <Row style={{ gap: 8, flexWrap: 'wrap' }}>
+                <Chip label="Use my own image" icon="image-outline" onPress={ownImage} />
+                <Chip label="No logo" icon="close" onPress={() => { if (logo?.uri) deletePhoto(logo.uri); setLogo({}); setLogoOpen(false); }} />
+              </Row>
+              <Text style={styles.hint}>Bank not listed? Save its logo or a screenshot to your gallery and use it as your own image.</Text>
+            </>
+          ) : null}
+        </Card>
+      ) : null}
 
       {canBeEmergency ? (
         <Pressable onPress={() => setEmergency((v) => !v)} accessibilityRole="checkbox" accessibilityState={{ checked: emergency }} style={{ flexDirection: 'row', gap: 10, alignItems: 'center', padding: 12, borderRadius: 14, borderWidth: 1.5, borderColor: emergency ? colors.success : colors.border, backgroundColor: emergency ? colors.successSoft : colors.card }}>
@@ -227,6 +298,41 @@ export default function AccountForm() {
         <Card>
           <Field label="Interest rate % per year" value={interest} onChangeText={setInterest} keyboardType="decimal-pad" placeholder="e.g. 9.5" />
           <Text style={styles.hint}>Record EMI payments as a Transfer from your bank to this loan, or add the EMI under More → EMIs to get reminders.</Text>
+        </Card>
+      ) : null}
+      {type === 'property' ? (
+        <Card style={{ gap: 12 }}>
+          <Text style={styles.itemTitle}>Property details</Text>
+          <ChipRow>
+            {(
+              [
+                ['flat', 'Flat', 'business-outline'],
+                ['house', 'House', 'home-outline'],
+                ['land', 'Land', 'map-outline'],
+                ['shop', 'Shop / office', 'storefront-outline'],
+                ['other', 'Other', 'ellipsis-horizontal'],
+              ] as const
+            ).map(([k, label, icon]) => (
+              <Chip key={k} label={label} icon={icon} selected={prop.kind === k} onPress={() => setProp({ ...prop, kind: k })} />
+            ))}
+          </ChipRow>
+          <Field label="Address or location" value={prop.address} onChangeText={(v) => setProp({ ...prop, address: v })} placeholder="e.g. Flat 4B, Green Meadows, Whitefield" />
+          <Field label="Document / registration number (optional)" value={prop.docNumber} onChangeText={(v) => setProp({ ...prop, docNumber: v })} placeholder="e.g. sale deed or title deed number" />
+          <Row style={{ alignItems: 'flex-start' }}>
+            <View style={{ flex: 1 }}>
+              <Field label="Purchase price" value={prop.purchasePrice} onChangeText={(v) => setProp({ ...prop, purchasePrice: v })} keyboardType="decimal-pad" placeholder="e.g. 4500000" />
+            </View>
+            <View style={{ flex: 1 }}>
+              <DateField label="Bought on" value={prop.purchaseDate} onChange={(v) => setProp({ ...prop, purchaseDate: v })} optional quick={false} />
+            </View>
+          </Row>
+          <Field label="Owners (optional)" value={prop.owners} onChangeText={(v) => setProp({ ...prop, owners: v })} placeholder="e.g. Joint with Priya" />
+          {parseFloat(prop.purchasePrice) > 0 && parseFloat(balance) > 0 ? (
+            <Text style={{ color: parseFloat(balance) >= parseFloat(prop.purchasePrice) ? colors.success : colors.danger, fontWeight: '800' }}>
+              {parseFloat(balance) >= parseFloat(prop.purchasePrice) ? '▲' : '▼'} {Math.abs(Math.round(((parseFloat(balance) - parseFloat(prop.purchasePrice)) / parseFloat(prop.purchasePrice)) * 100))}% since you bought it
+            </Text>
+          ) : null}
+          <Text style={styles.hint}>The current value above is what it’s worth today. These details also go into your Money Vault family file.</Text>
         </Card>
       ) : null}
       {type === 'property' || type === 'investment' || type === 'deposit' ? (

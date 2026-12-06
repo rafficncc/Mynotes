@@ -165,7 +165,9 @@ export function ListItem({
   rightSub,
   rightColor,
   onPress,
+  badge,
 }: {
+  badge?: ReactNode;
   icon?: string;
   iconColor?: string;
   title: string;
@@ -186,12 +188,12 @@ export function ListItem({
       accessibilityLabel={[title, subtitle, right].filter(Boolean).join(', ')}
       style={({ pressed }) => [styles.listItem, pressed && onPress && { opacity: 0.7 }]}
     >
-      {icon ? (
+      {badge ?? (icon ? (
         <View style={styles.iconBubble}>
           <GradientBg id={gid} colors={[tile, `${tile}B3`]} />
           <Icon name={icon} size={18} color="#fff" />
         </View>
-      ) : null}
+      ) : null)}
       <View style={{ flex: 1 }}>
         <Text style={styles.itemTitle} numberOfLines={1}>{title}</Text>
         {subtitle ? <Text style={styles.itemSub} numberOfLines={2}>{subtitle}</Text> : null}

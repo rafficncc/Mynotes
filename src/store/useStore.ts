@@ -1,6 +1,6 @@
 import { create } from 'zustand';
 import { createJSONStorage, persist } from 'zustand/middleware';
-import { buildDemoData } from '../logic/demo';
+import { endDemoData, startDemoData } from '../logic/demo';
 import { encryptedStorage } from '../services/secureStorage';
 import { DEFAULT_CATEGORIES, DEFAULT_SETTINGS } from '../logic/defaults';
 import { mergeTransactions } from '../logic/familySync';
@@ -67,7 +67,9 @@ interface Actions {
   setGoogle: (g: GoogleAccount | undefined) => void;
   updateSettings: (patch: Partial<Settings>) => void;
   replaceAll: (data: AppData) => void;
-  loadDemo: () => void;
+  /** Show sample data, keeping the real data aside; endDemo brings it back. */
+  startDemo: () => void;
+  endDemo: () => void;
   resetAll: () => void;
 }
 
@@ -253,7 +255,8 @@ export const useStore = create<Store>()(
       setGoogle: (google) => set({ google }),
       updateSettings: (patch) => set((s) => ({ settings: { ...s.settings, ...patch } })),
       replaceAll: (data) => set(migrateData(data)),
-      loadDemo: () => set({ ...buildDemoData(), group: undefined }),
+      startDemo: () => set((s) => startDemoData(s)),
+      endDemo: () => set((s) => ({ ...endDemoData(s), demo: undefined })),
       resetAll: () =>
         set((s) => ({ ...emptyData(), google: s.google, group: undefined, settings: { ...DEFAULT_SETTINGS, onboarded: true, premium: s.settings.premium } })),
     }),
@@ -330,5 +333,6 @@ export function selectData(s: Store): AppData {
     group: s.group,
     google: s.google,
     settings: s.settings,
+    demo: s.demo,
   };
 }

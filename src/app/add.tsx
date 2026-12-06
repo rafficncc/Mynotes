@@ -1,3 +1,5 @@
+import { BankBadge } from '../components/BankBadge';
+import { bankOf } from '../logic/banks';
 import { ask } from '../components/Dialog';
 import { t } from '../i18n';
 import { router, useLocalSearchParams, useNavigation } from 'expo-router';
@@ -22,7 +24,7 @@ import { autoCategory, categoryImpact, loggingStreak, shopHistory, suggestShops,
 import { inMonth } from '../logic/analytics';
 import { matchAccount } from '../logic/receipt';
 import { takeScanDraft } from '../store/scanDraft';
-import type { TxnType } from '../logic/types';
+import type { Account, TxnType } from '../logic/types';
 import { notifyBalance, useBalances, useCycle, useMoney } from '../store/hooks';
 import { selectData, useStore } from '../store/useStore';
 import { moneyOnHold } from '../logic/hold';
@@ -486,8 +488,8 @@ export default function AddTransaction() {
               </ScrollView>
             </>
           ) : null}
-          <FormRow label={type === 'transfer' ? 'From' : type === 'income' ? 'Into' : 'Paid with'} value={accName(accountId)?.name ?? 'Choose'} icon={ACCOUNT_TYPE_ICON[accName(accountId)?.type ?? 'bank']} color="#2F6FC4" onPress={() => setSheet('account')} />
-          {type === 'transfer' ? <FormRow label={t('To')} value={accName(toAccountId)?.name ?? 'Choose'} icon={ACCOUNT_TYPE_ICON[accName(toAccountId)?.type ?? 'bank']} color="#6E48C2" onPress={() => setSheet('to')} /> : null}
+          <FormRow label={type === 'transfer' ? 'From' : type === 'income' ? 'Into' : 'Paid with'} value={accName(accountId)?.name ?? 'Choose'} icon={ACCOUNT_TYPE_ICON[accName(accountId)?.type ?? 'bank']} color="#2F6FC4" account={accName(accountId)} onPress={() => setSheet('account')} />
+          {type === 'transfer' ? <FormRow label={t('To')} value={accName(toAccountId)?.name ?? 'Choose'} icon={ACCOUNT_TYPE_ICON[accName(toAccountId)?.type ?? 'bank']} color="#6E48C2" account={accName(toAccountId)} onPress={() => setSheet('to')} /> : null}
           {store.members.length > 1 ? <FormRow label="For" value={member?.name ?? t('Whole family')} icon="person-outline" color="#14918B" onPress={() => setSheet('member')} /> : null}
           <DateField
             label="When"
@@ -789,10 +791,10 @@ function QuickWay({ icon, title, sub, onPress }: { icon: string; title: string; 
 }
 
 /** One line of the form: icon tile, small label above the current choice; tap to change. */
-function FormRow({ label, value, icon, color, badge, onPress }: { label: string; value: string; icon: string; color: string; badge?: string; onPress: () => void }) {
+function FormRow({ label, value, icon, color, badge, account, onPress }: { label: string; value: string; icon: string; color: string; badge?: string; account?: Account; onPress: () => void }) {
   return (
     <Pressable onPress={onPress} accessibilityRole="button" accessibilityLabel={`${label}: ${value}. Change`} style={rowStyle(false)}>
-      <Tile icon={icon} color={color} />
+      {account && (bankOf(account) || account.logo?.uri) ? <BankBadge bank={bankOf(account)} uri={account.logo?.uri} size={36} /> : <Tile icon={icon} color={color} />}
       <View style={{ flex: 1 }}>
         <Text style={smallLabel}>{label}</Text>
         <Text style={{ color: value.startsWith('Pick') || value === 'Choose' ? colors.muted : colors.text, fontSize: 16, fontWeight: '600' }} numberOfLines={1}>{value}</Text>

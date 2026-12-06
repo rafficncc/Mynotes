@@ -34,7 +34,11 @@ function StartupTasks() {
     ]).catch(() => undefined);
     // Premium daily Google Drive backup: on open, and each time the app goes to the background
     runAutoBackup();
-    const bg = AppState.addEventListener('change', (st) => st === 'background' && runAutoBackup());
+    const bg = AppState.addEventListener('change', (st) => {
+      if (st === 'background') runAutoBackup();
+    });
+    // The 24-hour welcome offer starts once, the first time the app is opened.
+    if (!useStore.getState().settings.welcomeOfferStart) useStore.getState().updateSettings({ welcomeOfferStart: new Date().toISOString() });
     // Web preview only (flag set by the preview build script): always open with Premium on, even with older saved data.
     if (process.env.EXPO_PUBLIC_PREVIEW_PREMIUM === '1' && !useStore.getState().settings.premium) useStore.getState().updateSettings({ premium: true });
     // Monthly and yearly plans end when not renewed; a reinstall gets Premium back from the store.
@@ -82,7 +86,9 @@ function StartupTasks() {
       st.updateGoal(g.id, { saved: Math.min(g.target, g.saved + g.autoAmount! * dates.length), lastAuto: dates[dates.length - 1] });
       toast(`Added ${dates.length > 1 ? `${dates.length} monthly savings` : 'this month’s saving'} to “${g.name}”`);
     }
-    return () => bg.remove();
+    return () => {
+      bg.remove();
+    };
   }, [hydrated]);
   return null;
 }
@@ -100,13 +106,15 @@ function ReminderSync() {
       { id: 'add', title: 'Add expense', icon: Platform.OS === 'ios' ? 'add' : null, params: { href: '/add?type=expense' } },
     ]).catch(() => undefined);
     if (timer.current) clearTimeout(timer.current);
+    // During a demo the real reminders stay as they were; sample bills never notify.
+    if (data.demo) return;
     timer.current = setTimeout(() => {
       syncReminders(data, money).catch(() => undefined);
     }, 1500);
     return () => {
       if (timer.current) clearTimeout(timer.current);
     };
-  }, [hydrated, data.bills, data.emis, data.documents, data.accounts, data.transactions, data.settings.notificationsEnabled, data.settings.weeklySummary, data.settings.reminderHour, data.policies, data.vehicles]); // eslint-disable-line react-hooks/exhaustive-deps
+  }, [hydrated, data.bills, data.emis, data.documents, data.accounts, data.transactions, data.settings.notificationsEnabled, data.settings.weeklySummary, data.settings.reminderHour, data.policies, data.vehicles, data.demo]); // eslint-disable-line react-hooks/exhaustive-deps
   return null;
 }
 

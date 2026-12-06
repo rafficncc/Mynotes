@@ -4,6 +4,8 @@ import { addDays, toISODate } from '../logic/dates';
 import { Text, View } from 'react-native';
 import { Pressable } from './Tap';
 import { premiumPrice } from '../logic/region';
+import { countdown, OFFER_OFF } from '../logic/offer';
+import { useOfferLeft } from './WelcomeOffer';
 import { buyPremium, ownedPlan, storePrices, type Plan, type StorePrices } from '../services/purchases';
 import { useStore } from '../store/useStore';
 import { colors } from '../theme';
@@ -23,7 +25,16 @@ export function PlanPicker({ onDone }: { onDone: () => void }) {
   const currencyCode = useStore((s) => s.settings.currencyCode);
   const updateSettings = useStore((s) => s.updateSettings);
   const [prices, setPrices] = useState<StorePrices | null>(null);
+  const offerLeft = useOfferLeft();
+  // The offer shows only when Play has the offer product (or as an estimate where the store isn't available).
+  const offer = offerLeft > 0 && (!prices || !!prices.lifetimeOffer);
   const [plan, setPlan] = useState<Plan>('yearly');
+  // While the welcome offer runs, start on Lifetime (once, so the user's own pick sticks).
+  const [offerPicked, setOfferPicked] = useState(false);
+  if (offer && !offerPicked) {
+    setOfferPicked(true);
+    setPlan('lifetime');
+  }
   const [busy, setBusy] = useState(false);
   useEffect(() => {
     storePrices().then(setPrices);
@@ -31,6 +42,7 @@ export function PlanPicker({ onDone }: { onDone: () => void }) {
 
   // Google Play's price in the buyer's own currency; an estimate only where the store isn't available.
   const label = (p: Plan) => prices?.[p] ?? (prices ? 'Coming soon' : `≈ ${premiumPrice(currencyCode, p).label}`);
+  const offerLabel = () => prices?.lifetimeOffer ?? `≈ ${premiumPrice(currencyCode, 'lifetime').label.replace(/[\d,.]+/, (n) => Math.round(parseFloat(n.replace(/,/g, '')) * (1 - OFFER_OFF)).toLocaleString('en-IN'))}`;
 
   const unlock = (p: Plan) => {
     updateSettings({ premium: true, premiumPlan: p });
@@ -40,7 +52,7 @@ export function PlanPicker({ onDone }: { onDone: () => void }) {
   const buy = async () => {
     if (prices && !prices[plan]) return ask('This plan isn’t available yet', 'This plan isn’t on sale in your country yet. Please choose another plan or try again later.');
     setBusy(true);
-    const result = await buyPremium(plan);
+    const result = await buyPremium(plan, plan === 'lifetime' && offer);
     setBusy(false);
     if (result === 'purchased') {
       // Yearly with Play's free trial: remember when it ends, for the reminder 2 days before.
@@ -70,6 +82,13 @@ export function PlanPicker({ onDone }: { onDone: () => void }) {
 
   return (
     <View style={{ gap: 10 }}>
+      {offer ? (
+        <Pressable onPress={() => setPlan('lifetime')} accessibilityRole="button" style={{ flexDirection: 'row', alignItems: 'center', gap: 8, backgroundColor: '#14306A', borderRadius: 14, padding: 12 }}>
+          <Text style={{ fontSize: 18 }}>🎁</Text>
+          <Text style={{ flex: 1, color: '#fff', fontSize: 13, fontWeight: '800' }}>Welcome offer: {Math.round(OFFER_OFF * 100)}% off Lifetime</Text>
+          <Text style={{ color: '#F5B841', fontSize: 15, fontWeight: '900', fontVariant: ['tabular-nums'] }}>{countdown(offerLeft)}</Text>
+        </Pressable>
+      ) : null}
       {PLANS.map(({ plan: p, title, per, note }) => {
         const on = plan === p;
         return (
@@ -85,6 +104,11 @@ export function PlanPicker({ onDone }: { onDone: () => void }) {
               <View style={{ flex: 1 }}>
                 <Row style={{ gap: 6 }}>
                   <Text style={styles.itemTitle}>{title}</Text>
+                  {p === 'lifetime' && offer ? (
+                    <View style={{ backgroundColor: colors.danger, borderRadius: 999, paddingHorizontal: 8, paddingVertical: 1 }}>
+                      <Text style={{ color: '#fff', fontSize: 10, fontWeight: '900' }}>{Math.round(OFFER_OFF * 100)}% OFF</Text>
+                    </View>
+                  ) : null}
                   {p === 'yearly' ? (
                     <View style={{ backgroundColor: '#F5B841', borderRadius: 999, paddingHorizontal: 8, paddingVertical: 1 }}>
                       <Text style={{ color: '#5A3E00', fontSize: 10, fontWeight: '900' }}>BEST VALUE</Text>
@@ -94,7 +118,8 @@ export function PlanPicker({ onDone }: { onDone: () => void }) {
                 <Text style={styles.hint}>{note(!!prices?.trial)}</Text>
               </View>
               <View style={{ alignItems: 'flex-end' }}>
-                <Text style={{ fontSize: 18, fontWeight: '900', color: colors.text }}>{label(p)}</Text>
+                {p === 'lifetime' && offer ? <Text style={[styles.hint, { textDecorationLine: 'line-through' }]}>{label(p)}</Text> : null}
+                <Text style={{ fontSize: 18, fontWeight: '900', color: p === 'lifetime' && offer ? colors.danger : colors.text }}>{p === 'lifetime' && offer ? offerLabel() : label(p)}</Text>
                 <Text style={styles.hint}>{per}</Text>
               </View>
             </Row>

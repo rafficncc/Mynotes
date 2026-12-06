@@ -89,12 +89,12 @@ export function buildDemoData(on: Date = new Date()): AppData {
 
   const accounts: AppData['accounts'] = [
     { id: 'cash', name: 'Cash wallet', type: 'cash', openingBalance: 2000, createdAt: now },
-    { id: 'bank', name: 'Salary account', type: 'bank', openingBalance: 60000, createdAt: now },
-    { id: 'debit', name: 'Salary debit card', type: 'debit_card', openingBalance: 0, linkedBankId: 'bank', createdAt: now },
-    { id: 'upi', name: 'UPI wallet', type: 'wallet', openingBalance: 15000, createdAt: now },
-    { id: 'efund', name: 'Emergency fund – savings', type: 'bank', openingBalance: 180000, emergency: true, createdAt: now },
-    { id: 'hdfc', name: 'Rewards Card', type: 'credit_card', openingBalance: 0, creditLimit: 150000, billingDay: 5, dueDay: 25, rewardRate: 1.5, rewardPoints: 4200, pointValue: 0.25, cardNetwork: 'visa', cardFinish: 'black', createdAt: now },
-    { id: 'sbi', name: 'Shopping Card', type: 'credit_card', openingBalance: 0, creditLimit: 60000, billingDay: 18, dueDay: 7, rewardRate: 1, cardNetwork: 'mastercard', cardFinish: 'sapphire', createdAt: now },
+    { id: 'bank', name: 'Salary account', type: 'bank', openingBalance: 60000, logo: { bank: 'hdfc' }, createdAt: now },
+    { id: 'debit', name: 'Salary debit card', type: 'debit_card', openingBalance: 0, linkedBankId: 'bank', logo: { bank: 'hdfc' }, createdAt: now },
+    { id: 'upi', name: 'UPI wallet', type: 'wallet', openingBalance: 15000, logo: { bank: 'phonepe' }, createdAt: now },
+    { id: 'efund', name: 'Emergency fund – savings', type: 'bank', openingBalance: 180000, emergency: true, logo: { bank: 'sbi' }, createdAt: now },
+    { id: 'hdfc', name: 'Rewards Card', type: 'credit_card', openingBalance: 0, creditLimit: 150000, billingDay: 5, dueDay: 25, rewardRate: 1.5, logo: { bank: 'hdfc' }, rewardPoints: 4200, pointValue: 0.25, cardNetwork: 'visa', cardFinish: 'black', createdAt: now },
+    { id: 'sbi', name: 'Shopping Card', type: 'credit_card', openingBalance: 0, creditLimit: 60000, billingDay: 18, dueDay: 7, rewardRate: 1, logo: { bank: 'sbi' }, cardNetwork: 'mastercard', cardFinish: 'sapphire', createdAt: now },
     {
       id: 'mf', name: 'Groww mutual funds', type: 'investment', investKind: 'mutual_fund', openingBalance: 240000, createdAt: now,
       // Several SIPs in one account; `last` is the latest debit already past, so the demo doesn't record extra ones.
@@ -111,7 +111,7 @@ export function buildDemoData(on: Date = new Date()): AppData {
     { id: 'gold', name: 'Gold jewellery', type: 'gold', openingBalance: 324000, goldGrams: 45, createdAt: now },
     { id: 'people', name: 'Lent & borrowed', type: 'people', openingBalance: 0, createdAt: now },
     { id: 'loan', name: 'Car loan', type: 'loan', openingBalance: -650000, interestRate: 9, createdAt: now },
-    { id: 'flat', name: 'Apartment', type: 'property', openingBalance: 4500000, createdAt: now },
+    { id: 'flat', name: 'Apartment', type: 'property', openingBalance: 4500000, createdAt: now, property: { kind: 'flat', address: 'Flat 4B, Green Meadows, Whitefield', docNumber: 'SD-2019-08812', purchasePrice: 3200000, purchaseDate: '2019-06-15', owners: 'Joint with Priya' } },
   ];
 
   // A disciplined family: every card bill is paid in full from the bank 2 days before it is due.
@@ -213,3 +213,38 @@ export function buildDemoData(on: Date = new Date()): AppData {
     settings: { ...DEFAULT_SETTINGS, premium: process.env.EXPO_PUBLIC_PREVIEW_PREMIUM === '1', onboarded: true, currentMemberId: 'me', vaultNA: ['crypto', 'pension', 'accident'], vaultShared: { at: addDays(on, -215).toISOString(), with: 'Priya (wife)' } },
   };
 }
+
+/** Sample data to explore, with the user's real data kept aside. Keeps who they are: Premium, app lock, theme. */
+export function startDemoData(real: AppData, on: Date = new Date()): AppData {
+  const { demo: _wasDemo, ...backup } = real;
+  const sample = buildDemoData(on);
+  const s = real.settings;
+  return {
+    ...sample,
+    // No Google account in the demo: the daily Drive backup can never overwrite the real backup with sample data.
+    google: undefined,
+    group: undefined,
+    settings: {
+      ...sample.settings,
+      premium: s.premium,
+      premiumPlan: s.premiumPlan,
+      trialEndsAt: s.trialEndsAt,
+      welcomeOfferStart: s.welcomeOfferStart,
+      lockEnabled: s.lockEnabled,
+      lockAfterMinutes: s.lockAfterMinutes,
+      useBiometrics: s.useBiometrics,
+      onboarded: true,
+      tourPending: false,
+    },
+    demo: { startedAt: on.toISOString(), backup: _wasDemo ? _wasDemo.backup : backup },
+  };
+}
+
+/** The real data back, exactly as it was. A Premium plan bought during the demo is kept. */
+export function endDemoData(current: AppData): AppData {
+  if (!current.demo) return current;
+  const real = current.demo.backup;
+  const s = current.settings;
+  return { ...real, settings: { ...real.settings, premium: s.premium || real.settings.premium, premiumPlan: s.premiumPlan ?? real.settings.premiumPlan, trialEndsAt: s.trialEndsAt ?? real.settings.trialEndsAt } };
+}
+

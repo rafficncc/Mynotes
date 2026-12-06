@@ -1,3 +1,4 @@
+import { DemoStrip } from '../../components/DemoBanner';
 import { Redirect } from 'expo-router';
 import { PillTabBar } from '../../components/PillTabBar';
 import { Tour } from '../../components/Tour';
@@ -33,7 +34,12 @@ export default function TabsLayout() {
   return (
     <>
       <Tabs
-        tabBar={(props) => <PillTabBar {...props} />}
+        tabBar={(props) => (
+          <>
+            <DemoStrip />
+            <PillTabBar {...props} />
+          </>
+        )}
         screenOptions={{
           tabBarActiveTintColor: colors.primary,
           tabBarInactiveTintColor: colors.muted,

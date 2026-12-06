@@ -6,6 +6,7 @@ import { GradientBg } from '../../components/GradientBg';
 import { Calendar, DateField } from '../../components/DateField';
 import { TxnRow } from '../../components/TxnRow';
 import { groupOf, type GroupBy } from '../../logic/grouping';
+import { activeFilters, matchesFilter, NO_FILTER, type TxnFilter } from '../../logic/txnFilter';
 import { DonutChart } from '../../components/charts';
 import { Button, Chip, Fab, Icon, Row, styles } from '../../components/ui';
 import { ACCOUNT_TYPE_ICON } from '../../logic/balances';
@@ -55,6 +56,9 @@ export default function Transactions() {
     period === 'year' ? [`${thisYear}-01-01`, `${thisYear}-12-31`] : period === 'lastyear' ? [`${thisYear - 1}-01-01`, `${thisYear - 1}-12-31`] : period === 'custom' ? (from <= to ? [from, to] : [to, from]) : null;
   const [accountId, setAccountId] = useState<string>('');
   const [query, setQuery] = useState('');
+  const [filter, setFilter] = useState<TxnFilter>(NO_FILTER);
+  const [filterSheet, setFilterSheet] = useState(false);
+  const nFilters = activeFilters(filter);
   const [searching, setSearching] = useState(false);
 
   const cat = (id?: string) => data.categories.find((c) => c.id === id);
@@ -71,6 +75,7 @@ export default function Transactions() {
       .filter((t) => inPeriod(t.date) && t.date >= historyFrom)
       .filter((t) => type === 'all' || t.type === type)
       .filter((t) => !accountId || t.accountId === accountId || t.toAccountId === accountId)
+      .filter((t) => matchesFilter(t, filter))
       .filter((t) => {
         if (!q) return true;
         const hay = [t.merchant, t.note, t.item, t.person, cat(t.categoryId)?.name, acc(t.accountId)?.name].join(' ').toLowerCase();
@@ -78,7 +83,7 @@ export default function Transactions() {
       })
       .sort((a, b) => b.date.localeCompare(a.date) || b.createdAt.localeCompare(a.createdAt));
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [data, month, type, accountId, query, day, cycle.startDay, range?.[0], range?.[1], historyFrom]);
+  }, [data, month, type, accountId, query, filter, day, cycle.startDay, range?.[0], range?.[1], historyFrom]);
 
   // Dots on the calendar: red = spent, green = income only
   const marks = useMemo(() => {
@@ -377,6 +382,20 @@ export default function Transactions() {
             <Icon name="wallet-outline" size={14} color={colors.primary} />
             <Text style={{ color: colors.text, fontWeight: '700', fontSize: 13 }}>{accountId ? acc(accountId)?.name : 'All accounts'} ▾</Text>
           </Pressable>
+          <Pressable
+            onPress={() => setFilterSheet(true)}
+            accessibilityRole="button"
+            accessibilityLabel={`Filters${nFilters ? `, ${nFilters} on` : ''}`}
+            style={{ flexDirection: 'row', alignItems: 'center', gap: 4, paddingHorizontal: 12, paddingVertical: 7, borderRadius: 999, borderWidth: 1, borderColor: nFilters ? colors.primary : colors.border, backgroundColor: nFilters ? colors.primarySoft : colors.card }}
+          >
+            <Icon name="options-outline" size={14} color={colors.primary} />
+            <Text style={{ color: colors.text, fontWeight: '700', fontSize: 13 }}>Filters{nFilters ? ` · ${nFilters}` : ''}</Text>
+          </Pressable>
+          {nFilters ? (
+            <Pressable onPress={() => setFilter(NO_FILTER)} accessibilityRole="button" style={{ justifyContent: 'center', paddingHorizontal: 6 }}>
+              <Text style={{ color: colors.primary, fontWeight: '800', fontSize: 13 }}>Clear ✕</Text>
+            </Pressable>
+          ) : null}
         </ScrollView>
       </View>
       <FlatList
@@ -631,12 +650,80 @@ export default function Transactions() {
           </ScrollView>
         </View>
       </Modal>
+      <FilterSheet
+        visible={filterSheet}
+        value={filter}
+        onChange={setFilter}
+        onClose={() => setFilterSheet(false)}
+        categories={data.categories.filter((c) => data.transactions.some((t) => (t.categoryId ?? 'other') === c.id))}
+        members={[{ id: '_family', name: 'Whole family' }, ...data.members]}
+        shown={list.length}
+      />
       <Fab label="Add transaction" onPress={() => router.push('/add')} />
     </View>
   );
 }
 
 const GROUP_LIMIT = 8;
+
+/** One sheet for the extra filters: categories, who spent, amount range, with a bill photo. */
+function FilterSheet({ visible, value, onChange, onClose, categories, members, shown }: { visible: boolean; value: TxnFilter; onChange: (f: TxnFilter) => void; onClose: () => void; categories: { id: string; name: string; icon: string; color: string }[]; members: { id: string; name: string }[]; shown: number }) {
+  const toggle = (list: string[], id: string) => (list.includes(id) ? list.filter((x) => x !== id) : [...list, id]);
+  const num = (v: string) => (v.trim() ? Number(v.replace(/[^0-9.]/g, '')) || undefined : undefined);
+  return (
+    <Modal visible={visible} transparent animationType="slide" onRequestClose={onClose}>
+      <Pressable noFeedback style={{ flex: 1, backgroundColor: '#0007' }} onPress={onClose} accessibilityLabel="Close" />
+      <View style={{ backgroundColor: colors.card, borderTopLeftRadius: 20, borderTopRightRadius: 20, padding: 16, gap: 12, maxHeight: '82%' }}>
+        <Row style={{ justifyContent: 'space-between' }}>
+          <Text style={{ color: colors.text, fontSize: 18, fontWeight: '800' }}>Filters</Text>
+          <Pressable onPress={() => onChange(NO_FILTER)} accessibilityRole="button">
+            <Text style={{ color: colors.primary, fontWeight: '800' }}>Reset</Text>
+          </Pressable>
+        </Row>
+        <ScrollView contentContainerStyle={{ gap: 14 }}>
+          <View style={{ gap: 8 }}>
+            <Text style={styles.label}>Category</Text>
+            <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 6 }}>
+              {categories.map((c) => {
+                const on = value.categories.includes(c.id);
+                return (
+                  <Pressable key={c.id} onPress={() => onChange({ ...value, categories: toggle(value.categories, c.id) })} accessibilityRole="checkbox" accessibilityState={{ checked: on }} style={{ flexDirection: 'row', alignItems: 'center', gap: 5, paddingHorizontal: 11, paddingVertical: 7, borderRadius: 999, backgroundColor: on ? c.color : `${c.color}1f` }}>
+                    <Icon name={c.icon} size={14} color={on ? '#fff' : c.color} />
+                    <Text style={{ color: on ? '#fff' : colors.text, fontSize: 13, fontWeight: '600' }}>{c.name}</Text>
+                  </Pressable>
+                );
+              })}
+            </View>
+          </View>
+          {members.length > 2 ? (
+            <View style={{ gap: 8 }}>
+              <Text style={styles.label}>Who spent</Text>
+              <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 6 }}>
+                {members.map((m) => (
+                  <Chip key={m.id} label={m.name} selected={value.memberIds.includes(m.id)} onPress={() => onChange({ ...value, memberIds: toggle(value.memberIds, m.id) })} />
+                ))}
+              </View>
+            </View>
+          ) : null}
+          <View style={{ gap: 8 }}>
+            <Text style={styles.label}>Amount</Text>
+            <Row style={{ gap: 8 }}>
+              <TextInput value={value.min === undefined ? '' : String(value.min)} onChangeText={(v) => onChange({ ...value, min: num(v) })} keyboardType="decimal-pad" placeholder="From" placeholderTextColor={colors.muted} style={[styles.input, { flex: 1, minWidth: 0 }]} accessibilityLabel="Amount from" />
+              <TextInput value={value.max === undefined ? '' : String(value.max)} onChangeText={(v) => onChange({ ...value, max: num(v) })} keyboardType="decimal-pad" placeholder="To" placeholderTextColor={colors.muted} style={[styles.input, { flex: 1, minWidth: 0 }]} accessibilityLabel="Amount to" />
+            </Row>
+            <Row style={{ gap: 6 }}>
+              {[500, 1000, 5000].map((n) => (
+                <Chip key={n} label={`Over ${n.toLocaleString()}`} selected={value.min === n && value.max === undefined} onPress={() => onChange({ ...value, min: n, max: undefined })} />
+              ))}
+            </Row>
+          </View>
+          <Chip label="Only with a bill photo" icon="camera-outline" selected={value.withPhoto} onPress={() => onChange({ ...value, withPhoto: !value.withPhoto })} />
+        </ScrollView>
+        <Button title={`Show ${shown} ${shown === 1 ? 'entry' : 'entries'}`} icon="checkmark" onPress={onClose} />
+      </View>
+    </Modal>
+  );
+}
 
 /** Week or month heading: tap to open or close. Closed groups show a bar of where the money went. */
 function GroupHeader({ g, money, compact, onPress }: { g: { title: string; count: number; out: number; inn: number; open: boolean; bar: { color: string; value: number }[] }; money: (n: number) => string; compact: (n: number) => string; onPress: () => void }) {

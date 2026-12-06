@@ -24,17 +24,17 @@ const DAYS = Array.from({ length: 28 }, (_, i) => i + 1);
 export default function Settings() {
   const data = useAppData();
   const { money } = useMoney();
-  const { updateSettings, loadDemo, resetAll, replaceAll } = useStore();
+  const { updateSettings, startDemo, endDemo, resetAll, replaceAll } = useStore();
   const [query, setQuery] = useState('');
   const [showAll, setShowAll] = useState(false);
   const s = data.settings;
   const [langPref, setLangPrefState] = useState<LangPref>(getLangPref());
   const [themePref, setThemePrefState] = useState<ThemePref>(getThemePref());
   const cur = currencyInfo(s.currencyCode);
-  const [pinFor, setPinFor] = useState<'erase' | 'demo' | null>(null);
+  const [pinFor, setPinFor] = useState<'erase' | null>(null);
 
   // Wiping data needs the app PIN, so someone else holding the phone can't erase it.
-  const withPin = async (action: 'erase' | 'demo') => {
+  const withPin = async (action: 'erase') => {
     if (!(await pinLength())) {
       return ask('Set a PIN first', 'To protect your data, erasing or replacing it needs your app PIN. Set one in Security & privacy.', [
         { text: 'Cancel', style: 'cancel' },
@@ -46,12 +46,7 @@ export default function Settings() {
   const afterPin = () => {
     const action = pinFor;
     setPinFor(null);
-    if (action === 'demo') {
-      ask('Load demo data?', 'This replaces everything in the app with sample family data.', [
-        { text: 'Cancel', style: 'cancel' },
-        { text: 'Load', onPress: () => { loadDemo(); router.replace('/'); } },
-      ]);
-    } else {
+    if (action === 'erase') {
       ask('Erase everything?', 'All accounts, transactions, budgets and goals will be deleted. This cannot be undone.', [
         { text: 'Cancel', style: 'cancel' },
         { text: 'Erase', style: 'destructive', onPress: () => { resetAll(); router.replace('/'); } },
@@ -268,14 +263,24 @@ export default function Settings() {
         <Button title={`Import transactions (CSV)${s.premium ? '' : ' 💎'}`} variant="secondary" icon="cloud-download-outline" onPress={() => router.push('/import')} />
         <Button title="Export transactions (CSV)" variant="secondary" icon="download-outline" onPress={() => shareFile(`familyfin-transactions-${today}.csv`, transactionsToCsv(data), 'text/csv')} />
         <Text style={styles.hint}>Opens in Excel or Google Sheets. Good for tax time or your accountant.</Text>
-        <Button title="Share backup file (JSON)" variant="secondary" icon="share-outline" onPress={() => shareFile(`familyfin-backup-${today}.json`, JSON.stringify({ ...data, google: undefined, app: 'FamilyFin', savedAt: new Date().toISOString() }), 'application/json')} />
+        <Button title="Share backup file (JSON)" variant="secondary" icon="share-outline" onPress={() => shareFile(`familyfin-backup-${today}.json`, JSON.stringify({ ...(data.demo ? data.demo.backup : data), demo: undefined, google: undefined, app: 'FamilyFin', savedAt: new Date().toISOString() }), 'application/json')} />
         <Button title="Restore from backup file" variant="secondary" icon="folder-open-outline" onPress={restoreFromFile} />
         <Text style={styles.hint}>
           The backup file is a full copy of everything in FamilyFin. Keep it on Drive, email or WhatsApp. To move to a new phone without Google sign-in, install FamilyFin there and tap “Restore from backup file”.
         </Text>
-        <Button title="Load demo data" variant="secondary" icon="play-outline" onPress={() => withPin('demo')} />
+        <Button
+          title={data.demo ? 'End demo mode' : 'Try demo mode'}
+          variant="secondary"
+          icon={data.demo ? 'stop-circle-outline' : 'play-outline'}
+          onPress={() => {
+            if (data.demo) endDemo();
+            else startDemo();
+            router.replace('/');
+          }}
+        />
+        <Text style={styles.hint}>Explore FamilyFin with a sample family. Your own data is kept safe and comes back when the demo ends.</Text>
         <Button title="Erase all data" variant="danger" icon="trash-outline" onPress={() => withPin('erase')} />
-        <Text style={styles.hint}>Both replace everything in the app, so they ask for your app PIN.</Text>
+        <Text style={styles.hint}>Erasing asks for your app PIN.</Text>
       </Card>
       <Modal visible={!!pinFor} animationType="slide" onRequestClose={() => setPinFor(null)}>
         <View style={{ flex: 1, backgroundColor: colors.bg, justifyContent: 'center' }}>

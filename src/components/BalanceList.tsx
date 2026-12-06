@@ -1,3 +1,5 @@
+import { BankBadge } from './BankBadge';
+import { bankOf } from '../logic/banks';
 import { router } from 'expo-router';
 import type { ReactNode } from 'react';
 import { Text, View } from 'react-native';
@@ -47,6 +49,7 @@ export function BalanceList({ accounts, balances, people, money }: { accounts: A
                 key={a.id}
                 icon={a.type === 'investment' ? investOption(a)?.icon ?? ACCOUNT_TYPE_ICON.investment : ACCOUNT_TYPE_ICON[a.type]}
                 iconColor={sec.color}
+                badge={bankOf(a) || a.logo?.uri ? <BankBadge bank={bankOf(a)} uri={a.logo?.uri} /> : undefined}
                 title={a.name}
                 subtitle={sub(a)}
                 right={linked ? '' : isLiability(a.type) ? money(Math.max(0, -bal)) : money(bal)}

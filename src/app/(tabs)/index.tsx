@@ -1,3 +1,4 @@
+import { useOfferLeft, WelcomeOfferCard } from '../../components/WelcomeOffer';
 import { router, type Href } from 'expo-router';
 import { useMemo } from 'react';
 import { ScrollView, Text, useWindowDimensions, View } from 'react-native';
@@ -20,6 +21,7 @@ import { safetyNet } from '../../logic/insights';
 import { weekStory } from '../../logic/coach';
 import { daysUntil, moneyOnHold } from '../../logic/hold';
 import { dismissNudge, upgradeNudge } from '../../logic/nudges';
+import { DemoBanner } from '../../components/DemoBanner';
 import { useAppData, useBalances, useCycle, useMoney } from '../../store/hooks';
 import { useStore } from '../../store/useStore';
 import { colors, isDark } from '../../theme';
@@ -102,7 +104,9 @@ export default function Home() {
     };
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [data, balances, key, startDay]);
-  const nudge = upgradeNudge(data, new Date(), view.saved.total, money);
+  // One upgrade message at a time: the welcome offer comes first while it runs.
+  const offerOn = useOfferLeft() > 0;
+  const nudge = offerOn ? null : upgradeNudge(data, new Date(), view.saved.total, money);
 
   const tiles: { label: string; value: number; pct: number | null; icon: string; bg: string; fg: string; good: 'up' | 'down'; href: Href; trend: number[]; meter?: { share: number; note: string } }[] = [
     {
@@ -247,8 +251,12 @@ export default function Home() {
             </Row>
           </Pressable>
 
+          <DemoBanner />
+
+          <WelcomeOfferCard />
+
           {/* Upgrade at the right moment: one week after the first entry, a one-time trial offer */}
-          {!data.settings.premium && !data.settings.trialOfferSeen && view.firstDays >= 7 ? (
+          {!data.settings.premium && !data.settings.trialOfferSeen && view.firstDays >= 7 && !offerOn ? (
             <Row style={[card, { paddingHorizontal: 10, paddingVertical: 8, gap: 8 }]}>
               <Text style={{ fontSize: 18 }}>💎</Text>
               <Text style={{ flex: 1, color: colors.text, fontSize: 12 }}>

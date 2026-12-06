@@ -85,7 +85,8 @@ export function autoItems(data: AppData): AutoItem[] {
     const section = bySection[a.type];
     if (!section || a.archived) continue;
     const owed = a.type === 'credit_card' || a.type === 'loan';
-    out.push({ linkedId: a.id, section, title: a.name, value: Math.round(owed ? Math.max(0, -(bal[a.id] ?? 0)) : bal[a.id] ?? 0), extra: a.goldGrams ? { grams: String(a.goldGrams) } : undefined });
+    const extra: Record<string, string> | undefined = a.goldGrams ? { grams: String(a.goldGrams) } : a.property?.address ? { address: a.property.address } : undefined;
+    out.push({ linkedId: a.id, section, title: a.name, value: Math.round(owed ? Math.max(0, -(bal[a.id] ?? 0)) : bal[a.id] ?? 0), extra });
   }
   for (const p of data.policies) out.push({ linkedId: p.id, section: POLICY_SECTION[p.type] ?? 'accident', title: `${p.name}${p.insurer ? ` (${p.insurer})` : ''}`, value: p.sumAssured, nominee: p.nominee, extra: p.policyNo ? { policyNo: p.policyNo } : undefined });
   for (const v of data.vehicles) out.push({ linkedId: v.id, section: 'vehicle', title: v.name, extra: v.regNo ? { regNo: v.regNo } : undefined });

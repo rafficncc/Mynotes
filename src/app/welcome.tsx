@@ -1,5 +1,5 @@
 import { router } from 'expo-router';
-import { useMemo, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import { ask } from '../components/Dialog';
 import { changeLanguage, lang, LANGUAGES, t } from '../i18n';
 import { Text, TextInput, View } from 'react-native';
@@ -11,6 +11,7 @@ import { Button, Card, Chip, ChipRow, Field, Icon, ProgressBar, Row, Screen, sty
 import { GradientBg } from '../components/GradientBg';
 import { CURRENCIES, currencyInfo } from '../logic/region';
 import { notificationsSupported, requestReminderPermission } from '../services/notifications';
+import { biometricsAvailable, setPin, unlockWithBiometrics } from '../services/appLock';
 import { useStore } from '../store/useStore';
 import { colors } from '../theme';
 
@@ -24,7 +25,7 @@ const FEATURES: [string, string, string, string][] = [
   ['notifications', 'Never miss a due date', 'Bills, EMIs, card dues and passport or visa expiry', '#C2414F'],
 ];
 
-const STEPS = ['welcome', 'name', 'currency', 'accounts', 'notify', 'premium'] as const;
+const STEPS = ['welcome', 'name', 'lock', 'currency', 'accounts', 'notify', 'premium'] as const;
 type Step = (typeof STEPS)[number];
 
 /** Required first-time setup: language, name, currency, accounts (optional), reminders, then Premium (optional). */
@@ -48,7 +49,7 @@ export default function Welcome() {
   }, [query]);
 
   const demo = () => {
-    store.loadDemo();
+    store.startDemo();
     router.replace('/');
   };
   const saveName = () => {
@@ -158,6 +159,8 @@ export default function Welcome() {
           </Card>
         ) : null}
 
+        {step === 'lock' ? <LockStep onDone={next} /> : null}
+
         {step === 'currency' ? (
           <Card style={{ gap: 12 }}>
             {title('cash', 'Your home currency', 'All amounts are shown in this currency. You can change it later in Settings.')}
@@ -217,5 +220,75 @@ export default function Welcome() {
         ) : null}
       </Screen>
     </SafeAreaView>
+  );
+}
+
+/** Setup step: protect the app with a PIN, and fingerprint or face if the phone has it. Recommended, not forced. */
+function LockStep({ onDone }: { onDone: () => void }) {
+  const updateSettings = useStore((s) => s.updateSettings);
+  const [pin, setPinText] = useState('');
+  const [first, setFirst] = useState<string | null>(null);
+  const [bioOk, setBioOk] = useState(false);
+  const [done, setDone] = useState(false);
+  useEffect(() => {
+    biometricsAvailable().then(setBioOk);
+  }, []);
+
+  const submit = async () => {
+    if (pin.length < 4) return ask('Choose a 4–6 digit PIN');
+    if (first === null) {
+      setFirst(pin);
+      return setPinText('');
+    }
+    if (pin !== first) {
+      setFirst(null);
+      setPinText('');
+      return ask('The PINs didn’t match', 'Please choose your PIN again.');
+    }
+    await setPin(pin);
+    updateSettings({ lockEnabled: true, lockAfterMinutes: 1, useBiometrics: false });
+    setPinText('');
+    setDone(true);
+    if (!bioOk) onDone();
+  };
+
+  const useBio = async () => {
+    if (await unlockWithBiometrics('Use your fingerprint or face for FamilyFin')) updateSettings({ useBiometrics: true });
+    onDone();
+  };
+
+  return (
+    <Card style={{ gap: 12 }}>
+      <View style={{ gap: 6 }}>
+        <View style={{ width: 52, height: 52, borderRadius: 16, overflow: 'hidden', alignItems: 'center', justifyContent: 'center' }}>
+          <GradientBg id="wzlock" />
+          <Icon name="lock-closed" size={26} color="#FFD978" />
+        </View>
+        <Text style={{ color: colors.text, fontSize: 24, fontWeight: '900' }}>Protect your money details</Text>
+        <Text style={styles.itemSub}>Your accounts, cards and family file are private. Lock FamilyFin with a PIN{bioOk ? ' and your fingerprint or face' : ''}.</Text>
+      </View>
+      {done ? (
+        <>
+          <Text style={{ color: colors.success, fontWeight: '800' }}>✓ PIN set. FamilyFin will ask for it when you open the app.</Text>
+          <Button title="Also use fingerprint / face" icon="finger-print" onPress={useBio} />
+          <Button title="PIN only" variant="secondary" onPress={onDone} />
+        </>
+      ) : (
+        <>
+          <Text style={styles.label}>{first === null ? 'Choose a 4–6 digit PIN' : 'Enter the same PIN again'}</Text>
+          <TextInput
+            value={pin}
+            onChangeText={(v) => setPinText(v.replace(/\D/g, '').slice(0, 6))}
+            keyboardType="number-pad"
+            secureTextEntry
+            style={[styles.input, { letterSpacing: 8, fontSize: 22 }]}
+            accessibilityLabel="PIN"
+          />
+          <Button title={first === null ? t('Next') : 'Set PIN'} icon="lock-closed-outline" onPress={submit} />
+          <Button title="Later" variant="secondary" onPress={onDone} />
+          <Text style={styles.hint}>You can change this any time in More → Security. If you forget the PIN, you can still unlock with fingerprint or face if it’s turned on.</Text>
+        </>
+      )}
+    </Card>
   );
 }
