@@ -164,3 +164,31 @@ export function goldenWindow(card: Account, on: Date): { start: Date; end: Date 
   }
   return { start, end: addDays(start, 4) };
 }
+
+export interface StatementPeriod {
+  /** First and last day of the period (inclusive). */
+  start: Date;
+  end: Date;
+  /** The current period: spends here go on the next bill. */
+  unbilled: boolean;
+}
+
+/** The current unbilled period, then the last `bills` statement periods, newest first. */
+export function statementPeriods(card: Account, on: Date, bills = 6): StatementPeriod[] {
+  const day = card.billingDay ?? 1;
+  const last = lastStatementDate(on, day);
+  const stmt = (k: number) => clampedDate(last.getFullYear(), last.getMonth() - k, day);
+  return [
+    { start: addDays(last, 1), end: clampedDate(last.getFullYear(), last.getMonth() + 1, day), unbilled: true },
+    ...Array.from({ length: bills }, (_, k) => ({ start: addDays(stmt(k + 1), 1), end: stmt(k), unbilled: false })),
+  ];
+}
+
+/** Everything that touched the card in a period: spends, refunds and payments, newest first. */
+export function cardTransactionsIn(card: Account, txns: Transaction[], p: StatementPeriod): Transaction[] {
+  const from = toISODate(p.start);
+  const to = toISODate(p.end);
+  return txns
+    .filter((t) => (t.accountId === card.id || t.toAccountId === card.id) && t.date >= from && t.date <= to)
+    .sort((a, b) => b.date.localeCompare(a.date));
+}

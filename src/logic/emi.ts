@@ -29,17 +29,29 @@ export interface EmiStatus {
   finished: boolean;
 }
 
-/** Instalments with a date on or before `on` are treated as paid/billed. */
+/** Days before a due date in which a recorded payment counts as paying that instalment early. */
+export const EARLY_PAY_DAYS = 20;
+
+/**
+ * Instalments with a date on or before `on` are treated as paid/billed. A payment recorded up to
+ * EARLY_PAY_DAYS before the next due date ("Pay instalment") also counts that next one as paid.
+ */
 export function emiStatus(plan: EmiPlan, on: Date): EmiStatus {
   const dates = instalmentDates(plan);
-  const done = dates.filter((d) => diffDays(d, on) <= 0).length;
+  let done = dates.filter((d) => diffDays(d, on) <= 0).length;
+  const upcoming = dates[done];
+  if (upcoming && plan.lastPaid) {
+    const paid = parseDate(plan.lastPaid);
+    const before = diffDays(upcoming, paid);
+    if (before >= 0 && before <= EARLY_PAY_DAYS && diffDays(paid, on) <= 0) done++;
+  }
   const remaining = plan.totalMonths - done;
   return {
     done,
     remaining,
     remainingAmount: remaining * plan.monthlyAmount,
     totalInterest: Math.max(0, plan.monthlyAmount * plan.totalMonths - plan.principal),
-    next: dates.find((d) => diffDays(d, on) > 0) ?? null,
+    next: dates[done] ?? null,
     endDate: dates[dates.length - 1] ?? parseDate(plan.startDate),
     finished: remaining <= 0,
   };

@@ -1,6 +1,7 @@
 import { Ionicons } from '@expo/vector-icons';
 import { useId, type ComponentProps, type ReactNode } from 'react';
 import { ScrollView, StyleSheet, Text, TextInput, View, type StyleProp, type TextInputProps, type ViewStyle } from 'react-native';
+import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { Pressable } from './Tap';
 import { colors, radius, severityStyle, spacing } from '../theme';
 import type { Insight } from '../logic/types';
@@ -14,11 +15,12 @@ export function Icon({ name, size = 20, color = colors.text }: { name: string; s
 }
 
 export function Screen({ children, padded = true }: { children: ReactNode; padded?: boolean }) {
+  const insets = useSafeAreaInsets();
   return (
     <ScrollView
       style={{ flex: 1, backgroundColor: colors.bg }}
       // Centred, readable width on tablets; full width on phones.
-      contentContainerStyle={{ padding: padded ? spacing.lg : 0, paddingBottom: 100, gap: spacing.md, width: '100%', maxWidth: 760, alignSelf: 'center' }}
+      contentContainerStyle={{ padding: padded ? spacing.lg : 0, paddingBottom: 100 + insets.bottom, gap: spacing.md, width: '100%', maxWidth: 760, alignSelf: 'center' }}
       keyboardShouldPersistTaps="handled"
     >
       {/* Every page's cards rise in one after another, like Home. */}
@@ -210,15 +212,18 @@ export function ListItem({
 
 /** `plain` keeps the given colour; otherwise the bar turns amber near and red over 100%. */
 /** Floating + button in the bottom corner (Transactions, Actions, Cards). Put it after the page's scroll view. */
-export function Fab({ label, onPress }: { label: string; onPress: () => void }) {
+/** `aboveNavBar`: on screens without the tab bar, keep clear of Android's navigation bar. */
+export function Fab({ label, onPress, aboveNavBar }: { label: string; onPress: () => void; aboveNavBar?: boolean }) {
+  const insets = useSafeAreaInsets();
   return (
     <Pressable
       accessibilityRole="button"
       accessibilityLabel={label}
       onPress={onPress}
-      style={{ position: 'absolute', right: 20, bottom: 24, backgroundColor: colors.primary, width: 58, height: 58, borderRadius: 29, alignItems: 'center', justifyContent: 'center', elevation: 4, shadowColor: '#000', shadowOpacity: 0.2, shadowRadius: 8, shadowOffset: { width: 0, height: 4 } }}
+      // Same look as the + on Home: deep teal with a gold ring and gold plus.
+      style={{ position: 'absolute', right: 20, bottom: 24 + (aboveNavBar ? insets.bottom : 0), backgroundColor: '#0E4D64', borderWidth: 2, borderColor: '#FFD97888', width: 58, height: 58, borderRadius: 29, alignItems: 'center', justifyContent: 'center', elevation: 4, shadowColor: '#000', shadowOpacity: 0.25, shadowRadius: 6, shadowOffset: { width: 0, height: 3 } }}
     >
-      <Icon name="add" size={30} color="#fff" />
+      <Icon name="add" size={30} color="#FFD978" />
     </Pressable>
   );
 }

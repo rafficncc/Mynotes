@@ -5,7 +5,7 @@ import { useEffect, useState } from 'react';
 import { Text, View } from 'react-native';
 import { DateField } from '../components/DateField';
 import { Button, Card, Chip, ChipRow, Empty, Field, ProgressBar, Row, Screen, SectionTitle, styles, HeaderAdd } from '../components/ui';
-import { formatShortDate, toISODate } from '../logic/dates';
+import { formatDate, toISODate } from '../logic/dates';
 import { EMI_KIND_LABEL, emiAmount, emiStatus } from '../logic/emi';
 import type { EmiKind, EmiPlan } from '../logic/types';
 import { useAppData, useMoney } from '../store/hooks';
@@ -170,8 +170,8 @@ export default function Emis() {
             </Row>
             <ProgressBar value={st.done / e.totalMonths} plain />
             <Text style={styles.itemSub}>
-              {st.done} of {e.totalMonths} paid · {money(st.remainingAmount)} left · ends {formatShortDate(st.endDate)}
-              {st.next ? ` · next ${formatShortDate(st.next)}` : ''}
+              {st.done} of {e.totalMonths} paid · {money(st.remainingAmount)} left · ends {formatDate(toISODate(st.endDate))}
+              {st.next ? ` · next ${formatDate(toISODate(st.next))}` : ''}
               {st.totalInterest > 0 ? ` · total interest ${money(st.totalInterest)}` : ' · no-cost'}
             </Text>
             <ChipRow>

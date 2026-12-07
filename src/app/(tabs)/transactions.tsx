@@ -2,6 +2,7 @@ import { parseNum } from '../../logic/money';
 import { router, useLocalSearchParams } from 'expo-router';
 import { useMemo, useState } from 'react';
 import { FlatList, Modal, ScrollView, Text, TextInput, View } from 'react-native';
+import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { Pressable } from '../../components/Tap';
 import { GradientBg } from '../../components/GradientBg';
 import { Calendar, DateField } from '../../components/DateField';
@@ -34,6 +35,7 @@ const PALETTE = isDark ? BRIGHT : ['#0E4D64', '#C9A54C', '#C2414F', '#2F6FC4', '
 
 export default function Transactions() {
   const data = useAppData();
+  const insets = useSafeAreaInsets();
   const { money, compact } = useMoney();
   const cycle = useCycle();
   const [month, setMonth] = useState(cycle.key);
@@ -70,11 +72,11 @@ export default function Transactions() {
   const inPeriod = (date: string) => (day ? date === day : range ? date >= range[0] && date <= range[1] : cycleKeyOf(date, cycle.startDay) === month);
   const hidden = historyFrom ? data.transactions.filter((t) => t.date < historyFrom && inPeriod(t.date)).length : 0;
 
-  const base = useMemo(() => {
+  // Everything shown for the period, account and search, before the All/Spent/Received/Transfers pill.
+  const scoped = useMemo(() => {
     const q = query.trim().toLowerCase();
     return data.transactions
       .filter((t) => inPeriod(t.date) && t.date >= historyFrom)
-      .filter((t) => type === 'all' || t.type === type)
       .filter((t) => !accountId || t.accountId === accountId || t.toAccountId === accountId)
       .filter((t) => matchesFilter(t, filter))
       .filter((t) => {
@@ -84,7 +86,8 @@ export default function Transactions() {
       })
       .sort((a, b) => b.date.localeCompare(a.date) || b.createdAt.localeCompare(a.createdAt));
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [data, month, type, accountId, query, filter, day, cycle.startDay, range?.[0], range?.[1], historyFrom]);
+  }, [data, month, accountId, query, filter, day, cycle.startDay, range?.[0], range?.[1], historyFrom]);
+  const base = useMemo(() => (type === 'all' ? scoped : scoped.filter((t) => t.type === type)), [scoped, type]);
 
   // Dots on the calendar: red = spent, green = income only
   const marks = useMemo(() => {
@@ -168,8 +171,8 @@ export default function Transactions() {
     return d.toLocaleDateString('en', { weekday: 'short', day: 'numeric', month: 'short', ...(d.getFullYear() !== new Date().getFullYear() ? { year: 'numeric' } : {}) });
   };
 
-  const totalOut = base.filter((t) => t.type === 'expense').reduce((s, t) => s + t.amount, 0);
-  const totalIn = base.filter((t) => t.type === 'income').reduce((s, t) => s + t.amount, 0);
+  const totalOut = scoped.filter((t) => t.type === 'expense').reduce((s, t) => s + t.amount, 0);
+  const totalIn = scoped.filter((t) => t.type === 'income').reduce((s, t) => s + t.amount, 0);
 
   // Day by day spending for the cycle shown (pulse bars, calendar heat map, day headers).
   const todayIso = toISODate(new Date());
@@ -187,7 +190,7 @@ export default function Transactions() {
   const avgDay = pastDays.length ? pastDays.reduce((s, d) => s + d.spent, 0) / pastDays.length : 0;
   const maxDay = Math.max(1, ...cycleDays.map((d) => d.spent));
   const todaySpent = cycleDays.find((d) => d.iso === todayIso)?.spent;
-  const daysLeft = cycleDays.filter((d) => d.iso > todayIso).length;
+  const daysLeft = cycleDays.filter((d) => d.iso >= todayIso).length; // today counts, same as Home
   const biggestDay = [...pastDays].sort((a, b) => b.spent - a.spent)[0]?.iso;
   // A spend is "big" when it is well above this period's usual expense.
   const sortedOut = base
@@ -195,7 +198,7 @@ export default function Transactions() {
     .map((t) => t.amount)
     .sort((a, b) => a - b);
   const bigFrom = sortedOut.length >= 5 ? sortedOut[Math.floor(sortedOut.length / 2)] * 4 : Infinity;
-  const counts = { all: base.length, expense: base.filter((t) => t.type === 'expense').length, income: base.filter((t) => t.type === 'income').length, transfer: base.filter((t) => t.type === 'transfer').length };
+  const counts = { all: scoped.length, expense: scoped.filter((t) => t.type === 'expense').length, income: scoped.filter((t) => t.type === 'income').length, transfer: scoped.filter((t) => t.type === 'transfer').length };
   const [chartTab, setChartTab] = useState<'categories' | 'calendar'>('categories');
   const [accSheet, setAccSheet] = useState(false);
   const showPulse = !range && !day;
@@ -630,9 +633,9 @@ export default function Transactions() {
       />
       <Modal visible={accSheet} transparent animationType="slide" onRequestClose={() => setAccSheet(false)}>
         <Pressable noFeedback style={{ flex: 1, backgroundColor: '#0007' }} onPress={() => setAccSheet(false)} accessibilityLabel="Close" />
-        <View style={{ backgroundColor: colors.card, borderTopLeftRadius: 20, borderTopRightRadius: 20, padding: 16, gap: 6, maxHeight: '70%' }}>
+        <View style={{ backgroundColor: colors.card, borderTopLeftRadius: 20, borderTopRightRadius: 20, padding: 16, paddingBottom: 16 + insets.bottom, gap: 6, maxHeight: '70%' }}>
           <Text style={{ color: colors.text, fontSize: 18, fontWeight: '800', marginBottom: 4 }}>Show account</Text>
-          <ScrollView>
+          <ScrollView style={{ flexShrink: 1 }}>
             {[{ id: '', name: 'All accounts', type: 'bank' as const }, ...data.accounts.filter((a) => !a.archived && a.type !== 'people')].map((a) => (
               <Pressable
                 key={a.id || 'all'}
@@ -671,17 +674,18 @@ const GROUP_LIMIT = 8;
 function FilterSheet({ visible, value, onChange, onClose, categories, members, shown }: { visible: boolean; value: TxnFilter; onChange: (f: TxnFilter) => void; onClose: () => void; categories: { id: string; name: string; icon: string; color: string }[]; members: { id: string; name: string }[]; shown: number }) {
   const toggle = (list: string[], id: string) => (list.includes(id) ? list.filter((x) => x !== id) : [...list, id]);
   const num = (v: string) => (v.trim() ? parseNum(v) || undefined : undefined);
+  const insets = useSafeAreaInsets();
   return (
     <Modal visible={visible} transparent animationType="slide" onRequestClose={onClose}>
       <Pressable noFeedback style={{ flex: 1, backgroundColor: '#0007' }} onPress={onClose} accessibilityLabel="Close" />
-      <View style={{ backgroundColor: colors.card, borderTopLeftRadius: 20, borderTopRightRadius: 20, padding: 16, gap: 12, maxHeight: '82%' }}>
+      <View style={{ backgroundColor: colors.card, borderTopLeftRadius: 20, borderTopRightRadius: 20, padding: 16, paddingBottom: 16 + insets.bottom, gap: 12, maxHeight: '82%' }}>
         <Row style={{ justifyContent: 'space-between' }}>
           <Text style={{ color: colors.text, fontSize: 18, fontWeight: '800' }}>Filters</Text>
           <Pressable onPress={() => onChange(NO_FILTER)} accessibilityRole="button">
             <Text style={{ color: colors.primary, fontWeight: '800' }}>Reset</Text>
           </Pressable>
         </Row>
-        <ScrollView contentContainerStyle={{ gap: 14 }}>
+        <ScrollView style={{ flexShrink: 1 }} contentContainerStyle={{ gap: 14 }}>
           <View style={{ gap: 8 }}>
             <Text style={styles.label}>Category</Text>
             <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 6 }}>

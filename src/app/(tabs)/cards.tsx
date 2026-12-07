@@ -11,7 +11,9 @@ import { CardChip, CardFace, CardSkin, cardLook, NetworkMark } from '../../compo
 import { inMonth } from '../../logic/analytics';
 import { TipCard } from '../../components/TipCard';
 import { Button, Card, Chip, ChipRow, Empty, Field, Fab, Icon, ProgressBar, Row, Screen, SectionTitle, styles } from '../../components/ui';
-import { cardCycleInfo, isCreditCardConfigured, recommendCards, type CardRecommendation } from '../../logic/creditCard';
+import { cardCycleInfo, cardTransactionsIn, isCreditCardConfigured, recommendCards, statementPeriods, type CardRecommendation } from '../../logic/creditCard';
+import type { Account } from '../../logic/types';
+import { TxnRow } from '../../components/TxnRow';
 import { addDays, diffDays, formatShortDate, toISODate } from '../../logic/dates';
 import { estimatedRewards } from '../../logic/trackers';
 import { useAppData, useBalances, useCycle, useMoney } from '../../store/hooks';
@@ -322,6 +324,7 @@ export default function SmartCard() {
               {premium ? <Stat label="Swipe today" value={`${info.freeDaysToday} days`} color={colors.success} /> : <Stat label="Next bill" value={formatShortDate(info.nextStatement)} />}
               {rewards !== null ? <Stat label="Rewards" value={compact(rewards)} /> : <Stat label="Limit free" value={info.available !== null ? compact(info.available) : '—'} />}
             </Row>
+            <CardTxns card={info.account} />
           </Card>
         );
       })}
@@ -394,6 +397,48 @@ function Locked({ children, label, note }: { children: React.ReactNode; label: s
         </Pressable>
         {note ? <Text style={styles.hint}>{note}</Text> : null}
       </View>
+    </View>
+  );
+}
+
+/** Under each card: its transactions for the unbilled period or any recent bill. */
+function CardTxns({ card }: { card: Account }) {
+  const data = useAppData();
+  const { money } = useMoney();
+  const [open, setOpen] = useState(false);
+  const [pick, setPick] = useState(0);
+  const periods = useMemo(() => statementPeriods(card, new Date()), [card]);
+  const p = periods[pick];
+  const list = open ? cardTransactionsIn(card, data.transactions, p) : [];
+  const spent = list.filter((t) => t.accountId === card.id && t.type !== 'income').reduce((s, t) => s + t.amount, 0);
+  const paid = list.filter((t) => t.toAccountId === card.id || (t.type === 'income' && t.accountId === card.id)).reduce((s, t) => s + t.amount, 0);
+  return (
+    <View style={{ gap: 8 }}>
+      <Pressable onPress={() => setOpen(!open)} accessibilityRole="button" accessibilityState={{ expanded: open }} style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', paddingVertical: 4 }}>
+        <Text style={{ color: colors.primary, fontWeight: '800', fontSize: 13 }}>Transactions by bill</Text>
+        <Icon name={open ? 'chevron-up' : 'chevron-down'} size={18} color={colors.primary} />
+      </Pressable>
+      {open ? (
+        <>
+          <ChipRow>
+            {periods.map((x, i) => (
+              <Chip key={i} label={x.unbilled ? 'Unbilled' : `Bill ${formatShortDate(x.end)}`} selected={i === pick} onPress={() => setPick(i)} />
+            ))}
+          </ChipRow>
+          <Text style={styles.hint}>
+            {formatShortDate(p.start)} – {formatShortDate(p.end)} · spent {money(spent)}{paid ? ` · paid ${money(paid)}` : ''}
+          </Text>
+          {list.length ? (
+            list.map((t) => (
+              <Pressable key={t.id} onPress={() => router.push(`/add?id=${t.id}`)} accessibilityRole="button">
+                <TxnRow t={t} accounts={data.accounts} categories={data.categories} members={data.members} money={money} />
+              </Pressable>
+            ))
+          ) : (
+            <Text style={styles.hint}>No transactions on this card in this period.</Text>
+          )}
+        </>
+      ) : null}
     </View>
   );
 }

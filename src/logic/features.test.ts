@@ -70,6 +70,13 @@ describe('EMI', () => {
     expect(iso(st.next!)).toBe('2026-12-10');
   });
 
+  it('counts an instalment paid early, but not a late payment of the last one', () => {
+    const early = emiStatus({ ...plan, lastPaid: '2026-12-02' }, d('2026-12-03'));
+    expect([early.done, iso(early.next!)]).toEqual([4, '2027-01-10']);
+    const late = emiStatus({ ...plan, lastPaid: '2026-11-14' }, d('2026-11-15'));
+    expect(late.done).toBe(3);
+  });
+
   it('bills card EMIs monthly instead of the full purchase', () => {
     const card: Account = { id: 'c', name: 'Card', type: 'credit_card', openingBalance: 0, createdAt: '', billingDay: 5, dueDay: 25 };
     const txns = [txn({ id: 't', accountId: 'c', amount: 30000, date: '2026-09-02', emiPlanId: 'e' })];

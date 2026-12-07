@@ -6,15 +6,16 @@ import { Pressable } from './Tap';
 import { Icon } from './ui';
 
 /**
- * Home: "Explore with sample data" for new users (until their first entry), and while a demo runs,
- * "Demo mode is on" with End demo. The real data is kept aside and comes back untouched.
+ * Home: "Explore with sample data" for new users (until their first entry). While a demo runs, DemoStrip
+ * shows End demo instead. The real data is kept aside and comes back untouched.
  */
 export function DemoBanner() {
   const demo = useStore((s) => s.demo);
   const hasEntries = useStore((s) => s.transactions.length > 0);
   const hidden = useStore((s) => !!s.settings.demoCardHidden);
-  const { startDemo, endDemo, updateSettings } = useStore.getState();
-  if (!demo && (hasEntries || hidden)) return null;
+  const { startDemo, updateSettings } = useStore.getState();
+  // During a demo only the bar above the tabs (DemoStrip) shows, with its End demo button.
+  if (demo || hasEntries || hidden) return null;
   const bg = isDark ? '#12454F' : '#DDEFF0';
   const fg = isDark ? '#E6F6F7' : '#0B3F4A';
   return (
@@ -22,29 +23,24 @@ export function DemoBanner() {
       <View style={{ flexDirection: 'row', gap: 10, alignItems: 'flex-start' }}>
         <Icon name="flask-outline" size={20} color={fg} />
         <View style={{ flex: 1, gap: 2 }}>
-          <Text style={{ color: fg, fontWeight: '900', fontSize: 14 }}>{demo ? 'Demo mode is on' : 'See how FamilyFin helps'}</Text>
+          <Text style={{ color: fg, fontWeight: '900', fontSize: 14 }}>See how FamilyFin helps</Text>
           <Text style={{ color: fg, opacity: 0.85, fontSize: 12.5, lineHeight: 18 }}>
-            {demo
-              ? 'You’re exploring a sample family. It stays on until you end it. Changes here are not kept, and your own data is safe.'
-              : 'Explore with sample data: cards, bills, money on hold and insights. Your own data stays safe. Try demo any time from Settings.'}
+            Explore with sample data: cards, bills, money on hold and insights. Your own data stays safe. Try demo any time from Settings.
           </Text>
         </View>
-        {demo ? null : (
-          <Pressable onPress={() => updateSettings({ demoCardHidden: true })} hitSlop={10} accessibilityRole="button" accessibilityLabel="Hide">
-            <Icon name="close" size={16} color={fg} />
-          </Pressable>
-        )}
+        <Pressable onPress={() => updateSettings({ demoCardHidden: true })} hitSlop={10} accessibilityRole="button" accessibilityLabel="Hide">
+          <Icon name="close" size={16} color={fg} />
+        </Pressable>
       </View>
       <Pressable
         onPress={() => {
-          if (demo) endDemo();
-          else startDemo();
+          startDemo();
           router.replace('/');
         }}
         accessibilityRole="button"
         style={{ backgroundColor: isDark ? '#7FCFD4' : colors.primary, borderRadius: 12, paddingVertical: 10, alignItems: 'center' }}
       >
-        <Text style={{ color: isDark ? '#0C1222' : '#fff', fontWeight: '900', fontSize: 14 }}>{demo ? 'End demo' : 'Try demo'}</Text>
+        <Text style={{ color: isDark ? '#0C1222' : '#fff', fontWeight: '900', fontSize: 14 }}>Try demo</Text>
       </Pressable>
     </View>
   );

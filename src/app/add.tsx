@@ -6,6 +6,7 @@ import { t } from '../i18n';
 import { router, useLocalSearchParams, useNavigation } from 'expo-router';
 import { useEffect, useMemo, useState, type ReactNode } from 'react';
 import { Animated, Image, Modal, Platform, ScrollView, Switch, Text, TextInput, View } from 'react-native';
+import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { Pressable } from '../components/Tap';
 import { DateField } from '../components/DateField';
 import { GradientBg } from '../components/GradientBg';
@@ -46,6 +47,7 @@ export default function AddTransaction() {
   const receipt = scan?.receipt;
   const navigation = useNavigation();
   const store = useStore();
+  const insets = useSafeAreaInsets();
   const balances = useBalances();
   const { money } = useMoney();
   const existing = params.id ? store.transactions.find((t) => t.id === params.id) : undefined;
@@ -429,7 +431,7 @@ export default function AddTransaction() {
           </Card>
         ) : null}
 
-        {type === 'transfer' && cardBills.length ? (
+        {type === 'transfer' && !emi && cardBills.length ? (
           <Card style={{ padding: 12, gap: 6 }}>
             <Text style={styles.itemTitle}>Pay a credit card bill</Text>
             {cardBills.map((b) => (
@@ -662,8 +664,8 @@ export default function AddTransaction() {
         {existing ? <Button title={t('Delete')} variant="danger" icon="trash-outline" onPress={remove} /> : null}
       </Screen>
 
-      {/* Save stays in view */}
-      <View style={{ flexDirection: 'row', gap: 8, padding: 12, paddingBottom: 16, backgroundColor: colors.bg, borderTopWidth: 1, borderTopColor: colors.border }}>
+      {/* Save stays in view, above Android's navigation bar */}
+      <View style={{ flexDirection: 'row', gap: 8, padding: 12, paddingBottom: 16 + insets.bottom, backgroundColor: colors.bg, borderTopWidth: 1, borderTopColor: colors.border }}>
         {simple && type !== 'transfer' ? (
           <View style={{ flex: 1 }}><Button title="Save & add another" variant="secondary" onPress={() => save(true)} /></View>
         ) : null}
@@ -830,17 +832,18 @@ function FormRow({ label, value, icon, color, badge, account, onPress }: { label
 const NEW_ACCOUNT = '__new_account';
 
 function Sheet({ visible, title, items, selected, onPick, onClose, footer }: { visible: boolean; title: string; items: { key: string; label: string; icon: string; color?: string; sub?: string; dashed?: boolean }[]; selected: string; onPick: (key: string) => void; onClose: () => void; footer?: ReactNode }) {
+  const insets = useSafeAreaInsets();
   return (
     <Modal visible={visible} transparent animationType="slide" onRequestClose={onClose}>
       <Pressable noFeedback style={{ flex: 1, backgroundColor: '#0007' }} onPress={onClose} accessibilityLabel="Close" />
-      <View style={{ backgroundColor: colors.card, borderTopLeftRadius: 20, borderTopRightRadius: 20, maxHeight: '75%', paddingBottom: 16 }}>
+      <View style={{ backgroundColor: colors.card, borderTopLeftRadius: 20, borderTopRightRadius: 20, maxHeight: '75%', paddingBottom: 16 + insets.bottom }}>
         <Row style={{ justifyContent: 'space-between', padding: 16, paddingBottom: 8 }}>
           <Text style={{ color: colors.text, fontSize: 18, fontWeight: '800' }}>{title}</Text>
           <Pressable onPress={onClose} hitSlop={10} accessibilityRole="button" accessibilityLabel="Close">
             <Icon name="close" size={24} />
           </Pressable>
         </Row>
-        <ScrollView contentContainerStyle={{ flexDirection: 'row', flexWrap: 'wrap', paddingHorizontal: 10, gap: 8 }}>
+        <ScrollView style={{ flexShrink: 1 }} contentContainerStyle={{ flexDirection: 'row', flexWrap: 'wrap', paddingHorizontal: 10, gap: 8 }}>
           {items.map((x) => {
             const on = x.key === selected;
             return (
