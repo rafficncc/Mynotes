@@ -1,3 +1,4 @@
+import { parseNum } from '../logic/money';
 import { router } from 'expo-router';
 import { useMemo, useState } from 'react';
 import { Text, View } from 'react-native';
@@ -21,7 +22,7 @@ function Debts() {
   const [extra, setExtra] = useState('');
   const [method, setMethod] = useState<Method>('snowball');
   const debts = useMemo(() => listDebts(data.accounts, balances, data.emis, personBalances(data.transactions)), [data, balances]);
-  const extraAmt = parseFloat(extra) || 0;
+  const extraAmt = parseNum(extra) || 0;
   const plan = useMemo(() => payoffPlan(debts, extraAmt, method), [debts, extraAmt, method]);
   const other = useMemo(() => payoffPlan(debts, extraAmt, method === 'avalanche' ? 'snowball' : 'avalanche'), [debts, extraAmt, method]);
   const base = useMemo(() => payoffPlan(debts, 0, method), [debts, method]);

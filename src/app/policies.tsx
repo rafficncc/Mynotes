@@ -1,3 +1,4 @@
+import { parseNum } from '../logic/money';
 import { premiumOnly } from '../components/PremiumGate';
 import { router, useNavigation } from 'expo-router';
 import { useEffect, useState } from 'react';
@@ -47,7 +48,7 @@ function Policies() {
     setF({ type: p.type, name: p.name, insurer: p.insurer ?? '', policyNo: p.policyNo ?? '', memberId: p.memberId ?? '', sumAssured: p.sumAssured ? String(p.sumAssured) : '', premium: String(p.premium), frequency: p.frequency, nextDue: p.nextDue, remindDaysBefore: p.remindDaysBefore, renewalDate: p.renewalDate ?? '', nominee: p.nominee ?? '' });
   };
   const save = () => {
-    const premium = parseFloat(f.premium);
+    const premium = parseNum(f.premium);
     if (!f.name.trim() || !premium) return ask('Enter the policy name and premium');
     const old = data.policies.find((p) => p.id === editing);
     saveItem('policies', {
@@ -57,7 +58,7 @@ function Policies() {
       insurer: f.insurer.trim() || undefined,
       policyNo: f.policyNo.trim() || undefined,
       memberId: f.memberId || undefined,
-      sumAssured: parseFloat(f.sumAssured) || undefined,
+      sumAssured: parseNum(f.sumAssured) || undefined,
       premium,
       frequency: f.frequency,
       nextDue: f.nextDue,

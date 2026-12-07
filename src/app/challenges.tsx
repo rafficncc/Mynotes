@@ -1,3 +1,4 @@
+import { parseNum } from '../logic/money';
 import { premiumOnly } from '../components/PremiumGate';
 import { useMemo, useState } from 'react';
 import { Text, View } from 'react-native';
@@ -32,11 +33,11 @@ function Challenges() {
   const streaks = useMemo(() => memberStreaks(data, on), [data]); // eslint-disable-line react-hooks/exhaustive-deps
 
   const start = () => {
-    if ((type === 'week52' || type === 'save_target') && !parseFloat(amount)) return ask('Enter an amount');
+    if ((type === 'week52' || type === 'save_target') && !parseNum(amount)) return ask('Enter an amount');
     saveItem('challenges', {
       type,
       startDate: type === 'no_spend_weekend' ? nextSaturday(on) : toISODate(on),
-      amount: parseFloat(amount) || undefined,
+      amount: parseNum(amount) || undefined,
       categoryId: type === 'no_category_week' ? categoryId : undefined,
       memberId: memberId || undefined,
       done: type === 'week52' ? [] : undefined,
@@ -95,7 +96,7 @@ function Challenges() {
           </ChipRow>
         ) : null}
         {type === 'week52' || type === 'save_target' ? (
-          <Field label={type === 'week52' ? 'Amount for week 1' : 'Amount to save'} value={amount} onChangeText={setAmount} keyboardType="decimal-pad" placeholder={type === 'week52' ? '50' : '10000'} hint={type === 'week52' && parseFloat(amount) ? `You’ll save ${money(parseFloat(amount) * 1378)} in a year.` : undefined} />
+          <Field label={type === 'week52' ? 'Amount for week 1' : 'Amount to save'} value={amount} onChangeText={setAmount} keyboardType="decimal-pad" placeholder={type === 'week52' ? '50' : '10000'} hint={type === 'week52' && parseNum(amount) ? `You’ll save ${money(parseNum(amount) * 1378)} in a year.` : undefined} />
         ) : null}
         {type !== 'week52' && type !== 'save_target' && data.members.length > 1 ? (
           <ChipRow>

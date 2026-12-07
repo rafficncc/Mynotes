@@ -1,3 +1,4 @@
+import { parseNum } from '../logic/money';
 import { useNavigation } from 'expo-router';
 import { premiumOnly } from '../components/PremiumGate';
 import { useEffect, useMemo, useState } from 'react';
@@ -62,7 +63,7 @@ function Events() {
   };
   const save = () => {
     if (!name.trim()) return ask('Name the event', 'e.g. Goa trip, Priya’s wedding, Onam');
-    saveItem('events', { id: editing ?? undefined, name: name.trim(), kind, budget: parseFloat(budget) || 0, startDate: start, endDate: end || undefined });
+    saveItem('events', { id: editing ?? undefined, name: name.trim(), kind, budget: parseNum(budget) || 0, startDate: start, endDate: end || undefined });
     reset();
   };
 

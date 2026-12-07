@@ -1,3 +1,4 @@
+import { parseNum } from '../logic/money';
 import { router } from 'expo-router';
 import { useState } from 'react';
 import { Text, View } from 'react-native';
@@ -21,7 +22,7 @@ function Afford() {
   const [item, setItem] = useState('');
   const [price, setPrice] = useState('');
   const [result, setResult] = useState<Affordability | null>(null);
-  const p = parseFloat(price) || 0;
+  const p = parseNum(price) || 0;
   const name = item.trim() || 'it';
   const ready = result?.months ? addMonths(new Date(), result.months, 1).toLocaleDateString('en', { month: 'short', year: 'numeric' }) : '';
 

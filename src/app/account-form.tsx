@@ -1,3 +1,4 @@
+import { parseNum } from '../logic/money';
 import { DateField } from '../components/DateField';
 import { ask } from '../components/Dialog';
 import { router, useLocalSearchParams } from 'expo-router';
@@ -21,7 +22,7 @@ import { colors } from '../theme';
 
 
 const validDay = (s: string) => {
-  const n = parseInt(s, 10);
+  const n = Math.trunc(parseNum(s));
   return n >= 1 && n <= 31 ? n : undefined;
 };
 
@@ -113,12 +114,12 @@ export default function AccountForm() {
       );
     }
     if (isCard && (!bd || !dd)) return ask('Billing date needed', 'Enter the day of month your card statement is generated and the day the payment is due (1–31). You can find both on your card statement.');
-    const amt = parseFloat(balance) || 0;
+    const amt = parseNum(balance) || 0;
     const payload = {
       name: name.trim(),
       type,
       openingBalance: owed ? -Math.abs(amt) : amt,
-      interestRate: type === 'loan' || type === 'deposit' || isCard ? parseFloat(interest) || undefined : undefined,
+      interestRate: type === 'loan' || type === 'deposit' || isCard ? parseNum(interest) || undefined : undefined,
       maturityDate: type === 'deposit' ? maturityDate || undefined : undefined,
       property:
         type === 'property'
@@ -126,25 +127,25 @@ export default function AccountForm() {
               kind: prop.kind as NonNullable<Account['property']>['kind'],
               address: prop.address.trim() || undefined,
               docNumber: prop.docNumber.trim() || undefined,
-              purchasePrice: parseFloat(prop.purchasePrice) || undefined,
+              purchasePrice: parseNum(prop.purchasePrice) || undefined,
               purchaseDate: prop.purchaseDate || undefined,
               owners: prop.owners.trim() || undefined,
             }
           : undefined,
-      maturityAmount: type === 'deposit' ? parseFloat(maturityAmount) || undefined : undefined,
+      maturityAmount: type === 'deposit' ? parseNum(maturityAmount) || undefined : undefined,
       investKind: type === 'investment' ? investKind : undefined,
-      sips: type === 'investment' ? sips.map((s) => ({ name: s.name.trim() || name.trim(), amount: parseFloat(s.amount) || 0, day: validDay(s.day) ?? 0, last: s.last })).filter((s) => s.amount > 0 && s.day > 0) : undefined,
+      sips: type === 'investment' ? sips.map((s) => ({ name: s.name.trim() || name.trim(), amount: parseNum(s.amount) || 0, day: validDay(s.day) ?? 0, last: s.last })).filter((s) => s.amount > 0 && s.day > 0) : undefined,
       sipAmount: undefined,
       sipDay: undefined,
       sipLast: undefined,
-      goldGrams: type === 'gold' ? parseFloat(goldGrams) || undefined : undefined,
-      rewardPoints: isCard ? parseFloat(points) || undefined : undefined,
-      pointValue: isCard ? parseFloat(pointValue) || undefined : undefined,
+      goldGrams: type === 'gold' ? parseNum(goldGrams) || undefined : undefined,
+      rewardPoints: isCard ? parseNum(points) || undefined : undefined,
+      pointValue: isCard ? parseNum(pointValue) || undefined : undefined,
       remindDaysBefore: isCard ? remindCard : undefined,
-      creditLimit: isCard ? parseFloat(limit) || undefined : undefined,
+      creditLimit: isCard ? parseNum(limit) || undefined : undefined,
       billingDay: isCard ? bd : undefined,
       dueDay: isCard ? dd : undefined,
-      rewardRate: isCard ? parseFloat(reward) || undefined : undefined,
+      rewardRate: isCard ? parseNum(reward) || undefined : undefined,
       cardNetwork: isCard ? network : undefined,
       cardFinish: isCard ? finish : undefined,
       cardName: isCard ? cardName.trim() || undefined : undefined,
@@ -327,9 +328,9 @@ export default function AccountForm() {
             </View>
           </Row>
           <Field label="Owners (optional)" value={prop.owners} onChangeText={(v) => setProp({ ...prop, owners: v })} placeholder="e.g. Joint with Priya" />
-          {parseFloat(prop.purchasePrice) > 0 && parseFloat(balance) > 0 ? (
-            <Text style={{ color: parseFloat(balance) >= parseFloat(prop.purchasePrice) ? colors.success : colors.danger, fontWeight: '800' }}>
-              {parseFloat(balance) >= parseFloat(prop.purchasePrice) ? '▲' : '▼'} {Math.abs(Math.round(((parseFloat(balance) - parseFloat(prop.purchasePrice)) / parseFloat(prop.purchasePrice)) * 100))}% since you bought it
+          {parseNum(prop.purchasePrice) > 0 && parseNum(balance) > 0 ? (
+            <Text style={{ color: parseNum(balance) >= parseNum(prop.purchasePrice) ? colors.success : colors.danger, fontWeight: '800' }}>
+              {parseNum(balance) >= parseNum(prop.purchasePrice) ? '▲' : '▼'} {Math.abs(Math.round(((parseNum(balance) - parseNum(prop.purchasePrice)) / parseNum(prop.purchasePrice)) * 100))}% since you bought it
             </Text>
           ) : null}
           <Text style={styles.hint}>The current value above is what it’s worth today. These details also go into your Money Vault family file.</Text>

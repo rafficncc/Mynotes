@@ -1,3 +1,4 @@
+import { parseNum } from '../logic/money';
 import { getRandomValues, randomUUID } from 'expo-crypto';
 import { useMemo, useState } from 'react';
 import { Platform, Text, View } from 'react-native';
@@ -96,7 +97,7 @@ function Vault() {
       nominee: d.nominee.trim() || undefined,
       where: d.where.trim() || undefined,
       contact: d.contact.trim() || undefined,
-      value: parseFloat(d.value) || undefined,
+      value: parseNum(d.value) || undefined,
       detail: d.detail.trim(),
       extra: Object.fromEntries(Object.entries(d.extra).filter(([, v]) => v.trim())),
     };

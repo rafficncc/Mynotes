@@ -1,3 +1,4 @@
+import { parseNum } from '../logic/money';
 import { ask } from '../components/Dialog';
 import { router, useLocalSearchParams, useNavigation } from 'expo-router';
 import { useEffect, useState } from 'react';
@@ -36,9 +37,9 @@ export default function Emis() {
   const [remind, setRemind] = useState(3);
 
   const accounts = data.accounts.filter((a) => !a.archived && (kind === 'card_emi' ? a.type === 'credit_card' : kind === 'loan_emi' ? a.type === 'loan' || a.type === 'bank' : a.type !== 'credit_card'));
-  const p = parseFloat(principal) || 0;
-  const n = parseInt(months, 10) || 0;
-  const computed = p > 0 && n > 0 ? emiAmount(p, parseFloat(rate) || 0, n) : 0;
+  const p = parseNum(principal) || 0;
+  const n = Math.trunc(parseNum(months)) || 0;
+  const computed = p > 0 && n > 0 ? emiAmount(p, parseNum(rate) || 0, n) : 0;
 
   const edit = (e: EmiPlan) => {
     setEditing(e.id);
@@ -62,7 +63,7 @@ export default function Emis() {
   };
 
   const save = () => {
-    const m = parseFloat(monthly) || computed;
+    const m = parseNum(monthly) || computed;
     if (!name.trim()) return ask('Name the EMI', 'e.g. “iPhone on card”, “Home loan”');
     if (!n || !m) return ask('Enter the number of months and the loan amount or EMI amount');
     const existing = data.emis.find((e) => e.id === editing);
@@ -76,7 +77,7 @@ export default function Emis() {
       monthlyAmount: m,
       totalMonths: n,
       startDate,
-      interestRate: parseFloat(rate) || undefined,
+      interestRate: parseNum(rate) || undefined,
       remindDaysBefore: remind,
       lastPaid: existing?.lastPaid,
     });

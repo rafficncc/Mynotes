@@ -1,3 +1,4 @@
+import { DEFAULT_DAILY_HOUR } from '../logic/dailyNudge';
 import { ask } from '../components/Dialog';
 import { router } from 'expo-router';
 import { useMemo, useState } from 'react';
@@ -10,13 +11,16 @@ import { pinLength } from '../services/appLock';
 import { GoogleBackupPanel } from '../components/GoogleBackup';
 import { Button, Card, Chip, ChipRow, ListItem, Row, Screen, SectionTitle, styles } from '../components/ui';
 import { transactionsToCsv } from '../logic/csv';
-import { cycleLabel, currentCycleKey } from '../logic/dates';
+import { cycleLabel, currentCycleKey, toISODate } from '../logic/dates';
 import { CURRENCIES, currencyInfo } from '../logic/region';
 import { DEFAULT_REMINDER_HOUR, notificationsSupported, requestReminderPermission, syncReminders } from '../services/notifications';
 import { useAppData, useMoney } from '../store/hooks';
 import { useStore } from '../store/useStore';
 import { changeLanguage, LANGUAGES, t } from '../i18n';
 import { colors } from '../theme';
+import { openStoreListing } from '../services/review';
+import { photosForFile, savePhotosFromFile } from '../services/billPhotos';
+import { relinkPhotos } from '../logic/photos';
 import { getLangPref, getThemePref, setThemePref, type LangPref, type ThemePref } from '../theme/prefs';
 
 const DAYS = Array.from({ length: 28 }, (_, i) => i + 1);
@@ -60,7 +64,13 @@ export default function Settings() {
     return showAll || q ? list : list.slice(0, 8);
   }, [query, showAll]);
 
-  const today = new Date().toISOString().slice(0, 10);
+  const today = toISODate(new Date()); // local date, not UTC
+  const shareBackup = async () => {
+    const real = data.demo ? data.demo.backup : data;
+    const { photos, skipped } = await photosForFile(real);
+    await shareFile(`familyfin-backup-${today}.json`, JSON.stringify({ ...real, demo: undefined, google: undefined, app: 'FamilyFin', savedAt: new Date().toISOString(), photos }), 'application/json');
+    if (skipped) ask('Some photos were left out', `${skipped} bill photo${skipped === 1 ? ' was' : 's were'} too large for one file. Google Drive backup (Premium) keeps all photos.`);
+  };
   const shareFile = async (name: string, text: string, mime: string) => {
     try {
       await shareTextFile(name, text, mime);
@@ -77,7 +87,7 @@ export default function Settings() {
       return ask('Could not open the file');
     }
     if (!text) return;
-    let backup: AppData & { savedAt?: string };
+    let backup: AppData & { savedAt?: string; photos?: Record<string, string> };
     try {
       backup = JSON.parse(text);
     } catch {
@@ -86,7 +96,16 @@ export default function Settings() {
     if (!Array.isArray(backup?.accounts) || !Array.isArray(backup?.transactions)) return ask('Not a FamilyFin backup', 'Choose the .json file made with “Share backup file”.');
     ask('Restore this backup?', `${backup.transactions.length} transactions${backup.savedAt ? ` from ${backup.savedAt.slice(0, 10)}` : ''}. Everything on this phone will be replaced.`, [
       { text: 'Cancel', style: 'cancel' },
-      { text: 'Restore', style: 'destructive', onPress: () => { replaceAll({ ...backup, google: data.google }); router.replace('/'); } },
+      {
+        text: 'Restore',
+        style: 'destructive',
+        onPress: async () => {
+          const { photos, ...rest } = backup;
+          const found = await savePhotosFromFile(photos);
+          replaceAll(relinkPhotos({ ...rest, google: data.google }, found));
+          router.replace('/');
+        },
+      },
     ]);
   };
 
@@ -195,6 +214,20 @@ export default function Settings() {
         </Row>
         <Row>
           <View style={{ flex: 1 }}>
+            <Text style={styles.itemTitle}>Daily expense reminder</Text>
+            <Text style={styles.itemSub}>An evening nudge to add what you spent. Skipped on days you already added something.</Text>
+          </View>
+          <Switch value={s.dailyReminder !== false} onValueChange={(v) => updateSettings({ dailyReminder: v })} trackColor={{ true: colors.primary }} accessibilityLabel="Daily expense reminder" />
+        </Row>
+        {s.dailyReminder !== false ? (
+          <ChipRow>
+            {[19, 20, 21, 22].map((h) => (
+              <Chip key={h} label={`${h - 12} PM`} selected={(s.dailyReminderHour ?? DEFAULT_DAILY_HOUR) === h} onPress={() => updateSettings({ dailyReminderHour: h })} />
+            ))}
+          </ChipRow>
+        ) : null}
+        <Row>
+          <View style={{ flex: 1 }}>
             <Text style={styles.itemTitle}>Weekly summary</Text>
             <Text style={styles.itemSub}>Sunday evening: how much you spent this week vs last week.</Text>
           </View>
@@ -252,6 +285,7 @@ export default function Settings() {
       <SectionTitle title="Help" />
       <Card>
         <ListItem icon="map-outline" title="Replay the quick tour" subtitle="A 30-second walk through the app" onPress={() => { updateSettings({ tourPending: true }); router.navigate('/'); }} />
+        <ListItem icon="star-outline" title="Rate FamilyFin ⭐" subtitle="Enjoying it? A review on Google Play helps a lot" onPress={openStoreListing} />
         <ListItem icon="bug-outline" title="Report a bug" subtitle="Something not working? Tell us by email" onPress={() => router.push('/bug')} />
       </Card>
 
@@ -263,7 +297,7 @@ export default function Settings() {
         <Button title={`Import transactions (CSV)${s.premium ? '' : ' 💎'}`} variant="secondary" icon="cloud-download-outline" onPress={() => router.push('/import')} />
         <Button title="Export transactions (CSV)" variant="secondary" icon="download-outline" onPress={() => shareFile(`familyfin-transactions-${today}.csv`, transactionsToCsv(data), 'text/csv')} />
         <Text style={styles.hint}>Opens in Excel or Google Sheets. Good for tax time or your accountant.</Text>
-        <Button title="Share backup file (JSON)" variant="secondary" icon="share-outline" onPress={() => shareFile(`familyfin-backup-${today}.json`, JSON.stringify({ ...(data.demo ? data.demo.backup : data), demo: undefined, google: undefined, app: 'FamilyFin', savedAt: new Date().toISOString() }), 'application/json')} />
+        <Button title="Share backup file (JSON)" variant="secondary" icon="share-outline" onPress={shareBackup} />
         <Button title="Restore from backup file" variant="secondary" icon="folder-open-outline" onPress={restoreFromFile} />
         <Text style={styles.hint}>
           The backup file is a full copy of everything in FamilyFin. Keep it on Drive, email or WhatsApp. To move to a new phone without Google sign-in, install FamilyFin there and tap “Restore from backup file”.

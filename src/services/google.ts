@@ -1,7 +1,10 @@
 import { refreshAsync } from 'expo-auth-session';
 import Constants from 'expo-constants';
 import { Platform } from 'react-native';
+import { File } from 'expo-file-system';
+import { photoName, photoUris } from '../logic/photos';
 import type { AppData, GoogleAccount } from '../logic/types';
+import { photoDir } from './billPhotos';
 
 /**
  * Google sign-in + Google Drive backup.
@@ -86,6 +89,7 @@ export async function backupToDrive(token: string, data: AppData): Promise<strin
       body,
     });
   }
+  await backupPhotosToDrive(token, data);
   return new Date().toISOString();
 }
 
@@ -95,4 +99,64 @@ export async function restoreFromDrive(token: string): Promise<{ data: AppData; 
   const res = await driveRequest(token, `https://www.googleapis.com/drive/v3/files/${existing.id}?alt=media`);
   const data = (await res.json()) as AppData & { savedAt?: string };
   return { data, savedAt: data.savedAt ?? existing.modifiedTime };
+}
+
+/* ------------------------------ photos ------------------------------ */
+// Each photo is its own file in the app's hidden Drive folder, uploaded once (file names never change).
+
+async function drivePhotos(token: string): Promise<Record<string, string>> {
+  const out: Record<string, string> = {};
+  let page = '';
+  do {
+    const q = encodeURIComponent("name contains 'photo-'");
+    const res = await driveRequest(token, `https://www.googleapis.com/drive/v3/files?spaces=appDataFolder&q=${q}&pageSize=1000&fields=nextPageToken,files(id,name)${page ? `&pageToken=${page}` : ''}`);
+    const body = (await res.json()) as { nextPageToken?: string; files: { id: string; name: string }[] };
+    for (const f of body.files) out[f.name.replace(/^photo-/, '')] = f.id;
+    page = body.nextPageToken ?? '';
+  } while (page);
+  return out;
+}
+
+/** Uploads photos not yet on Drive. shortcut: photos of deleted entries stay on Drive; clean up if storage becomes a concern. */
+export async function backupPhotosToDrive(token: string, d: Pick<AppData, 'transactions' | 'trash' | 'accounts'>) {
+  if (Platform.OS === 'web') return;
+  const have = await drivePhotos(token);
+  for (const uri of photoUris(d)) {
+    const name = photoName(uri);
+    const file = new File(uri);
+    if (have[name] || !file.exists) continue;
+    const res = await driveRequest(token, 'https://www.googleapis.com/drive/v3/files?fields=id', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ name: `photo-${name}`, parents: ['appDataFolder'] }),
+    });
+    const { id } = (await res.json()) as { id: string };
+    const up = await file.upload(`https://www.googleapis.com/upload/drive/v3/files/${id}?uploadType=media`, {
+      httpMethod: 'PATCH',
+      headers: { Authorization: `Bearer ${token}`, 'Content-Type': 'image/jpeg' },
+    });
+    if (up.status >= 300) throw new Error(`Google Drive error (${up.status}).`);
+  }
+}
+
+/** Downloads the backup's photos to this phone. Returns file name → new uri, for relinkPhotos. */
+export async function restorePhotosFromDrive(token: string, d: Pick<AppData, 'transactions' | 'trash' | 'accounts'>) {
+  const found: Record<string, string> = {};
+  if (Platform.OS === 'web') return found;
+  const have = await drivePhotos(token);
+  const dir = photoDir();
+  for (const uri of photoUris(d)) {
+    const name = photoName(uri);
+    if (!have[name]) continue;
+    try {
+      const f = await File.downloadFileAsync(`https://www.googleapis.com/drive/v3/files/${have[name]}?alt=media`, new File(dir, name), {
+        headers: { Authorization: `Bearer ${token}` },
+        idempotent: true,
+      });
+      found[name] = f.uri;
+    } catch {
+      // One missing photo should not stop the restore.
+    }
+  }
+  return found;
 }

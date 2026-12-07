@@ -1,3 +1,4 @@
+import { parseNum } from '../logic/money';
 import { router } from 'expo-router';
 import { useState } from 'react';
 import { Text } from 'react-native';
@@ -42,7 +43,7 @@ export function LendForm({ kind, setKind, person, setPerson, amount, setAmount, 
   const out = isOut(kind);
 
   const save = () => {
-    const amt = parseFloat(amount);
+    const amt = parseNum(amount);
     if (!person.trim()) return ask('Who is it?', 'Enter the person’s name.');
     if (!amt || amt <= 0) return ask('Enter the amount');
     if (!accountId) return ask(out ? 'Choose the account you paid from' : 'Choose the account you received the money in');

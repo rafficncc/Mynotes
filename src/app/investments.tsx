@@ -1,3 +1,4 @@
+import { parseNum } from '../logic/money';
 import { premiumOnly } from '../components/PremiumGate';
 import { router } from 'expo-router';
 import { useState } from 'react';
@@ -27,7 +28,7 @@ function Investments() {
 
   // Re-values gold: sets the value to grams × today's price, keeping recorded transactions.
   const revalueGold = () => {
-    const price = parseFloat(goldPrice);
+    const price = parseNum(goldPrice);
     if (!price) return ask('Enter today’s price per gram');
     for (const a of gold) {
       if (!a.goldGrams) continue;

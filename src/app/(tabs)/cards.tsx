@@ -1,3 +1,4 @@
+import { parseNum } from '../../logic/money';
 import { router } from 'expo-router';
 import { useMemo, useState } from 'react';
 import { Text, View } from 'react-native';
@@ -53,7 +54,7 @@ export default function SmartCard() {
   const cards = allCards.filter(isCreditCardConfigured);
   const missing = allCards.filter((a) => !isCreditCardConfigured(a));
   const purchaseDate = addDays(on, whenDays);
-  const amt = parseFloat(amount) || 0;
+  const amt = parseNum(amount) || 0;
 
   const recs = useMemo(() => recommendCards(cards, balances, purchaseDate, amt), [cards, balances, whenDays, amt]); // eslint-disable-line react-hooks/exhaustive-deps
   // Today's ranking (no amount): the winner is free, the rest of the ranking is Premium.

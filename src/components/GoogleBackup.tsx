@@ -5,7 +5,8 @@ import { useEffect, useState } from 'react';
 import { router } from 'expo-router';
 import { ActivityIndicator, Switch, Text, View } from 'react-native';
 import { formatDate, toISODate } from '../logic/dates';
-import { backupDue, backupToDrive, fetchGoogleProfile, freshGoogle, GOOGLE_SCOPES, googleConfigured, googleIds, restoreFromDrive, tokenValid } from '../services/google';
+import { backupDue, backupToDrive, fetchGoogleProfile, freshGoogle, GOOGLE_SCOPES, googleConfigured, googleIds, restoreFromDrive, restorePhotosFromDrive, tokenValid } from '../services/google';
+import { relinkPhotos } from '../logic/photos';
 import { useAppData } from '../store/hooks';
 import { selectData, useStore } from '../store/useStore';
 import { colors } from '../theme';
@@ -151,8 +152,12 @@ export function GoogleBackupPanel() {
         {
           text: 'Restore',
           style: 'destructive',
-          onPress: () => {
-            replaceAll({ ...found.data, google });
+          onPress: async () => {
+            setBusy('restore');
+            // Photos are downloaded only once the user has said yes.
+            const photos = await restorePhotosFromDrive(g.accessToken, found.data).catch(() => ({}));
+            replaceAll(relinkPhotos({ ...found.data, google }, photos));
+            setBusy(null);
           },
         },
       ]);

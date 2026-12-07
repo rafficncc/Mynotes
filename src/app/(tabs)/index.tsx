@@ -1,6 +1,6 @@
 import { useOfferLeft, WelcomeOfferCard } from '../../components/WelcomeOffer';
 import { router, type Href } from 'expo-router';
-import { useMemo } from 'react';
+import { useMemo, useState } from 'react';
 import { ScrollView, Text, useWindowDimensions, View } from 'react-native';
 import { Pressable } from '../../components/Tap';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
@@ -8,7 +8,7 @@ import { GradientBg, HERO } from '../../components/GradientBg';
 import { Breathe, CountUp, Grow, Stagger } from '../../components/Motion';
 import { AreaChart, BarChart } from '../../components/charts';
 import { ask } from '../../components/Dialog';
-import { Icon, Row } from '../../components/ui';
+import { Icon, Row, type IconName } from '../../components/ui';
 import { t } from '../../i18n';
 import { expenses, inMonth, incomes, monthlyTotals, spendByCategory, sum } from '../../logic/analytics';
 import { computeBalances, computeNetWorth } from '../../logic/balances';
@@ -41,7 +41,17 @@ const L = isDark
 const card = { backgroundColor: colors.card, borderRadius: 16, borderWidth: 1, borderColor: isDark ? colors.border : '#ECE8DE' } as const;
 const goldTop = { borderTopWidth: 2, borderTopColor: GOLD } as const;
 
+// Tapping + on Home opens this menu (no long-press).
+const ADD_MENU: { label: string; icon: IconName; color: string; href: Href }[] = [
+  { label: 'Expense', icon: 'remove', color: '#D9534F', href: '/add?type=expense' },
+  { label: 'Income', icon: 'add', color: '#2E9E6A', href: '/add?type=income' },
+  { label: 'Transfer', icon: 'swap-horizontal', color: '#3B7DD8', href: '/add?type=transfer' },
+  { label: 'Scan a bill', icon: 'scan-outline', color: '#8A5CD0', href: '/scan' },
+  { label: 'Account', icon: 'wallet-outline', color: GOLD, href: '/account-form' },
+];
+
 export default function Home() {
+  const [addOpen, setAddOpen] = useState(false);
   const data = useAppData();
   const updateSettings = useStore((s) => s.updateSettings);
   const balances = useBalances();
@@ -447,11 +457,34 @@ export default function Home() {
           </Pressable>
         </Stagger>
       </ScrollView>
+      {addOpen ? (
+        <Pressable
+          accessibilityRole="button"
+          accessibilityLabel="Close add menu"
+          onPress={() => setAddOpen(false)}
+          style={{ position: 'absolute', top: 0, left: 0, right: 0, bottom: 0, backgroundColor: '#000000AA', alignItems: 'flex-end', justifyContent: 'flex-end', paddingRight: 20, paddingBottom: 96 }}
+        >
+          {ADD_MENU.map((m) => (
+            <Pressable
+              key={m.label}
+              accessibilityRole="button"
+              accessibilityLabel={m.label}
+              onPress={() => { setAddOpen(false); router.push(m.href); }}
+              style={{ flexDirection: 'row', alignItems: 'center', gap: 10, backgroundColor: '#fff', borderRadius: 24, paddingVertical: 10, paddingHorizontal: 16, marginTop: 10, elevation: 3 }}
+            >
+              <Text style={{ color: '#0E4D64', fontWeight: '700', fontSize: 15 }}>{t(m.label)}</Text>
+              <View style={{ width: 32, height: 32, borderRadius: 16, backgroundColor: m.color, alignItems: 'center', justifyContent: 'center' }}>
+                <Icon name={m.icon} size={18} color="#fff" />
+              </View>
+            </Pressable>
+          ))}
+        </Pressable>
+      ) : null}
       <Breathe style={{ position: 'absolute', right: 20, bottom: 24 }}>
         <Pressable
           accessibilityRole="button"
-          accessibilityLabel="Add transaction"
-          onPress={() => router.push('/add')}
+          accessibilityLabel={addOpen ? 'Close add menu' : 'Add'}
+          onPress={() => setAddOpen((o) => !o)}
           style={{
             backgroundColor: '#0E4D64',
             borderWidth: 2,
@@ -468,7 +501,7 @@ export default function Home() {
             shadowOffset: { width: 0, height: 3 },
           }}
         >
-          <Icon name="add" size={30} color={GOLD_LIGHT} />
+          <Icon name={addOpen ? 'close' : 'add'} size={30} color={GOLD_LIGHT} />
         </Pressable>
       </Breathe>
     </View>

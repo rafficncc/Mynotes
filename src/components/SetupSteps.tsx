@@ -1,3 +1,4 @@
+import { parseNum } from '../logic/money';
 import { router } from 'expo-router';
 import { useState } from 'react';
 import { Text, View } from 'react-native';
@@ -34,30 +35,30 @@ export function SetupSteps({ onDone }: { onDone: () => void }) {
 
   const saveAndNext = () => {
     if (step === 'salary' && bankName.trim()) {
-      store.addAccount({ name: bankName.trim(), type: 'bank', openingBalance: parseFloat(bankBalance) || 0 });
+      store.addAccount({ name: bankName.trim(), type: 'bank', openingBalance: parseNum(bankBalance) || 0 });
     }
     if (step === 'payday') store.updateSettings({ cycleStartDay: payday });
-    if (step === 'cash' && parseFloat(cash)) {
+    if (step === 'cash' && parseNum(cash)) {
       const c = store.accounts.find((a) => a.type === 'cash');
-      if (c) store.updateAccount(c.id, { openingBalance: parseFloat(cash) });
-      else store.addAccount({ name: 'Cash', type: 'cash', openingBalance: parseFloat(cash) });
+      if (c) store.updateAccount(c.id, { openingBalance: parseNum(cash) });
+      else store.addAccount({ name: 'Cash', type: 'cash', openingBalance: parseNum(cash) });
     }
-    if (step === 'rent' && parseFloat(rent)) {
-      const day = Math.min(28, Math.max(1, parseInt(rentDay, 10) || 1));
+    if (step === 'rent' && parseNum(rent)) {
+      const day = Math.min(28, Math.max(1, Math.trunc(parseNum(rentDay)) || 1));
       const now = new Date();
-      store.saveBill({ name: 'House rent', type: 'rent', amount: parseFloat(rent), frequency: 'monthly', dueDate: toISODate(new Date(now.getFullYear(), now.getMonth(), day)), remindDaysBefore: 3, categoryId: 'rent' });
+      store.saveBill({ name: 'House rent', type: 'rent', amount: parseNum(rent), frequency: 'monthly', dueDate: toISODate(new Date(now.getFullYear(), now.getMonth(), day)), remindDaysBefore: 3, categoryId: 'rent' });
     }
-    if (step === 'rent' && parseFloat(fees)) {
-      const day = Math.min(28, Math.max(1, parseInt(feesDay, 10) || 1));
+    if (step === 'rent' && parseNum(fees)) {
+      const day = Math.min(28, Math.max(1, Math.trunc(parseNum(feesDay)) || 1));
       const now = new Date();
-      store.saveBill({ name: 'School fees', type: 'school', amount: parseFloat(fees), frequency: 'monthly', dueDate: toISODate(new Date(now.getFullYear(), now.getMonth(), day)), remindDaysBefore: 3, categoryId: 'education' });
+      store.saveBill({ name: 'School fees', type: 'school', amount: parseNum(fees), frequency: 'monthly', dueDate: toISODate(new Date(now.getFullYear(), now.getMonth(), day)), remindDaysBefore: 3, categoryId: 'education' });
     }
     next();
   };
 
   const addCard = () => {
-    const b = parseInt(card.billingDay, 10);
-    const d = parseInt(card.dueDay, 10);
+    const b = Math.trunc(parseNum(card.billingDay));
+    const d = Math.trunc(parseNum(card.dueDay));
     if (!card.name.trim() || !(b >= 1 && b <= 31) || !(d >= 1 && d <= 31)) return ask('Enter the card name, billing day and due day (1–31)', 'They are printed on your card statement.');
     if (accountLimitReached(store.accounts, 'credit_card', store.settings.premium)) {
       return ask('Free plan limit reached', `The free plan includes ${FREE_PER_CATEGORY} credit cards. Upgrade to Premium to add more.`, [
@@ -65,7 +66,7 @@ export function SetupSteps({ onDone }: { onDone: () => void }) {
         { text: 'See Premium', onPress: () => router.push('/premium') },
       ]);
     }
-    store.addAccount({ name: card.name.trim(), type: 'credit_card', billingDay: b, dueDay: d, creditLimit: parseFloat(card.limit) || undefined, openingBalance: -(parseFloat(card.outstanding) || 0), remindDaysBefore: 5 });
+    store.addAccount({ name: card.name.trim(), type: 'credit_card', billingDay: b, dueDay: d, creditLimit: parseNum(card.limit) || undefined, openingBalance: -(parseNum(card.outstanding) || 0), remindDaysBefore: 5 });
     setCards([...cards, card.name.trim()]);
     setCard({ name: '', billingDay: '', dueDay: '', limit: '', outstanding: '' });
   };

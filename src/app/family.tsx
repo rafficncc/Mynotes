@@ -7,7 +7,7 @@ import { Button, Card, Chip, ChipRow, Field, Icon, ProgressBar, Row, Screen, Sec
 import { expenses, inMonth } from '../logic/analytics';
 import { formatDate, toISODate } from '../logic/dates';
 import { makeInvite, makeUpdate, newGroupCode, parseInvite, parseUpdate } from '../logic/familySync';
-import { uid } from '../logic/money';
+import { uid, parseNum } from '../logic/money';
 import { useAppData, useCycle, useMoney } from '../store/hooks';
 import { useStore } from '../store/useStore';
 import { colors } from '../theme';
@@ -54,7 +54,7 @@ function Family() {
   };
   const save = () => {
     if (!name.trim()) return ask('Enter a name');
-    const patch = { name: name.trim(), relation: relation.trim() || 'Family', budget: parseFloat(budget) || undefined };
+    const patch = { name: name.trim(), relation: relation.trim() || 'Family', budget: parseNum(budget) || undefined };
     if (editing) updateMember(editing, patch);
     else addMember(patch);
     reset();

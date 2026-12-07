@@ -5,7 +5,7 @@ import { DateField } from '../components/DateField';
 import { ask } from '../components/Dialog';
 import { Button, Card, Chip, ChipRow, Field, Icon, Row, Screen, SectionTitle, Stat, styles } from '../components/ui';
 import { formatDate, toISODate } from '../logic/dates';
-import { formatMoney } from '../logic/money';
+import { formatMoney, parseNum } from '../logic/money';
 import { lastRate, remittanceStats } from '../logic/money2';
 import { currencyInfo } from '../logic/region';
 import { canPayFrom, ledgerAccountId } from '../logic/balances';
@@ -36,15 +36,15 @@ function Remittance() {
   );
   const year = new Date().getFullYear().toString();
   const stats = remittanceStats(list.filter((t) => t.date.startsWith(year)));
-  const s = parseFloat(sent) || 0;
-  const r = parseFloat(rate) || 0;
+  const s = parseNum(sent) || 0;
+  const r = parseNum(rate) || 0;
   const received = Math.round(s * r * 100) / 100;
   const toInfo = currencyInfo(to);
   const fmtTo = (n: number) => formatMoney(n, toInfo.symbol, toInfo.locale);
 
   const save = () => {
     if (!s || !r) return ask('Enter the amount sent and the exchange rate');
-    const f = parseFloat(fee) || 0;
+    const f = parseNum(fee) || 0;
     addTransaction({
       type: 'expense',
       categoryId: 'remittance',
@@ -106,7 +106,7 @@ function Remittance() {
               <View style={{ backgroundColor: colors.successSoft, borderRadius: 14, padding: 12, gap: 2 }}>
                 <Text style={{ color: colors.muted, fontSize: 12 }}>Your family receives</Text>
                 <Text style={{ color: colors.success, fontSize: 24, fontWeight: '900' }}>{fmtTo(received)}</Text>
-                <Text style={{ color: colors.muted, fontSize: 12 }}>You pay {money(s + (parseFloat(fee) || 0))} including the fee</Text>
+                <Text style={{ color: colors.muted, fontSize: 12 }}>You pay {money(s + (parseNum(fee) || 0))} including the fee</Text>
               </View>
             ) : null}
 

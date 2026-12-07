@@ -1,3 +1,4 @@
+import { parseNum } from '../../logic/money';
 import { router, useLocalSearchParams } from 'expo-router';
 import { useMemo, useState } from 'react';
 import { FlatList, Modal, ScrollView, Text, TextInput, View } from 'react-native';
@@ -669,7 +670,7 @@ const GROUP_LIMIT = 8;
 /** One sheet for the extra filters: categories, who spent, amount range, with a bill photo. */
 function FilterSheet({ visible, value, onChange, onClose, categories, members, shown }: { visible: boolean; value: TxnFilter; onChange: (f: TxnFilter) => void; onClose: () => void; categories: { id: string; name: string; icon: string; color: string }[]; members: { id: string; name: string }[]; shown: number }) {
   const toggle = (list: string[], id: string) => (list.includes(id) ? list.filter((x) => x !== id) : [...list, id]);
-  const num = (v: string) => (v.trim() ? Number(v.replace(/[^0-9.]/g, '')) || undefined : undefined);
+  const num = (v: string) => (v.trim() ? parseNum(v) || undefined : undefined);
   return (
     <Modal visible={visible} transparent animationType="slide" onRequestClose={onClose}>
       <Pressable noFeedback style={{ flex: 1, backgroundColor: '#0007' }} onPress={onClose} accessibilityLabel="Close" />

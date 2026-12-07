@@ -1,3 +1,4 @@
+import { parseNum } from '../logic/money';
 import { router, useNavigation } from 'expo-router';
 import { useEffect, useMemo, useState } from 'react';
 import { Text, View } from 'react-native';
@@ -36,7 +37,7 @@ export default function Split() {
   const [date, setDate] = useState(toISODate(new Date()));
   useEffect(() => navigation.setOptions({ headerRight: adding ? undefined : () => <HeaderAdd label="Add a shared bill" onPress={() => setAdding(true)} /> }), [navigation, adding]);
 
-  const amt = parseFloat(total) || 0;
+  const amt = parseNum(total) || 0;
   const names = [...new Set([...people.map((p) => p.person), ...withWho])];
   const share = withWho.length ? splitEqually(amt, withWho) : null;
 

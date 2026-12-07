@@ -33,3 +33,20 @@ export function uid(): string {
   counter = (counter + 1) % 1000;
   return `${Date.now().toString(36)}${counter.toString(36)}${Math.random().toString(36).slice(2, 7)}`;
 }
+
+/**
+ * Reads a number the user typed. Drop-in for parseFloat (NaN when empty) that also accepts
+ * Arabic digits (١٢٠), "1,200" / "1,20,000" (thousands) and "12,50" (decimal comma).
+ */
+export function parseNum(raw: string | null | undefined): number {
+  if (raw == null) return NaN;
+  let s = String(raw)
+    .replace(/[٠-٩]/g, (d) => String(d.charCodeAt(0) - 0x660))
+    .replace(/[۰-۹]/g, (d) => String(d.charCodeAt(0) - 0x6f0))
+    .replace(/٫/g, '.')
+    .replace(/[٬\s'_]/g, '');
+  if (s.includes('.')) s = s.replace(/,/g, ''); // 1,234.50
+  else if (/^-?\d{1,3}(,\d{2,3})*,\d{3}$/.test(s)) s = s.replace(/,/g, ''); // 1,200 · 1,20,000
+  else s = s.replace(',', '.'); // 12,50
+  return parseFloat(s);
+}

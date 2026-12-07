@@ -1,3 +1,4 @@
+import { parseNum } from '../logic/money';
 import { router } from 'expo-router';
 import { useState } from 'react';
 import { Text, View } from 'react-native';
@@ -40,15 +41,15 @@ export default function Emergency() {
     .slice(0, 20);
 
   const topUp = () => {
-    const amt = parseFloat(amount);
+    const amt = parseNum(amount);
     if (!amt || !into || !fromId) return ask('Enter an amount and choose where it comes from');
     addTransaction({ type: 'transfer', amount: amt, date: toISODate(new Date()), accountId: fromId, toAccountId: into.id, note: 'Emergency fund top-up' });
     notifyBalance(into.id, `Added ${money(amt)} to your emergency fund`);
     setAmount('');
   };
   const saveAuto = () => {
-    const amt = parseFloat(autoAmt);
-    const day = parseInt(autoDay, 10);
+    const amt = parseNum(autoAmt);
+    const day = Math.trunc(parseNum(autoDay));
     if (!amt || !(day >= 1 && day <= 31) || !into || !fromId) return ask('Enter the monthly amount and a day from 1 to 31');
     // Start next month (or this month if the day is still ahead), so nothing is back-filled today.
     const now = new Date();

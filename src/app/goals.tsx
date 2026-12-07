@@ -1,3 +1,4 @@
+import { parseNum } from '../logic/money';
 import { useNavigation } from 'expo-router';
 import { ask } from '../components/Dialog';
 import { useEffect, useState } from 'react';
@@ -50,14 +51,14 @@ export default function Goals() {
     setToAccountId(g.toAccountId ?? '');
   };
   const saveAuto = () => {
-    const amt = parseFloat(autoAmount) || undefined;
-    const day = Math.min(28, Math.max(1, parseInt(autoDay, 10) || 1));
+    const amt = parseNum(autoAmount) || undefined;
+    const day = Math.min(28, Math.max(1, Math.trunc(parseNum(autoDay)) || 1));
     updateGoal(autoFor!, { autoAmount: amt, autoDay: amt ? day : undefined, fromAccountId: fromAccountId || undefined, toAccountId: toAccountId || undefined });
     setAutoFor(null);
   };
 
   const add = () => {
-    const t = parseFloat(target);
+    const t = parseNum(target);
     if (!name.trim() || !t) return ask('Enter a goal name and target amount');
     addGoal({ name: name.trim(), target: t, saved: 0, deadline: deadline || undefined });
     setName('');

@@ -381,6 +381,9 @@ export interface Settings {
   useBiometrics?: boolean;
   hideAmounts?: boolean;
   weeklySummary?: boolean;
+  /** Evening reminder to add the day's expenses (on unless turned off) and its hour. */
+  dailyReminder?: boolean;
+  dailyReminderHour?: number;
   /** Tips the user has dismissed (tutorial cards). */
   seenTips?: string[];
   /** If the user always pays card bills in full, using credit cards is "free float" and the app can recommend it. */
@@ -409,6 +412,8 @@ export interface Settings {
   trialOfferSeen?: boolean;
   /** When the one-time 24-hour welcome offer started (first app open), ISO time. */
   welcomeOfferStart?: string;
+  /** When the in-app review popup was requested (max 3, 60 days apart). */
+  reviewAsks?: string[];
   welcomeOfferHidden?: boolean;
   /** The "Try demo" card on Home was closed */
   demoCardHidden?: boolean;

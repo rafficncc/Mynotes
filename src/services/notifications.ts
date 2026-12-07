@@ -6,12 +6,13 @@ import { AndroidImportance } from 'expo-notifications';
 import { Platform } from 'react-native';
 import { upcomingReminders } from '../logic/actions';
 import { weeklySummary } from '../logic/reports';
+import { dailyNudges } from '../logic/dailyNudge';
 import { currentCycleKey, cycleBounds, shiftMonthKey } from '../logic/dates';
 import type { AppData } from '../logic/types';
 
 export const DEFAULT_REMINDER_HOUR = 9;
 const LATE_KEY = 'familyfin-late-reminders';
-const MAX_SCHEDULED = 60; // iOS allows 64 pending local notifications
+const MAX_SCHEDULED = 57; // iOS allows 64 pending local notifications; leaves room for summaries and 3 daily reminders
 
 let handlerSet = false;
 function ensureHandler() {
@@ -73,6 +74,15 @@ export async function syncReminders(data: AppData, money: (n: number) => string)
     if (++count >= MAX_SCHEDULED) break;
   }
   await AsyncStorage.setItem(LATE_KEY, JSON.stringify(late)).catch(() => undefined);
+  // Evening reminder to add the day's spending; today's is dropped once something is added for today.
+  if (data.settings.dailyReminder !== false) {
+    for (const n of dailyNudges(data.transactions.map((t) => t.date), new Date(), data.settings.dailyReminderHour)) {
+      await Notifications.scheduleNotificationAsync({
+        content: { title: n.title, body: n.body, data: { route: '/add?type=expense' } },
+        trigger: { type: Notifications.SchedulableTriggerInputTypes.DATE, date: n.at, channelId: 'reminders' },
+      });
+    }
+  }
   // Weekly summary every Sunday 7 PM. Re-scheduled on every data change, so the numbers stay current.
   if (data.settings.weeklySummary !== false) {
     const sunday = new Date();

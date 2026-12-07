@@ -1,3 +1,4 @@
+import { parseNum } from '../logic/money';
 import { BankBadge } from '../components/BankBadge';
 import { bankOf } from '../logic/banks';
 import { ask } from '../components/Dialog';
@@ -104,6 +105,14 @@ export default function AddTransaction() {
   const [catAuto, setCatAuto] = useState(false);
   const [accTouched, setAccTouched] = useState(!!(existing || params.accountId || params.to || bill?.accountId || emi || receipt?.payment));
   const [sheet, setSheet] = useState<null | 'category' | 'account' | 'to' | 'member'>(null);
+  // After "New account" from the picker, select the account the user just created.
+  const [awaitNew, setAwaitNew] = useState<null | { slot: 'account' | 'to'; known: string[] }>(null);
+  const created = awaitNew ? store.accounts.find((a) => !awaitNew.known.includes(a.id)) : undefined;
+  if (awaitNew && created) {
+    setAwaitNew(null);
+    if (awaitNew.slot === 'to') setToAccountId(created.id);
+    else { setAccountId(created.id); setAccTouched(true); }
+  }
   const [shopFocus, setShopFocus] = useState(false);
   // After saving a new entry: a short celebration with the streak, today's total and the budget left.
   const [done, setDone] = useState<null | { amount: number; type: TxnType; cat?: { name: string; icon: string; color: string }; streak: number; today: number; left: number | null; limit: number; alert: 80 | 100 | null; pct: number }>(null);
@@ -115,9 +124,9 @@ export default function AddTransaction() {
     navigation.setOptions({ title: existing ? t('Edit transaction') : bill ? `Pay ${bill.name}` : emi ? `Pay ${emi.name} EMI` : receipt ? 'Scanned bill' : 'Add transaction' });
   }, [navigation, existing, bill, emi, receipt]);
 
-  const fxAmt = parseFloat(fxAmount) || 0;
-  const fxR = parseFloat(fxRate) || 0;
-  const amt = fxOn ? Math.round(fxAmt * fxR * 100) / 100 : parseFloat(amount) || 0;
+  const fxAmt = parseNum(fxAmount) || 0;
+  const fxR = parseNum(fxRate) || 0;
+  const amt = fxOn ? Math.round(fxAmt * fxR * 100) / 100 : parseNum(amount) || 0;
   const people = useMemo(() => personBalances(store.transactions).map((p) => p.person), [store.transactions]);
   const categories = store.categories.filter((c) => (type === 'income' ? c.kind === 'income' : c.kind !== 'income'));
 
@@ -223,7 +232,7 @@ export default function AddTransaction() {
     // Credit card purchase converted to EMI
     const isCard = store.accounts.find((a) => a.id === accountId)?.type === 'credit_card';
     if (type === 'expense' && isCard && emiOn) {
-      const rate = parseFloat(emiRate) || 0;
+      const rate = parseNum(emiRate) || 0;
       const start = addDays(parseDate(date), 30);
       store.saveEmi({
         id: existingEmi?.id,
@@ -633,8 +642,8 @@ export default function AddTransaction() {
                     <Field label="Interest rate % per year (0 for no-cost EMI)" value={emiRate} onChangeText={setEmiRate} keyboardType="decimal-pad" />
                     {amt > 0 ? (
                       <Text style={[styles.insightText, { color: colors.success, fontWeight: '700' }]}>
-                        {money(emiAmount(amt, parseFloat(emiRate) || 0, emiMonths))} × {emiMonths} months
-                        {(parseFloat(emiRate) || 0) > 0 ? ` · interest ${money(emiAmount(amt, parseFloat(emiRate) || 0, emiMonths) * emiMonths - amt)}` : ''}
+                        {money(emiAmount(amt, parseNum(emiRate) || 0, emiMonths))} × {emiMonths} months
+                        {(parseNum(emiRate) || 0) > 0 ? ` · interest ${money(emiAmount(amt, parseNum(emiRate) || 0, emiMonths) * emiMonths - amt)}` : ''}
                       </Text>
                     ) : null}
                   </>
@@ -674,10 +683,17 @@ export default function AddTransaction() {
         visible={sheet === 'account' || sheet === 'to'}
         title={sheet === 'to' ? t('To') : type === 'transfer' ? 'From' : type === 'income' ? 'Into' : 'Paid with'}
         onClose={() => setSheet(null)}
-        items={choosable(sheet === 'to' ? toAccountId : accountId, sheet === 'to' ? accountId : undefined).map((a) => ({ key: a.id, label: a.name, icon: ACCOUNT_TYPE_ICON[a.type], sub: money(balances[a.id] ?? 0) }))}
+        items={[
+          ...choosable(sheet === 'to' ? toAccountId : accountId, sheet === 'to' ? accountId : undefined).map((a) => ({ key: a.id, label: a.name, icon: ACCOUNT_TYPE_ICON[a.type], sub: money(balances[a.id] ?? 0) })),
+          { key: NEW_ACCOUNT, label: t('Add new account'), icon: 'add-circle', dashed: true },
+        ]}
         selected={sheet === 'to' ? toAccountId : accountId}
-        onPick={(id) => { if (sheet === 'to') setToAccountId(id); else { setAccountId(id); setAccTouched(true); } setSheet(null); }}
-        footer={<Chip label="New account" icon="add" onPress={() => { setSheet(null); router.push('/account-form'); }} />}
+        onPick={(id) => {
+          if (id === NEW_ACCOUNT) { setAwaitNew({ slot: sheet === 'to' ? 'to' : 'account', known: store.accounts.map((a) => a.id) }); router.push('/account-form'); }
+          else if (sheet === 'to') setToAccountId(id);
+          else { setAccountId(id); setAccTouched(true); }
+          setSheet(null);
+        }}
       />
       <Sheet
         visible={sheet === 'member'}
@@ -811,7 +827,9 @@ function FormRow({ label, value, icon, color, badge, account, onPress }: { label
 }
 
 /** Bottom sheet with a 3-column grid of choices. */
-function Sheet({ visible, title, items, selected, onPick, onClose, footer }: { visible: boolean; title: string; items: { key: string; label: string; icon: string; color?: string; sub?: string }[]; selected: string; onPick: (key: string) => void; onClose: () => void; footer?: ReactNode }) {
+const NEW_ACCOUNT = '__new_account';
+
+function Sheet({ visible, title, items, selected, onPick, onClose, footer }: { visible: boolean; title: string; items: { key: string; label: string; icon: string; color?: string; sub?: string; dashed?: boolean }[]; selected: string; onPick: (key: string) => void; onClose: () => void; footer?: ReactNode }) {
   return (
     <Modal visible={visible} transparent animationType="slide" onRequestClose={onClose}>
       <Pressable noFeedback style={{ flex: 1, backgroundColor: '#0007' }} onPress={onClose} accessibilityLabel="Close" />
@@ -826,7 +844,7 @@ function Sheet({ visible, title, items, selected, onPick, onClose, footer }: { v
           {items.map((x) => {
             const on = x.key === selected;
             return (
-              <Pressable key={x.key || 'none'} onPress={() => onPick(x.key)} accessibilityRole="button" accessibilityState={{ selected: on }} style={{ width: '31.5%', minHeight: 78, borderRadius: 14, borderWidth: 1.5, borderColor: on ? colors.primary : colors.border, backgroundColor: on ? colors.primarySoft : colors.bg, alignItems: 'center', justifyContent: 'center', padding: 8, gap: 4 }}>
+              <Pressable key={x.key || 'none'} onPress={() => onPick(x.key)} accessibilityRole="button" accessibilityState={{ selected: on }} style={{ width: '31.5%', minHeight: 78, borderRadius: 14, borderWidth: 1.5, borderStyle: x.dashed ? 'dashed' : 'solid', borderColor: on || x.dashed ? colors.primary : colors.border, backgroundColor: on ? colors.primarySoft : colors.bg, alignItems: 'center', justifyContent: 'center', padding: 8, gap: 4 }}>
                 <Icon name={x.icon} size={20} color={x.color ?? colors.primary} />
                 <Text style={{ color: colors.text, fontSize: 12, fontWeight: '700', textAlign: 'center' }} numberOfLines={2}>{x.label}</Text>
                 {x.sub ? <Text style={{ color: colors.muted, fontSize: 10 }} numberOfLines={1}>{x.sub}</Text> : null}

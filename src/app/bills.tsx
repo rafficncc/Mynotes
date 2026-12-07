@@ -1,3 +1,4 @@
+import { parseNum } from '../logic/money';
 import { ask } from '../components/Dialog';
 import { router, useLocalSearchParams, useNavigation } from 'expo-router';
 import { useEffect, useMemo, useState } from 'react';
@@ -120,7 +121,7 @@ export default function Bills() {
   };
 
   const save = () => {
-    const amt = parseFloat(amount);
+    const amt = parseNum(amount);
     if (!amt || amt <= 0) return ask('Enter the bill amount');
     if (!dueDate) return ask('Pick the due date');
     const t = billTypeInfo(type);

@@ -1,3 +1,4 @@
+import { parseNum } from '../logic/money';
 import { useState, type ReactNode } from 'react';
 import { Text, View } from 'react-native';
 import { Pressable } from '../components/Tap';
@@ -60,10 +61,10 @@ export default function Prepay() {
   };
 
   const o = loan?.outstanding ?? 0;
-  const r = parseFloat(rate) || 0;
-  const e = parseFloat(emi) || 0;
-  const p = Math.min(parseFloat(amount) || 0, o);
-  const fee = chargeIn === 'percent' ? Math.round((p * (parseFloat(charges) || 0)) / 100) : parseFloat(charges) || 0;
+  const r = parseNum(rate) || 0;
+  const e = parseNum(emi) || 0;
+  const p = Math.min(parseNum(amount) || 0, o);
+  const fee = chargeIn === 'percent' ? Math.round((p * (parseNum(charges) || 0)) / 100) : parseNum(charges) || 0;
   const result = loan && r && e && p ? prepayment(o, r, e, p) : null;
   const plan = loan?.plan;
 

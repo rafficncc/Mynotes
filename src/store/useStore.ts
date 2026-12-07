@@ -1,4 +1,5 @@
 import { create } from 'zustand';
+import { keepDeviceSettings } from '../logic/photos';
 import { createJSONStorage, persist } from 'zustand/middleware';
 import { endDemoData, startDemoData } from '../logic/demo';
 import { encryptedStorage } from '../services/secureStorage';
@@ -254,7 +255,7 @@ export const useStore = create<Store>()(
 
       setGoogle: (google) => set({ google }),
       updateSettings: (patch) => set((s) => ({ settings: { ...s.settings, ...patch } })),
-      replaceAll: (data) => set(migrateData(data)),
+      replaceAll: (data) => set((s) => migrateData({ ...data, settings: keepDeviceSettings(data.settings, s.settings) })),
       startDemo: () => set((s) => startDemoData(s)),
       endDemo: () => set((s) => ({ ...endDemoData(s), demo: undefined })),
       resetAll: () =>

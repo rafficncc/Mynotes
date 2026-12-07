@@ -16,6 +16,8 @@ import { syncReminders } from '../services/notifications';
 import { useAppData, useMoney } from '../store/hooks';
 import { useHydrated } from '../store/useHydrated';
 import { useStore } from '../store/useStore';
+import { REVIEW_MIN_TXNS } from '../logic/reviewAsk';
+import { maybeAskReview } from '../services/review';
 import { colors, isDark } from '../theme';
 
 const base = isDark ? DarkTheme : DefaultTheme;
@@ -93,6 +95,25 @@ function StartupTasks() {
   return null;
 }
 
+// Ask for a Play review at happy moments: reaching 10+ transactions, or a savings goal reached.
+function ReviewTrigger() {
+  const hydrated = useHydrated();
+  const txns = useStore((s) => s.transactions.length);
+  const goalsDone = useStore((s) => s.goals.filter((g) => g.target > 0 && g.saved >= g.target).length);
+  const prev = useRef<{ txns: number; goalsDone: number } | null>(null);
+  useEffect(() => {
+    if (!hydrated) return;
+    const p = prev.current;
+    prev.current = { txns, goalsDone };
+    if (!p) return; // first render after launch is not a moment
+    const happy = (txns === p.txns + 1 && txns >= REVIEW_MIN_TXNS) || goalsDone > p.goalsDone;
+    if (!happy) return;
+    const id = setTimeout(() => maybeAskReview().catch(() => undefined), 1800); // after the "saved" animation
+    return () => clearTimeout(id);
+  }, [hydrated, txns, goalsDone]);
+  return null;
+}
+
 function ReminderSync() {
   const data = useAppData();
   const { money } = useMoney();
@@ -114,7 +135,7 @@ function ReminderSync() {
     return () => {
       if (timer.current) clearTimeout(timer.current);
     };
-  }, [hydrated, data.bills, data.emis, data.documents, data.accounts, data.transactions, data.settings.notificationsEnabled, data.settings.weeklySummary, data.settings.reminderHour, data.policies, data.vehicles, data.demo]); // eslint-disable-line react-hooks/exhaustive-deps
+  }, [hydrated, data.bills, data.emis, data.documents, data.accounts, data.transactions, data.settings.notificationsEnabled, data.settings.weeklySummary, data.settings.dailyReminder, data.settings.dailyReminderHour, data.settings.reminderHour, data.policies, data.vehicles, data.demo]); // eslint-disable-line react-hooks/exhaustive-deps
   return null;
 }
 
@@ -159,6 +180,7 @@ export default function RootLayout() {
     <ThemeProvider value={navTheme}>
       <StatusBar style={isDark ? 'light' : 'dark'} />
       <ReminderSync />
+      <ReviewTrigger />
       <StartupTasks />
       <Stack
         screenOptions={{

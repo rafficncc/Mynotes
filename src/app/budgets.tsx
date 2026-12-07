@@ -1,3 +1,4 @@
+import { parseNum } from '../logic/money';
 import { useMemo, useState } from 'react';
 import { Text, TextInput, View } from 'react-native';
 import { Gauge } from '../components/charts';
@@ -35,7 +36,7 @@ export default function Budgets() {
   const commit = (categoryId: string) => {
     const v = drafts[categoryId];
     if (v === undefined) return;
-    setBudget({ categoryId, monthlyLimit: parseFloat(v) || 0 });
+    setBudget({ categoryId, monthlyLimit: parseNum(v) || 0 });
     setDrafts((d) => {
       const { [categoryId]: _, ...rest } = d;
       return rest;
