@@ -56,6 +56,7 @@ export default function Actions() {
   const addTransaction = useStore((s) => s.addTransaction);
   const updateSettings = useStore((s) => s.updateSettings);
   const updateAccount = useStore((s) => s.updateAccount);
+  const updateGoal = useStore((s) => s.updateGoal);
   const [confirming, setConfirming] = useState<ActionItem | null>(null);
   const [open, setOpen] = useState<Record<string, boolean>>({});
   const [filter, setFilter] = useState<Filter>('all');
@@ -87,17 +88,20 @@ export default function Actions() {
     }, 850);
   };
   // Monthly plans (emergency top-up, SIP): this month (and any missed before it) counts as handled.
-  const handlePlan = (a: ActionItem, skip = false) => {
-    const r = planHandled(data, a.plan!.ref, toISODate(a.date), skip);
+  const handlePlan = (a: ActionItem, skip = false, amount = 0) => {
+    const r = planHandled(data, a.plan!.ref, toISODate(a.date), skip, amount);
+    if (r.goal) updateGoal(r.goal.id, r.goal.patch);
     if (r.settings) updateSettings(r.settings);
     if (r.account) updateAccount(r.account.id, r.account.patch);
   };
   const recordPlan = (a: ActionItem, amount: number, fromId: string, date: string) => {
     setConfirming(null);
     celebrate(a.id, () => {
-      addTransaction({ type: 'transfer', amount, date, accountId: fromId, toAccountId: a.plan!.toId, note: a.plan!.note });
-      handlePlan(a);
-      notifyBalance(a.plan!.toId, `${a.title} recorded`);
+      const to = a.plan!.toId;
+      if (to) addTransaction({ type: 'transfer', amount, date, accountId: fromId, toAccountId: to, note: a.plan!.note });
+      handlePlan(a, false, amount);
+      if (to) notifyBalance(to, `${a.title} recorded`);
+      else toast(`${money(amount)} added to the goal`);
     });
   };
   const skipPlan = (a: ActionItem) =>

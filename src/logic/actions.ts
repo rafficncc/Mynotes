@@ -33,7 +33,7 @@ export interface ActionItem {
   /** Debited by the bank (auto-debit EMI, SIP): keep the money in this account, then mark it done. */
   auto?: { fromName: string };
   /** Monthly plan (emergency top-up, SIP): recorded only when marked done. */
-  plan?: { ref: PlanRef; fromId?: string; toId: string; note: string; missed: number };
+  plan?: { ref: PlanRef; fromId?: string; toId?: string; note: string; missed: number };
   /** This month's plan already done or skipped. */
   handled?: 'done' | 'skipped';
   /** A fund's SIPs (each a plan item), shown inside one expandable item. */
@@ -170,7 +170,7 @@ export function generateActions(data: AppData, on: Date = new Date()): ActionIte
     const iso = toISODate(inCycle);
     if (p.last && iso <= p.last && diffDays(inCycle, end) <= 0) {
       const skipped = p.skipped === iso;
-      return { ...common, id: `${p.id}-done-${iso}`, subtitle: skipped ? 'Skipped this month' : `${from} → ${name(p.toId) ?? ''}`, date: inCycle, remindOn: inCycle, amount: p.amount, status: 'done', handled: skipped ? 'skipped' : 'done' };
+      return { ...common, id: `${p.id}-done-${iso}`, subtitle: skipped ? 'Skipped this month' : `${from} → ${name(p.toId) ?? 'set aside'}`, date: inCycle, remindOn: inCycle, amount: p.amount, status: 'done', handled: skipped ? 'skipped' : 'done' };
     }
     const { date, missed } = planDue(p.day, p.last, on);
     const remindOn = addDays(date, -3);
@@ -178,7 +178,7 @@ export function generateActions(data: AppData, on: Date = new Date()): ActionIte
     return {
       ...common,
       id: `${p.id}-${toISODate(date)}`,
-      subtitle: `${from} → ${name(p.toId) ?? ''}`,
+      subtitle: `${from} → ${name(p.toId) ?? 'set aside'}`,
       date,
       remindOn,
       amount: p.amount,
@@ -191,7 +191,7 @@ export function generateActions(data: AppData, on: Date = new Date()): ActionIte
   for (const p of monthlyPlans(data)) {
     const item = planItem(p);
     if (!item) continue;
-    if (p.ref.kind === 'emergency') out.push(item);
+    if (p.ref.kind !== 'sip' || !p.toId) out.push(item);
     else funds.set(p.toId, [...(funds.get(p.toId) ?? []), item]);
   }
   for (const [fundId, items] of funds) {
@@ -320,10 +320,12 @@ export function upcomingReminders(data: AppData, on: Date = new Date(), days = 9
       if (next) push(`sip-${a.id}-${i}-${toISODate(next)}`, `${s.name} SIP`, next, 1, s.amount);
     });
   }
-  // Emergency fund top-up: a reminder the day before and on the day
-  const ef = monthlyPlans(data).find((p) => p.ref.kind === 'emergency');
-  const efDue = ef ? planDue(ef.day, ef.last, on).date : null;
-  if (ef && efDue && diffDays(efDue, on) >= 0) push(`plan-ef-${toISODate(efDue)}`, ef.title, efDue, 1, ef.amount);
+  // Emergency fund top-up and goal savings: a reminder the day before and on the day
+  for (const p of monthlyPlans(data)) {
+    if (p.ref.kind === 'sip') continue;
+    const due = planDue(p.day, p.last, on).date;
+    if (diffDays(due, on) >= 0) push(`${p.id}-${toISODate(due)}`, p.title, due, 1, p.amount);
+  }
   const balances = computeBalances(data.accounts, data.transactions);
   for (const card of data.accounts) {
     if (card.archived || !isCreditCardConfigured(card)) continue;

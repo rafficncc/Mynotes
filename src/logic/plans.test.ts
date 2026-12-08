@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { generateActions } from './actions';
 import { buildDemoData } from './demo';
-import { planDue, planHandled } from './plans';
+import { monthlyPlans, planDue, planHandled } from './plans';
 import { toISODate } from './dates';
 import type { AppData } from './types';
 
@@ -62,5 +62,21 @@ describe('monthly plans (reminders, never recorded by themselves)', () => {
     expect(plans({ ...d, transactions: spent }).map((a) => a.title)).toContain('Emergency fund top-up');
     const rich = { ...d, transactions: spent, accounts: d.accounts.map((a) => (a.id === 'ef' ? { ...a, openingBalance: 130000 } : a)) };
     expect(plans(rich).map((a) => a.title)).not.toContain('Emergency fund top-up');
+  });
+});
+
+describe('goal savings reminders', () => {
+  const data = (over: Partial<AppData['goals'][number]> = {}): AppData => ({ ...buildDemoData(on), settings: { ...buildDemoData(on).settings, emergencyAuto: undefined }, accounts: [{ id: 'bank', name: 'Bank', type: 'bank' as const, openingBalance: 0, createdAt: '' }, { id: 'rd', name: 'RD', type: 'bank' as const, openingBalance: 0, createdAt: '' }], goals: [{ id: 'g', name: 'Trip', target: 10000, saved: 2000, autoAmount: 1000, autoDay: 5, lastAuto: '2026-11-05', ...over }] });
+  it('is a reminder that only adds to the goal when marked done', () => {
+    const p = monthlyPlans(data()).find((x) => x.ref.kind === 'goal')!;
+    expect(p).toMatchObject({ title: 'Save for Trip', amount: 1000, toId: undefined });
+    expect(planHandled(data(), p.ref, '2026-12-05', false, 1500).goal?.patch).toMatchObject({ lastAuto: '2026-12-05', saved: 3500 });
+    expect(planHandled(data(), p.ref, '2026-12-05', true).goal?.patch).toEqual({ lastAuto: '2026-12-05', autoSkipped: '2026-12-05' });
+  });
+  it('moves money only when both accounts are set, and stops at the target', () => {
+    expect(monthlyPlans(data({ fromAccountId: 'bank', toAccountId: 'rd' }))[0].toId).toBe('rd');
+    expect(monthlyPlans(data({ toAccountId: 'rd' }))[0].toId).toBeUndefined();
+    expect(monthlyPlans(data({ saved: 10000 }))).toHaveLength(0);
+    expect(generateActions(data(), on).some((a) => a.title === 'Save for Trip')).toBe(true);
   });
 });

@@ -8,8 +8,7 @@ import { useEffect, useRef } from 'react';
 import { DialogHost } from '../components/Dialog';
 import { runAutoBackup } from '../components/GoogleBackup';
 import { LockGate } from '../components/LockScreen';
-import { toast, ToastHost } from '../components/Toast';
-import { dueContributions } from '../logic/motivation';
+import { ToastHost } from '../components/Toast';
 import { dueCardEmiSpends } from '../logic/payments';
 import { deletePhoto } from '../services/billPhotos';
 import { syncReminders } from '../services/notifications';
@@ -54,18 +53,7 @@ function StartupTasks() {
     useStore.getState().purgeTrash();
     // Running card EMIs: each instalment billed to the card counts as spending in its month
     dueCardEmiSpends(useStore.getState().emis, useStore.getState().transactions, new Date()).forEach((t) => useStore.getState().addTransaction(t));
-    // EMIs, SIPs and emergency top-ups are never recorded by themselves: they wait on the Actions tab to be marked done.
-    // Automatic monthly goal contributions that fell due since the last app open
-    const st = useStore.getState();
-    for (const g of st.goals) {
-      const dates = dueContributions(g, new Date());
-      if (!dates.length) continue;
-      for (const date of dates) {
-        if (g.fromAccountId && g.toAccountId) st.addTransaction({ type: 'transfer', amount: g.autoAmount!, date, accountId: g.fromAccountId, toAccountId: g.toAccountId, note: `Auto-save: ${g.name}` });
-      }
-      st.updateGoal(g.id, { saved: Math.min(g.target, g.saved + g.autoAmount! * dates.length), lastAuto: dates[dates.length - 1] });
-      toast(`Added ${dates.length > 1 ? `${dates.length} monthly savings` : 'this month’s saving'} to “${g.name}”`);
-    }
+    // EMIs, SIPs, emergency top-ups and goal savings are never recorded by themselves: they wait on the Actions tab to be marked done.
     return () => {
       bg.remove();
     };

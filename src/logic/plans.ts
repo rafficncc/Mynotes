@@ -1,10 +1,10 @@
 import { addMonths, clampedDate, parseDate } from './dates';
 import { defaultPayAccount, monthlyDueDates } from './payments';
 import { safetyNet } from './safetyNet';
-import type { Account, AppData, Settings } from './types';
+import type { Account, AppData, Goal, Settings } from './types';
 
-/** Monthly transfers you plan to make yourself: emergency fund top-ups and SIPs. Nothing is recorded until you mark it done. */
-export type PlanRef = { kind: 'emergency' } | { kind: 'sip'; fundId: string; index: number };
+/** Monthly transfers you plan to make yourself: emergency fund top-ups, SIPs and goal savings. Nothing is recorded until you mark it done. */
+export type PlanRef = { kind: 'emergency' } | { kind: 'sip'; fundId: string; index: number } | { kind: 'goal'; goalId: string };
 
 export interface MonthlyPlan {
   id: string;
@@ -17,7 +17,8 @@ export interface MonthlyPlan {
   /** `last` was skipped, not paid. */
   skipped?: string;
   fromId?: string;
-  toId: string;
+  /** Missing for a goal kept in the same account: marking done only adds to the goal. */
+  toId?: string;
   note: string;
   icon: string;
 }
@@ -32,6 +33,11 @@ export function monthlyPlans(data: AppData): MonthlyPlan[] {
     out.push({ id: 'plan-ef', ref: { kind: 'emergency' }, title: 'Emergency fund top-up', amount: auto.amount, day: auto.day, last: auto.last, skipped: auto.skipped, fromId: auto.fromId, toId: fund.id, note: 'Emergency fund top-up', icon: 'shield-checkmark-outline' });
   }
   const from = defaultPayAccount(data.accounts);
+  const live = (id?: string) => (data.accounts.some((a) => a.id === id && !a.archived) ? id : undefined);
+  for (const g of data.goals) {
+    if (!g.autoAmount || !g.autoDay || g.saved >= g.target) continue;
+    out.push({ id: `plan-goal-${g.id}`, ref: { kind: 'goal', goalId: g.id }, title: `Save for ${g.name}`, amount: g.autoAmount, day: g.autoDay, last: g.lastAuto, skipped: g.autoSkipped, fromId: live(g.fromAccountId) ?? from, toId: g.fromAccountId ? live(g.toAccountId) : undefined, note: `Saving: ${g.name}`, icon: 'flag-outline' });
+  }
   for (const f of data.accounts) {
     if (f.archived) continue;
     // index -1: the older single SIP stored on the account
@@ -49,7 +55,11 @@ export function planDue(day: number, last: string | undefined, on: Date): { date
 }
 
 /** Marks a month done or skipped (and any missed months before it). */
-export function planHandled(data: AppData, ref: PlanRef, dueIso: string, skip = false): { settings?: Partial<Settings>; account?: { id: string; patch: Partial<Account> } } {
+export function planHandled(data: AppData, ref: PlanRef, dueIso: string, skip = false, amount = 0): { settings?: Partial<Settings>; account?: { id: string; patch: Partial<Account> }; goal?: { id: string; patch: Partial<Goal> } } {
+  if (ref.kind === 'goal') {
+    const g = data.goals.find((x) => x.id === ref.goalId);
+    return g ? { goal: { id: g.id, patch: { lastAuto: dueIso, autoSkipped: skip ? dueIso : undefined, ...(skip ? {} : { saved: Math.min(g.target, g.saved + amount) }) } } } : {};
+  }
   if (ref.kind === 'emergency') return data.settings.emergencyAuto ? { settings: { emergencyAuto: { ...data.settings.emergencyAuto, last: dueIso, skipped: skip ? dueIso : undefined } } } : {};
   const fund = data.accounts.find((a) => a.id === ref.fundId);
   if (!fund) return {};

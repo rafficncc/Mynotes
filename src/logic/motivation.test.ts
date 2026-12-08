@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { parseDate } from './dates';
 import { buildDemoData } from './demo';
-import { badges, challengeProgress, dueContributions, memberStreaks, nextSaturday } from './motivation';
+import { badges, challengeProgress, memberStreaks, nextSaturday } from './motivation';
 import type { Transaction } from './types';
 
 const on = parseDate('2026-11-18'); // Wednesday
@@ -31,15 +31,5 @@ describe('badges & streaks', () => {
     expect(b.find((x) => x.id === 'first')?.earned).toBe(true);
     expect(b.length).toBeGreaterThan(8);
     expect(memberStreaks(data, on).map((m) => m.name)).toContain('Priya');
-  });
-});
-
-describe('automatic goal contributions', () => {
-  const goal = { id: 'g', name: 'Trip', target: 50000, saved: 0, autoAmount: 2000, autoDay: 5 };
-  it('adds only this month on first run, then every missed month', () => {
-    expect(dueContributions(goal, on)).toEqual(['2026-11-05']);
-    expect(dueContributions({ ...goal, lastAuto: '2026-08-05' }, on)).toEqual(['2026-09-05', '2026-10-05', '2026-11-05']);
-    expect(dueContributions({ ...goal, lastAuto: '2026-11-05' }, on)).toEqual([]);
-    expect(dueContributions({ ...goal, saved: 50000 }, on)).toEqual([]);
   });
 });

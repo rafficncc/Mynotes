@@ -118,9 +118,9 @@ export default function Goals() {
               {g.deadline ? ` · by ${formatDate(g.deadline)}` : ''}
               {perMonth ? ` · save ${money(perMonth)}/month to make it` : ''}
             </Text>
-            {g.autoAmount ? <Text style={styles.itemSub}>Auto-saves {money(g.autoAmount)} on day {g.autoDay} every month</Text> : null}
+            {g.autoAmount ? <Text style={styles.itemSub}>Reminds you to save {money(g.autoAmount)} on day {g.autoDay} every month</Text> : null}
             <ChipRow>
-              <Chip label={g.autoAmount ? 'Auto-save' : 'Set auto-save'} icon="repeat-outline" selected={!!g.autoAmount} onPress={() => openAuto(g.id)} />
+              <Chip label={g.autoAmount ? 'Monthly saving' : 'Set monthly saving'} icon="repeat-outline" selected={!!g.autoAmount} onPress={() => openAuto(g.id)} />
               {[500, 1000, 5000].map((n) => (
                 <Chip key={n} label={`+${money(n)}`} onPress={() => addToGoal(g.id, n)} />
               ))}
@@ -140,7 +140,7 @@ export default function Goals() {
       })}
       {autoFor ? (
         <Card>
-          <Text style={styles.itemTitle}>Automatic monthly saving</Text>
+          <Text style={styles.itemTitle}>Monthly saving reminder</Text>
           <Row style={{ alignItems: 'flex-start' }}>
             <View style={{ flex: 1 }}><Field label="Amount each month" value={autoAmount} onChangeText={setAutoAmount} keyboardType="decimal-pad" placeholder="e.g. 2000" /></View>
             <View style={{ flex: 1 }}><Field label="On day (1–28)" value={autoDay} onChangeText={setAutoDay} keyboardType="number-pad" /></View>
@@ -162,7 +162,7 @@ export default function Goals() {
               </ChipRow>
             </>
           ) : null}
-          <Text style={styles.hint}>Each month on that day the goal grows by this amount{fromAccountId && toAccountId ? ', and a transfer between the two accounts is recorded' : ''}. Leave the amount empty to turn auto-save off.</Text>
+          <Text style={styles.hint}>A reminder comes on the Actions tab each month. Mark it done once you’ve saved and the goal grows{fromAccountId && toAccountId ? ', with a transfer between the two accounts' : ''}; or skip that month. Nothing is recorded by itself. Leave the amount empty to turn it off.</Text>
           <Row>
             <View style={{ flex: 1 }}><Button title="Save" onPress={saveAuto} /></View>
             <View style={{ flex: 1 }}><Button title="Cancel" variant="secondary" onPress={() => setAutoFor(null)} /></View>

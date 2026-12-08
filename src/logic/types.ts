@@ -155,13 +155,15 @@ export interface Goal {
   target: number;
   saved: number;
   deadline?: string;
-  /** Automatic monthly contribution */
+  /** Monthly saving reminder (shown on Actions; nothing is recorded by itself) */
   autoAmount?: number;
   autoDay?: number;
   fromAccountId?: string;
   toAccountId?: string;
-  /** Last date an automatic contribution was added (YYYY-MM-DD). */
+  /** Last month saved or skipped (YYYY-MM-DD due date). */
   lastAuto?: string;
+  /** `lastAuto` was skipped, not saved. */
+  autoSkipped?: string;
 }
 
 export interface Member {

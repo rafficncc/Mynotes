@@ -4,8 +4,7 @@ import { computeBalances, computeNetWorth } from './balances';
 import { addDays, addMonths, currentCycleKey, diffDays, parseDate, shiftMonthKey, toISODate } from './dates';
 import { noSplurgeStreak } from './insights';
 import { personBalances } from './money2';
-import { monthlyDueDates } from './payments';
-import type { AppData, Challenge, Goal } from './types';
+import type { AppData, Challenge } from './types';
 
 /* ------------------------- Challenges ------------------------- */
 
@@ -129,13 +128,3 @@ export function memberStreaks(data: AppData, on: Date): { id: string; name: stri
   }));
 }
 
-/* ------------------------- Automatic goal contributions ------------------------- */
-
-/**
- * Monthly contribution dates that are due but not yet added. Without a previous run, only this
- * month's date counts (no surprise back-filling of past months).
- */
-export function dueContributions(goal: Goal, on: Date): string[] {
-  if (!goal.autoAmount || !goal.autoDay || goal.saved >= goal.target) return [];
-  return monthlyDueDates(goal.autoDay, goal.lastAuto, on);
-}

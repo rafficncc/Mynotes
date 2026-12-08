@@ -146,7 +146,7 @@ export function buildDemoData(on: Date = new Date()): AppData {
     ],
     goals: [
       { id: 'g1', name: 'Emergency fund', target: 300000, saved: 85000 },
-      { id: 'g2', name: 'Family vacation', target: 80000, saved: 22000, deadline: toISODate(addDays(on, 150)), autoAmount: 3000, autoDay: 2, fromAccountId: 'bank', lastAuto: toISODate(clampedDate(on.getFullYear(), on.getMonth() - (on.getDate() >= 2 ? 0 : 1), 2)) },
+      { id: 'g2', name: 'Family vacation', target: 80000, saved: 22000, deadline: toISODate(addDays(on, 150)), autoAmount: 3000, autoDay: 2, fromAccountId: 'bank', lastAuto: toISODate(clampedDate(on.getFullYear(), on.getMonth() - (on.getDate() >= 2 ? 1 : 2), 2)) },
     ],
     members: [
       { id: 'me', name: 'Me', relation: 'Self' },

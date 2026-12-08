@@ -2,7 +2,6 @@ import { generateActions } from './actions';
 import { computeBalances, computeNetWorth, LIQUID_TYPES } from './balances';
 import { cardCycleInfo, isCreditCardConfigured } from './creditCard';
 import { currentCycleKey, cycleBounds, diffDays, parseDate, toISODate } from './dates';
-import { monthlyDueDates } from './payments';
 import { FREQ_MONTHS, nextBillDate } from './recurring';
 import { policyBills } from './trackers';
 import type { AppData, Bill } from './types';
@@ -58,7 +57,6 @@ export function moneyOnHold(data: AppData, on: Date = new Date()): MoneyOnHold {
   const sd = data.settings.cycleStartDay ?? 1;
   const { start, end } = cycleBounds(currentCycleKey(on, sd), sd);
   const today = toISODate(on);
-  const endIso = toISODate(end);
   const balances = computeBalances(data.accounts, data.transactions);
   const inHand = computeNetWorth(data.accounts, balances).liquid;
   // Where In hand comes from: what was there when the cycle began, plus income since, minus everything paid out since.
@@ -134,14 +132,6 @@ export function moneyOnHold(data: AppData, on: Date = new Date()): MoneyOnHold {
       icon: 'card-outline',
       overdue: info.amountDue > 0 && info.daysToDue < 0,
     });
-  }
-
-  // Goal savings that leave the bank later this cycle (ones already due are recorded when the app opens).
-  // SIPs and emergency top-ups are held above, from the Actions list, until marked done or skipped.
-  const later = (day: number, last?: string) => monthlyDueDates(day, last, end).filter((d) => d > today && d <= endIso);
-  for (const g of data.goals) {
-    if (!g.autoAmount || !g.autoDay || !g.fromAccountId || g.saved >= g.target) continue;
-    for (const d of later(g.autoDay, g.lastAuto)) items.push({ id: `goal-${g.id}-${d}`, kind: 'goal', title: `Save for ${g.name}`, sub: `Auto-save ${d}`, amount: g.autoAmount, date: d, icon: 'flag-outline' });
   }
 
   items.sort((a, b) => a.date.localeCompare(b.date));

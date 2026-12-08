@@ -68,7 +68,7 @@ describe('money on hold', () => {
     expect(free.locked).toHaveLength(1);
   });
 
-  it('holds SIP and goal auto-debits still to come this cycle', () => {
+  it('holds SIP and goal savings still to come this cycle', () => {
     const data = base({
       bills: [],
       accounts: [...base().accounts, { id: 'mf', name: 'Index fund', type: 'investment', openingBalance: 0, sipAmount: 1700, sipDay: 20, sipLast: '2026-11-20', createdAt: '' }],
@@ -76,7 +76,7 @@ describe('money on hold', () => {
     });
     const h = moneyOnHold(data, on);
     expect(h.items.map((i) => [i.kind, i.amount, i.date])).toEqual([
-      ['goal', 400, '2026-12-15'],
+      ['plan', 400, '2026-12-15'],
       ['plan', 1700, '2026-12-20'],
     ]);
   });
