@@ -1,19 +1,20 @@
 import { premiumOnly } from '../components/PremiumGate';
 import { useMemo, useState, type ReactNode } from 'react';
-import { Text, View } from 'react-native';
+import { ScrollView, Text, View } from 'react-native';
 import { DateField } from '../components/DateField';
 import { ask } from '../components/Dialog';
 import { Button, Card, Chip, ChipRow, Field, Icon, Row, Screen, SectionTitle, Stat, styles } from '../components/ui';
 import { formatDate, toISODate } from '../logic/dates';
 import { formatMoney, parseNum } from '../logic/money';
 import { lastRate, remittanceStats } from '../logic/money2';
-import { currencyInfo } from '../logic/region';
+import { currencyCodes, currencyInfo } from '../logic/region';
 import { canPayFrom, ledgerAccountId } from '../logic/balances';
 import { notifyBalance, useAppData, useBalances, useMoney } from '../store/hooks';
 import { useStore } from '../store/useStore';
 import { colors } from '../theme';
 
-const HOME_CURRENCIES = ['INR', 'PKR', 'BDT', 'LKR', 'NPR', 'PHP', 'EGP', 'KES', 'NGN'];
+// Most-sent-to currencies first, then every other one.
+const HOME_CURRENCIES = currencyCodes(['INR', 'PKR', 'BDT', 'LKR', 'NPR', 'PHP', 'EGP', 'KES', 'NGN', 'IDR', 'USD', 'GBP', 'EUR']);
 
 function Remittance() {
   const data = useAppData();
@@ -94,11 +95,11 @@ function Remittance() {
             </Step>
 
             <Step n={2} title="What rate did you get?">
-              <ChipRow>
-                {HOME_CURRENCIES.filter((c) => c !== family).slice(0, 6).map((c) => (
+              <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={{ gap: 6 }}>
+                {HOME_CURRENCIES.filter((c) => c !== family).map((c) => (
                   <Chip key={c} label={c} selected={to === c} onPress={() => { setTo(c); setRate(lastRate(data.transactions, c)?.toString() ?? ''); }} />
                 ))}
-              </ChipRow>
+              </ScrollView>
               <Field label={`1 ${family} = how many ${to}?`} value={rate} onChangeText={setRate} keyboardType="decimal-pad" placeholder="e.g. 22.65" hint="Shown on your receipt from the bank or exchange house." />
             </Step>
 

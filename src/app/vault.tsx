@@ -10,7 +10,7 @@ import { toast } from '../components/Toast';
 import { Button, Card, Chip, Field, Icon, ProgressBar, Row, Screen, SectionTitle, styles } from '../components/ui';
 import { t } from '../i18n';
 import { diffDays, formatDate } from '../logic/dates';
-import { CURRENCIES } from '../logic/region';
+import { currencyCodes } from '../logic/region';
 import type { VaultEntry } from '../logic/types';
 import { allCategories, allGroups, looksSecret, readiness, vaultHtml, vaultMoney, vaultRows, type VaultRow } from '../logic/vault';
 import { shareLockedPdf, shareSampleVault } from '../services/vaultPdf';
@@ -23,7 +23,7 @@ import { colors } from '../theme';
 type Draft = { id?: string; section: string; linkedId?: string; title: string; holder: string; nominee: string; where: string; contact: string; value: string; currency: string; detail: string; extra: Record<string, string> };
 // Common currencies first, then the rest.
 const TOP = ['USD', 'INR', 'AED', 'EUR', 'GBP', 'SAR'];
-const currencyChoices = [...TOP, ...CURRENCIES.map((c) => c.code).filter((c) => !TOP.includes(c))];
+const currencyChoices = currencyCodes(TOP);
 const emptyDraft = (section: string): Draft => ({ section, title: '', holder: '', nominee: '', where: '', contact: '', value: '', currency: '', detail: '', extra: {} });
 
 function Vault() {

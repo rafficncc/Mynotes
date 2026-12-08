@@ -13,7 +13,7 @@ import { GradientBg } from '../components/GradientBg';
 import { toast } from '../components/Toast';
 import { policyBills } from '../logic/trackers';
 import { lastRate, personBalances, sharedBill, splitBills, splitEqually } from '../logic/money2';
-import { CURRENCIES } from '../logic/region';
+import { currencyCodes } from '../logic/region';
 import { deletePhoto, keepPhoto } from '../services/billPhotos';
 import { pickImage } from '../services/scanReceipt';
 import { Button, Card, Chip, ChipRow, Field, Icon, Row, Screen, styles } from '../components/ui';
@@ -33,6 +33,9 @@ import { moneyOnHold } from '../logic/hold';
 import { colors, isDark } from '../theme';
 import { Breathe, Rise } from '../components/Motion';
 import { CardFace } from '../components/CardArt';
+
+// Common travel and shopping currencies first, then every other one.
+const FX_CHOICES = currencyCodes(['USD', 'EUR', 'GBP', 'INR', 'AED', 'SAR', 'SGD', 'THB']);
 
 const TYPES: { key: TxnType; label: string; icon: string }[] = [
   { key: 'expense', label: t('Expense'), icon: 'remove-circle-outline' },
@@ -479,11 +482,11 @@ export default function AddTransaction() {
 
         {fxOn ? (
           <Card style={{ padding: 12 }}>
-            <ChipRow>
-              {CURRENCIES.filter((c) => c.code !== store.settings.currencyCode).slice(0, 8).map((c) => (
-                <Chip key={c.code} label={c.code} selected={fxCurrency === c.code} onPress={() => { setFxCurrency(c.code); setFxRate(lastRate(store.transactions, c.code)?.toString() ?? ''); }} />
+            <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={{ gap: 6 }}>
+              {FX_CHOICES.filter((c) => c !== store.settings.currencyCode).map((c) => (
+                <Chip key={c} label={c} selected={fxCurrency === c} onPress={() => { setFxCurrency(c); setFxRate(lastRate(store.transactions, c)?.toString() ?? ''); }} />
               ))}
-            </ChipRow>
+            </ScrollView>
             <Row style={{ alignItems: 'flex-start' }}>
               <View style={{ flex: 1 }}><Field label={`Amount in ${fxCurrency}`} value={fxAmount} onChangeText={setFxAmount} keyboardType="decimal-pad" placeholder="0" /></View>
               <View style={{ flex: 1 }}><Field label={`1 ${fxCurrency} = ? ${store.settings.currencyCode}`} value={fxRate} onChangeText={setFxRate} keyboardType="decimal-pad" placeholder="rate" /></View>

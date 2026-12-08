@@ -72,6 +72,9 @@ export const CURRENCIES: CurrencyInfo[] = [
   { code: 'MXN', symbol: 'MX$', name: 'Mexican Peso', locale: 'en-MX', region: 'OTHER', perInr: 0.213 },
 ];
 
+/** Every currency code, the given ones first (e.g. the most used for that screen). */
+export const currencyCodes = (first: string[]) => [...first, ...CURRENCIES.map((c) => c.code).filter((c) => !first.includes(c))];
+
 export function currencyInfo(code: string | undefined): CurrencyInfo {
   return CURRENCIES.find((c) => c.code === code) ?? CURRENCIES[0];
 }
