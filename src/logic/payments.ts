@@ -1,7 +1,7 @@
 import { addDays, addMonths, clampedDate, diffDays, parseDate, toISODate } from './dates';
 import { normalize } from './text';
 import { canPayFrom } from './balances';
-import type { Account, Bill, EmiPlan, InsurancePolicy, Sip, Transaction } from './types';
+import type { Account, Bill, EmiPlan, InsurancePolicy, Transaction } from './types';
 import { emiStatus, instalmentDates, loanOutstanding, onCardBill } from './emi';
 
 /** Payments and money movements made from other screens become real transactions, so balances follow. */
@@ -34,10 +34,17 @@ export function premiumPayment(p: InsurancePolicy, accounts: Account[], date: st
 /** A loan EMI reduces the loan (transfer bank → loan); card and other EMIs are spends on their account. */
 export function emiPayment(plan: EmiPlan, accounts: Account[], date: string): NewTxn | null {
   const target = accounts.find((a) => a.id === plan.accountId);
-  const from = defaultPayAccount(accounts);
+  const from = accounts.some((a) => a.id === plan.payFromId && !a.archived) ? plan.payFromId : defaultPayAccount(accounts);
   if (target?.type === 'loan') return from ? { type: 'transfer', amount: plan.monthlyAmount, date, accountId: from, toAccountId: target.id, note: `${plan.name} EMI` } : null;
   const accountId = target ? target.id : from;
   return accountId ? { type: 'expense', amount: plan.monthlyAmount, date, accountId, categoryId: 'emi', merchant: `${plan.name} EMI` } : null;
+}
+
+/** Records a loan EMI as one entry: the transfer, with its interest as a linked expense shown inside it. */
+export function recordEmiPayment(add: (t: NewTxn) => string, txn: NewTxn, interest: number, name: string): string {
+  const id = add({ ...txn, amount: txn.amount - interest });
+  if (interest > 0) add({ type: 'expense', amount: interest, date: txn.date, accountId: txn.accountId, categoryId: 'emi', merchant: `${name} interest`, memberId: txn.memberId, interestOf: id });
+  return id;
 }
 
 /**
@@ -74,27 +81,6 @@ export function monthlyDueDates(day: number, last: string | undefined, on: Date)
   return out;
 }
 
-/** SIP debits due since the last one recorded: transfers from the bank into the fund. */
-export function dueSipTransfers(fund: Account, accounts: Account[], on: Date): NewTxn[] {
-  if (fund.archived || !fund.sipAmount || !fund.sipDay) return [];
-  const from = defaultPayAccount(accounts);
-  if (!from) return [];
-  return monthlyDueDates(fund.sipDay, fund.sipLast, on).map((date) => ({ type: 'transfer', amount: fund.sipAmount!, date, accountId: from, toAccountId: fund.id, note: `${fund.name} SIP` }));
-}
-
-/** Several SIPs in one account: transfers that fell due, and the SIP list with each one's last date moved on. */
-export function dueSipListTransfers(fund: Account, accounts: Account[], on: Date): { txns: NewTxn[]; sips: Sip[] } {
-  const from = defaultPayAccount(accounts);
-  if (fund.archived || !fund.sips?.length || !from) return { txns: [], sips: fund.sips ?? [] };
-  const txns: NewTxn[] = [];
-  const sips = fund.sips.map((s) => {
-    const dates = monthlyDueDates(s.day, s.last, on);
-    for (const date of dates) txns.push({ type: 'transfer', amount: s.amount, date, accountId: from, toAccountId: fund.id, note: `${s.name} SIP` });
-    return dates.length ? { ...s, last: dates[dates.length - 1] } : s;
-  });
-  return { txns, sips };
-}
-
 /** Total monthly SIP into an account (old single SIP plus the SIP list). */
 export const monthlySip = (a: Account) => (a.sipAmount ?? 0) + (a.sips ?? []).reduce((s, x) => s + x.amount, 0);
 
@@ -125,7 +111,7 @@ export function sipCoveredDate(day: number, paymentIso: string): string {
   return toISODate(clampedDate(due.getFullYear(), due.getMonth() - 1, day));
 }
 
-/** New `last` for a SIP after a manual payment, so the automatic debit does not record it again. */
+/** New `last` for a SIP after a manual payment, so its reminder on Actions clears. */
 export const sipLastAfterPayment = (day: number, last: string | undefined, paymentIso: string) => {
   const covered = sipCoveredDate(day, paymentIso);
   return last && last > covered ? last : covered;

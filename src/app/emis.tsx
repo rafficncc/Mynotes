@@ -7,6 +7,8 @@ import { DateField } from '../components/DateField';
 import { Button, Card, Chip, ChipRow, Empty, Field, ProgressBar, Row, Screen, SectionTitle, styles, HeaderAdd } from '../components/ui';
 import { formatDate, toISODate } from '../logic/dates';
 import { EMI_KIND_LABEL, emiAmount, emiStatus, loanOutstanding, onCardBill } from '../logic/emi';
+import { canPayFrom } from '../logic/balances';
+import { defaultPayAccount } from '../logic/payments';
 import { accountLimitReached } from '../logic/region';
 import { colors } from '../theme';
 import type { EmiKind, EmiPlan } from '../logic/types';
@@ -39,6 +41,9 @@ export default function Emis() {
   const [startDate, setStartDate] = useState(toISODate(on));
   const [remind, setRemind] = useState(3);
   const [createLoan, setCreateLoan] = useState(true);
+  const [autoOn, setAutoOn] = useState(false);
+  const [payFrom, setPayFrom] = useState(() => defaultPayAccount(data.accounts) ?? '');
+  const payable = data.accounts.filter((a) => !a.archived && !a.emergency && a.type !== 'credit_card' && canPayFrom(a));
 
   const accounts = data.accounts.filter((a) => !a.archived && (kind === 'card_emi' ? a.type === 'credit_card' : kind === 'loan_emi' ? a.type === 'loan' || a.type === 'bank' : a.type !== 'credit_card'));
   const p = parseNum(principal) || 0;
@@ -56,6 +61,8 @@ export default function Emis() {
     setMonthly(String(e.monthlyAmount));
     setStartDate(e.startDate);
     setRemind(e.remindDaysBefore);
+    setAutoOn(!!e.autoDebitFrom);
+    setPayFrom(e.payFromId ?? defaultPayAccount(data.accounts) ?? '');
   };
   // Opened with ?edit=<id> (from a card's EMI details): start editing that EMI, once
   const [editParamUsed, setEditParamUsed] = useState(false);
@@ -108,6 +115,8 @@ export default function Emis() {
       remindDaysBefore: remind,
       lastPaid: existing?.lastPaid,
       // A running card EMI goes on the card bill from today (earlier instalments were already billed).
+      autoDebitFrom: kind !== 'card_emi' && autoOn ? existing?.autoDebitFrom ?? toISODate(on) : undefined,
+      payFromId: kind !== 'card_emi' && payFrom ? payFrom : undefined,
       billedFrom: kind === 'card_emi' && !existing?.transactionId ? existing?.billedFrom ?? toISODate(on) : undefined,
     });
     reset();
@@ -125,7 +134,7 @@ export default function Emis() {
         <Card>
           <ChipRow>
             {KINDS.map((k) => (
-              <Chip key={k} label={EMI_KIND_LABEL[k]} selected={kind === k} onPress={() => { setKind(k); setAccountId(''); }} />
+              <Chip key={k} label={EMI_KIND_LABEL[k]} selected={kind === k} onPress={() => { setKind(k); setAccountId(''); if (!editing) setAutoOn(k === 'loan_emi'); }} />
             ))}
           </ChipRow>
           <Field label="Name" value={name} onChangeText={setName} placeholder={kind === 'card_emi' ? 'e.g. Phone on Rewards Card' : 'e.g. Home loan'} />
@@ -166,6 +175,27 @@ export default function Emis() {
             <View style={{ flex: 1 }}><Field label="EMI amount" value={monthly} onChangeText={setMonthly} keyboardType="decimal-pad" placeholder={computed ? String(computed) : 'auto'} hint={computed ? `Calculated: ${money(computed)}` : 'Leave blank to calculate'} /></View>
           </Row>
           <DateField label="First instalment date" value={startDate} onChange={setStartDate} quick={false} hint="For an EMI that's already running, pick the date of the first instalment – paid ones are counted automatically." />
+          {kind !== 'card_emi' ? (
+            <View style={{ backgroundColor: colors.primarySoft, borderRadius: 12, padding: 10, gap: 6 }}>
+              <Row style={{ alignItems: 'center' }}>
+                <View style={{ flex: 1 }}>
+                  <Text style={styles.itemTitle}>Auto-debit (ECS / NACH)</Text>
+                  <Text style={styles.hint}>{autoOn ? 'The bank debits it. Actions reminds you to keep the money ready; tap Mark paid once it’s debited.' : 'Off: you pay it yourself (you can pay early).'}</Text>
+                </View>
+                <Switch value={autoOn} onValueChange={setAutoOn} trackColor={{ true: colors.primary }} accessibilityLabel="Auto-debit" />
+              </Row>
+              {payable.length ? (
+                <>
+                  <Text style={styles.label}>{autoOn ? 'Debited from' : 'Usually paid from'}</Text>
+                  <ChipRow>
+                    {payable.map((a) => (
+                      <Chip key={a.id} label={a.name} selected={payFrom === a.id} onPress={() => setPayFrom(a.id)} />
+                    ))}
+                  </ChipRow>
+                </>
+              ) : null}
+            </View>
+          ) : null}
           <Text style={styles.label}>Remind me</Text>
           <ChipRow>
             {[0, 1, 2, 3, 5, 7].map((d) => (

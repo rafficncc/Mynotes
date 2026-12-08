@@ -77,7 +77,7 @@ describe('money on hold', () => {
     const h = moneyOnHold(data, on);
     expect(h.items.map((i) => [i.kind, i.amount, i.date])).toEqual([
       ['goal', 400, '2026-12-15'],
-      ['sip', 1700, '2026-12-20'],
+      ['plan', 1700, '2026-12-20'],
     ]);
   });
 

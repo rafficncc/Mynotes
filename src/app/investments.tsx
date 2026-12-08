@@ -61,7 +61,7 @@ function Investments() {
         </Row>
       </Card>
 
-      {all.length === 0 ? <Card><Text style={styles.itemSub}>Add mutual funds, stocks, deposits, PPF, EPF, NPS, bonds, gold and more. SIPs are recorded automatically every month.</Text></Card> : null}
+      {all.length === 0 ? <Card><Text style={styles.itemSub}>Add mutual funds, stocks, deposits, PPF, EPF, NPS, bonds, gold and more. Each month’s SIP appears on the Actions tab to mark done or skip.</Text></Card> : null}
 
       {INVEST_OPTIONS.map((o) => {
         const list = all.filter((a) => investOption(a)?.key === o.key);
@@ -102,4 +102,4 @@ function Investments() {
   );
 }
 
-export default premiumOnly(Investments, 'Investments', 'Track mutual funds and SIPs, stocks, deposits, bonds, PPF, EPF, NPS, gold and more, with SIPs recorded automatically.');
+export default premiumOnly(Investments, 'Investments', 'Track mutual funds and SIPs, stocks, deposits, bonds, PPF, EPF, NPS, gold and more, with monthly SIP reminders.');

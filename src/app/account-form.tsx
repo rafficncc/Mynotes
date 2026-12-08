@@ -19,6 +19,7 @@ import { BankBadge } from '../components/BankBadge';
 import { bankOf, banksFor, HAS_BANK } from '../logic/banks';
 import { deletePhoto, keepPhoto } from '../services/billPhotos';
 import { pickImage } from '../services/scanReceipt';
+import { defaultPayAccount } from '../logic/payments';
 import { useStore } from '../store/useStore';
 import { colors } from '../theme';
 
@@ -27,6 +28,12 @@ const validDay = (s: string) => {
   const n = Math.trunc(parseNum(s));
   return n >= 1 && n <= 31 ? n : undefined;
 };
+
+/** A new SIP starts from its next debit day: one whose day has passed this month starts next month. */
+function sipStart(day: number): string | undefined {
+  const now = new Date();
+  return day && day <= now.getDate() ? toISODate(clampedDate(now.getFullYear(), now.getMonth(), day)) : undefined;
+}
 
 export default function AccountForm() {
   const params = useLocalSearchParams<{ id?: string; type?: AccountType; emergency?: string }>();
@@ -157,7 +164,7 @@ export default function AccountForm() {
           : undefined,
       maturityAmount: type === 'deposit' ? parseNum(maturityAmount) || undefined : undefined,
       investKind: type === 'investment' ? investKind : undefined,
-      sips: type === 'investment' ? sips.map((s) => ({ name: s.name.trim() || name.trim(), amount: parseNum(s.amount) || 0, day: validDay(s.day) ?? 0, last: s.last })).filter((s) => s.amount > 0 && s.day > 0) : undefined,
+      sips: type === 'investment' ? sips.map((s) => ({ name: s.name.trim() || name.trim(), amount: parseNum(s.amount) || 0, day: validDay(s.day) ?? 0, last: s.last ?? sipStart(validDay(s.day) ?? 0) })).filter((s) => s.amount > 0 && s.day > 0) : undefined,
       sipAmount: undefined,
       sipDay: undefined,
       sipLast: undefined,
@@ -192,6 +199,8 @@ export default function AccountForm() {
         startDate: emiNext,
         interestRate: loanEmi.rate || undefined,
         remindDaysBefore: linkedEmi?.remindDaysBefore ?? 3,
+        // New loan EMIs default to auto-debit from the main bank (a reminder; marked paid by hand)
+        ...(linkedEmi ? {} : { autoDebitFrom: toISODate(new Date()), payFromId: defaultPayAccount(store.accounts) }),
       });
     }
     router.back();

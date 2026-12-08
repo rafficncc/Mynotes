@@ -10,6 +10,8 @@ import { splitBills } from '../../logic/money2';
 import { TxnRow } from '../../components/TxnRow';
 import { groupOf, type GroupBy } from '../../logic/grouping';
 import { activeFilters, matchesFilter, NO_FILTER, type TxnFilter } from '../../logic/txnFilter';
+import { TAG_LABEL, txnTagger, type TxnTag } from '../../logic/txnTags';
+import { toast } from '../../components/Toast';
 import { DonutChart } from '../../components/charts';
 import { Button, Chip, Fab, Icon, Row, styles } from '../../components/ui';
 import { ACCOUNT_TYPE_ICON } from '../../logic/balances';
@@ -61,6 +63,8 @@ export default function Transactions() {
   const [accountId, setAccountId] = useState<string>('');
   const [query, setQuery] = useState('');
   const [filter, setFilter] = useState<TxnFilter>(NO_FILTER);
+  const [tag, setTag] = useState<TxnTag | null>(null);
+  const tagOf = useMemo(() => txnTagger(data.accounts, data.bills), [data.accounts, data.bills]);
   const [filterSheet, setFilterSheet] = useState(false);
   const nFilters = activeFilters(filter);
   const [searching, setSearching] = useState(false);
@@ -80,6 +84,7 @@ export default function Transactions() {
       .filter((t) => inPeriod(t.date) && t.date >= historyFrom)
       .filter((t) => !accountId || t.accountId === accountId || t.toAccountId === accountId)
       .filter((t) => matchesFilter(t, filter))
+      .filter((t) => !tag || tagOf(t) === tag || (tag === 'loan_emi' && !!t.interestOf))
       .filter((t) => {
         if (!q) return true;
         const hay = [t.merchant, t.note, t.item, t.person, cat(t.categoryId)?.name, acc(t.accountId)?.name].join(' ').toLowerCase();
@@ -87,7 +92,7 @@ export default function Transactions() {
       })
       .sort((a, b) => b.date.localeCompare(a.date) || b.createdAt.localeCompare(a.createdAt));
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [data, month, accountId, query, filter, day, cycle.startDay, range?.[0], range?.[1], historyFrom]);
+  }, [data, month, accountId, query, filter, tag, tagOf, day, cycle.startDay, range?.[0], range?.[1], historyFrom]);
   const base = useMemo(() => (type === 'all' ? scoped : scoped.filter((t) => t.type === type)), [scoped, type]);
 
   // Dots on the calendar: red = spent, green = income only
@@ -108,7 +113,10 @@ export default function Transactions() {
   const active = picked && (picked.key === '_rest' || byCat.some((c) => c.key === picked.key)) ? picked : null;
   // A split bill shows as one row: its share entries are hidden here and shown on the bill's row.
   const list = (active ? base.filter((t) => t.type === 'expense' && active.keys.includes(t.categoryId ?? 'other')) : base).filter((t) => !(t.splitId && t.type === 'transfer'));
+  // Loan EMI interest shows inside its EMI entry, not as its own row (unless filtering by category); totals still count it.
+  const visible = (t: { interestOf?: string }) => !!active || !t.interestOf;
   const splits = useMemo(() => splitBills(data.transactions), [data.transactions]);
+  const interestOf = useMemo(() => new Map(data.transactions.filter((t) => t.interestOf).map((t) => [t.interestOf!, t.amount])), [data.transactions]);
   const pickSlice = (key: string, keys: string[]) => setPicked(active?.key === key ? null : { key, keys });
   // Same grouping as the donut: top 5 categories, the rest as "Others".
   const slices = [
@@ -136,7 +144,7 @@ export default function Transactions() {
         out.push({ kind: 'txn', t, first: t.date !== rows[i - 1]?.date, last: t.date !== rows[i + 1]?.date });
       });
     if (groupBy === 'day') {
-      dayRows(list);
+      dayRows(list.filter(visible));
       return out;
     }
     const groups: { key: string; title: string; rows: Txn[] }[] = [];
@@ -157,11 +165,12 @@ export default function Transactions() {
         ...top.slice(0, 4).map(([k, v]) => ({ color: cat(k)?.color ?? '#9AA3B5', value: v })),
         ...(top.length > 4 ? [{ color: '#9AA3B5', value: top.slice(4).reduce((s, [, v]) => s + v, 0) }] : []),
       ];
-      out.push({ kind: 'group', key: g.key, title: g.title, count: g.rows.length, out: spent.reduce((s, t) => s + t.amount, 0), inn: g.rows.filter((t) => t.type === 'income').reduce((s, t) => s + t.amount, 0), open, bar });
+      const rows = g.rows.filter(visible);
+      out.push({ kind: 'group', key: g.key, title: g.title, count: rows.length, out: spent.reduce((s, t) => s + t.amount, 0), inn: g.rows.filter((t) => t.type === 'income').reduce((s, t) => s + t.amount, 0), open, bar });
       if (!open) return;
-      const shown = full[g.key] ? g.rows : g.rows.slice(0, GROUP_LIMIT);
+      const shown = full[g.key] ? rows : rows.slice(0, GROUP_LIMIT);
       dayRows(shown);
-      if (shown.length < g.rows.length) out.push({ kind: 'more', key: g.key, left: g.rows.length - shown.length });
+      if (shown.length < rows.length) out.push({ kind: 'more', key: g.key, left: rows.length - shown.length });
     });
     return out;
   }, [list, groupBy, toggled, full]); // eslint-disable-line react-hooks/exhaustive-deps
@@ -336,6 +345,11 @@ export default function Transactions() {
         {searching ? <TextInput autoFocus value={query} onChangeText={setQuery} placeholder="Search shop, note, category…" placeholderTextColor={colors.muted} style={styles.input} /> : null}
         {/* Filters: type with counts, and one accounts pill */}
         <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={{ gap: 6 }}>
+          {tag ? (
+            <Pressable onPress={() => setTag(null)} accessibilityRole="button" accessibilityLabel={`Showing ${TAG_LABEL[tag].slice(2).trim()} only. Clear`} style={{ flexDirection: 'row', alignItems: 'center', gap: 4, paddingHorizontal: 12, paddingVertical: 7, borderRadius: 999, borderWidth: 1, borderColor: colors.primary, backgroundColor: colors.primarySoft }}>
+              <Text style={{ color: colors.text, fontWeight: '700', fontSize: 13 }}>{TAG_LABEL[tag]} ✕</Text>
+            </Pressable>
+          ) : null}
           {(
             [
               ['all', 'All', colors.primary],
@@ -627,7 +641,7 @@ export default function Transactions() {
                   borderBottomRightRadius: x.last ? 16 : 0,
                 }}
               >
-                <TxnRow t={x.t} accounts={data.accounts} categories={data.categories} members={data.members} money={money} detailed hideDate big={x.t.type === 'expense' && x.t.amount >= bigFrom} split={x.t.splitId && x.t.type === 'expense' ? splits.get(x.t.splitId) : undefined} />
+                <TxnRow t={x.t} accounts={data.accounts} categories={data.categories} members={data.members} money={money} detailed hideDate big={x.t.type === 'expense' && x.t.amount >= bigFrom} split={x.t.splitId && x.t.type === 'expense' ? splits.get(x.t.splitId) : undefined} interest={interestOf.get(x.t.id)} tag={tagOf(x.t)} onTag={(g) => { setTag(g); toast(`Showing ${TAG_LABEL[g].slice(2).trim()} entries · tap the chip at the top to clear`); }} />
                 {x.last ? null : <View style={{ height: 1, backgroundColor: colors.border, marginLeft: 52 }} />}
               </View>
             )}

@@ -46,6 +46,8 @@ export interface CardCycleInfo {
   daysToDue: number;
   /** Amount billed on the last statement still unpaid. */
   amountDue: number;
+  /** Paid towards the last statement before its due date (part payments in advance). */
+  paidSince: number;
   /** Spends after the last statement – go on the next bill. */
   unbilled: number;
   outstanding: number;
@@ -99,6 +101,7 @@ export function cardCycleInfo(card: Account, txns: Transaction[], balance: numbe
     dueDate,
     daysToDue: diffDays(dueDate, on),
     amountDue,
+    paidSince: Math.min(paidSince, billed),
     unbilled,
     outstanding,
     available,

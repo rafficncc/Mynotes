@@ -29,7 +29,7 @@ function Policies() {
   const data = useAppData();
   const { saveItem, deleteItem } = useStore();
   const { money } = useMoney();
-  const blank = { type: 'health' as PolicyType, name: '', insurer: '', policyNo: '', memberId: '', sumAssured: '', premium: '', frequency: 'yearly' as Frequency, nextDue: toISODate(new Date()), remindDaysBefore: 15, renewalDate: '', nominee: '' };
+  const blank = { type: 'health' as PolicyType, name: '', insurer: '', policyNo: '', memberId: '', sumAssured: '', premium: '', frequency: 'yearly' as Frequency, nextDue: toISODate(new Date()), remindDaysBefore: 15, renewalDate: '', premiumsUntil: '', nominee: '' };
   const [f, setF] = useState(blank);
   const [editing, setEditing] = useState<string | null>(null);
   const [adding, setAdding] = useState(false);
@@ -45,11 +45,13 @@ function Policies() {
 
   const edit = (p: InsurancePolicy) => {
     setEditing(p.id);
-    setF({ type: p.type, name: p.name, insurer: p.insurer ?? '', policyNo: p.policyNo ?? '', memberId: p.memberId ?? '', sumAssured: p.sumAssured ? String(p.sumAssured) : '', premium: String(p.premium), frequency: p.frequency, nextDue: p.nextDue, remindDaysBefore: p.remindDaysBefore, renewalDate: p.renewalDate ?? '', nominee: p.nominee ?? '' });
+    setF({ type: p.type, name: p.name, insurer: p.insurer ?? '', policyNo: p.policyNo ?? '', memberId: p.memberId ?? '', sumAssured: p.sumAssured ? String(p.sumAssured) : '', premium: String(p.premium), frequency: p.frequency, nextDue: p.nextDue, remindDaysBefore: p.remindDaysBefore, renewalDate: p.renewalDate ?? '', premiumsUntil: p.premiumsUntil ?? '', nominee: p.nominee ?? '' });
   };
   const save = () => {
-    const premium = parseNum(f.premium);
-    if (!f.name.trim() || !premium) return ask('Enter the policy name and premium');
+    // 0 = no premium to pay (employer cover, already fully paid)
+    const premium = parseNum(f.premium) || 0;
+    if (!f.name.trim()) return ask('Enter the policy name');
+    if (premium < 0) return ask('The premium can’t be negative');
     const old = data.policies.find((p) => p.id === editing);
     saveItem('policies', {
       id: editing ?? undefined,
@@ -64,13 +66,15 @@ function Policies() {
       nextDue: f.nextDue,
       remindDaysBefore: f.remindDaysBefore,
       renewalDate: f.renewalDate || undefined,
+      premiumsUntil: premium > 0 ? f.premiumsUntil || undefined : undefined,
       nominee: f.nominee.trim() || undefined,
       lastPaid: old?.nextDue === f.nextDue ? old?.lastPaid : undefined,
     });
     close();
   };
 
-  const yearly = data.policies.reduce((s, p) => s + p.premium * ({ monthly: 12, bimonthly: 6, quarterly: 4, half_yearly: 2, yearly: 1, once: 0 } as const)[p.frequency], 0);
+  const paying = (p: InsurancePolicy) => !!policyBills([p]).length && !!nextBillDate(policyBills([p])[0], new Date());
+  const yearly = data.policies.filter(paying).reduce((s, p) => s + p.premium * ({ monthly: 12, bimonthly: 6, quarterly: 4, half_yearly: 2, yearly: 1, once: 0 } as const)[p.frequency], 0);
   const cover = data.policies.reduce((s, p) => s + (p.sumAssured ?? 0), 0);
 
   if (formOpen) {
@@ -89,7 +93,7 @@ function Policies() {
             <View style={{ flex: 1 }}><Field label="Policy no." value={f.policyNo} onChangeText={(v) => set({ policyNo: v })} /></View>
           </Row>
           <Row style={{ alignItems: 'flex-start' }}>
-            <View style={{ flex: 1 }}><Field label="Premium" value={f.premium} onChangeText={(v) => set({ premium: v })} keyboardType="decimal-pad" /></View>
+            <View style={{ flex: 1 }}><Field label="Premium" value={f.premium} onChangeText={(v) => set({ premium: v })} keyboardType="decimal-pad" placeholder="0 if none" /></View>
             <View style={{ flex: 1 }}><Field label="Sum assured" value={f.sumAssured} onChangeText={(v) => set({ sumAssured: v })} keyboardType="decimal-pad" /></View>
           </Row>
           <ChipRow>
@@ -98,7 +102,12 @@ function Policies() {
             ))}
           </ChipRow>
           <DateField label="Next premium due" value={f.nextDue} onChange={(v) => set({ nextDue: v })} quick={false} />
-          <DateField label="Policy end / renewal date (optional)" value={f.renewalDate} onChange={(v) => set({ renewalDate: v })} optional quick={false} />
+          {(parseNum(f.premium) || 0) > 0 ? (
+            <DateField label="Premiums paid until (optional)" value={f.premiumsUntil} onChange={(v) => set({ premiumsUntil: v })} optional quick={false} hint="Limited-pay policy (e.g. pay 5 years, covered 30): the last premium date. Reminders stop after it." />
+          ) : (
+            <Text style={styles.hint}>No premium: no reminders. Cover, nominee and end date are still kept.</Text>
+          )}
+          <DateField label="Cover until / renewal date (optional)" value={f.renewalDate} onChange={(v) => set({ renewalDate: v })} optional quick={false} />
           <Text style={styles.label}>Remind me</Text>
           <ChipRow>
             {[3, 7, 15, 30].map((d) => (
@@ -146,21 +155,27 @@ function Policies() {
       </Card>
       {data.policies.length === 0 ? <Empty icon="shield-checkmark-outline" title="No policies yet" text="Add health, term, vehicle and other policies to never miss a premium." /> : null}
       {data.policies.map((p) => {
-        const due = nextBillDate(policyBills([p])[0], new Date());
+        const bill = policyBills([p])[0];
+        const due = bill ? nextBillDate(bill, new Date()) : null;
+        const covered = p.renewalDate ? `covered till ${formatDate(p.renewalDate)}` : null;
+        const status = [!bill ? 'No premium to pay' : due ? (p.premiumsUntil ? `Last premium ${formatDate(p.premiumsUntil)}` : null) : '✓ Premiums fully paid', covered].filter(Boolean).join(' · ');
         const member = data.members.find((m) => m.id === p.memberId)?.name;
         return (
           <Card key={p.id} style={{ padding: 12 }}>
             <ListItem
               icon={TYPES.find((t) => t.key === p.type)!.icon}
               title={`${p.name}${member ? ` · ${member}` : ''}`}
-              subtitle={[p.insurer, p.policyNo, p.sumAssured ? `cover ${money(p.sumAssured)}` : null, p.nominee ? `nominee ${p.nominee}` : null, due ? `next premium ${formatDate(toISODate(due))}` : 'paid'].filter(Boolean).join(' · ')}
-              right={money(p.premium)}
-              rightSub={FREQUENCY_LABEL[p.frequency]}
+              subtitle={[p.insurer, p.policyNo, p.sumAssured ? `cover ${money(p.sumAssured)}` : null, p.nominee ? `nominee ${p.nominee}` : null, due ? `next premium ${formatDate(toISODate(due))}` : null].filter(Boolean).join(' · ')}
+              right={due ? money(p.premium) : undefined}
+              rightSub={due ? FREQUENCY_LABEL[p.frequency] : undefined}
               onPress={() => edit(p)}
             />
-            <ChipRow>
-              <Chip label="Pay premium" icon="wallet-outline" onPress={() => router.push(`/add?type=expense&policyId=${p.id}`)} />
-            </ChipRow>
+            {status ? <Text style={[styles.hint, { color: due ? colors.muted : colors.success, fontWeight: '700' }]}>{status}</Text> : null}
+            {due ? (
+              <ChipRow>
+                <Chip label="Pay premium" icon="wallet-outline" onPress={() => router.push(`/add?type=expense&policyId=${p.id}`)} />
+              </ChipRow>
+            ) : null}
           </Card>
         );
       })}

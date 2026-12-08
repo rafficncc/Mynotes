@@ -91,3 +91,17 @@ export function loanOutstanding(monthly: number, annualRatePct: number, monthsLe
 
 /** The linked loan-EMI of a loan account, if any. */
 export const loanEmiOf = (emis: EmiPlan[], loanId?: string) => (loanId ? emis.find((e) => e.kind === 'loan_emi' && e.accountId === loanId) : undefined);
+
+/** Next unpaid instalment: payments cover the nearest instalment, otherwise everything before `from` is assumed paid. */
+export function nextEmiDate(plan: EmiPlan, from: Date): Date | null {
+  const dates = instalmentDates(plan);
+  if (plan.lastPaid) {
+    // A payment covers the next instalment if it is due within 20 days (paid early), else the latest one before it.
+    const paid = parseDate(plan.lastPaid);
+    const upcoming = dates.find((d) => diffDays(d, paid) >= 0);
+    const covered = upcoming && diffDays(upcoming, paid) <= 20 ? upcoming : [...dates].reverse().find((d) => diffDays(d, paid) < 0);
+    if (!covered) return dates[0] ?? null;
+    return dates.find((d) => diffDays(d, covered) > 0) ?? null;
+  }
+  return dates.find((d) => diffDays(d, from) >= 0) ?? null;
+}

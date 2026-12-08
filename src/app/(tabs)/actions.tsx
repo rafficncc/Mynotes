@@ -7,15 +7,17 @@ import { GradientBg } from '../../components/GradientBg';
 import { TipCard } from '../../components/TipCard';
 import { Chip, ChipRow, Empty, Fab, Icon, Row, Screen, SectionTitle } from '../../components/ui';
 import { generateActions, type ActionItem, type ActionStatus } from '../../logic/actions';
-import { diffDays, toISODate } from '../../logic/dates';
+import { diffDays, formatShortDate, toISODate } from '../../logic/dates';
 import { toast } from '../../components/Toast';
 import { ask, choose } from '../../components/Dialog';
 import { canPayFrom } from '../../logic/balances';
-import { alreadyPaid, billPayment, emiInterest, emiPayment, premiumPayment } from '../../logic/payments';
+import { alreadyPaid, billPayment, emiInterest, emiPayment, premiumPayment, recordEmiPayment } from '../../logic/payments';
 import { notifyBalance, useAppData, useBalances, useCycle, useMoney } from '../../store/hooks';
 import { useStore } from '../../store/useStore';
 import { colors, isDark } from '../../theme';
 import { CountUp, Pop, smoothLayout } from '../../components/Motion';
+import { PlanConfirm } from '../../components/PlanConfirm';
+import { planHandled } from '../../logic/plans';
 
 const SECTIONS: { key: ActionStatus; title: string; color: string; bg: string }[] = [
   { key: 'overdue', title: t('Overdue'), color: colors.danger, bg: colors.dangerSoft },
@@ -38,6 +40,7 @@ const FILTERS: { key: Filter; label: string }[] = [
   { key: 'card', label: t('Cards') },
   { key: 'bill', label: t('Bills') },
   { key: 'emi', label: t('EMIs') },
+  { key: 'plan', label: t('Savings & SIPs') },
   { key: 'document', label: t('Documents') },
   { key: 'warranty', label: t('Warranties') },
 ];
@@ -51,6 +54,10 @@ export default function Actions() {
   const saveEmi = useStore((s) => s.saveEmi);
   const saveItem = useStore((s) => s.saveItem);
   const addTransaction = useStore((s) => s.addTransaction);
+  const updateSettings = useStore((s) => s.updateSettings);
+  const updateAccount = useStore((s) => s.updateAccount);
+  const [confirming, setConfirming] = useState<ActionItem | null>(null);
+  const [open, setOpen] = useState<Record<string, boolean>>({});
   const [filter, setFilter] = useState<Filter>('all');
   const [status, setStatus] = useState<ActionStatus | null>(null);
   const on = new Date();
@@ -79,6 +86,25 @@ export default function Actions() {
       setPaying(null);
     }, 850);
   };
+  // Monthly plans (emergency top-up, SIP): this month (and any missed before it) counts as handled.
+  const handlePlan = (a: ActionItem, skip = false) => {
+    const r = planHandled(data, a.plan!.ref, toISODate(a.date), skip);
+    if (r.settings) updateSettings(r.settings);
+    if (r.account) updateAccount(r.account.id, r.account.patch);
+  };
+  const recordPlan = (a: ActionItem, amount: number, fromId: string, date: string) => {
+    setConfirming(null);
+    celebrate(a.id, () => {
+      addTransaction({ type: 'transfer', amount, date, accountId: fromId, toAccountId: a.plan!.toId, note: a.plan!.note });
+      handlePlan(a);
+      notifyBalance(a.plan!.toId, `${a.title} recorded`);
+    });
+  };
+  const skipPlan = (a: ActionItem) =>
+    ask(`Skip ${a.title} for ${formatShortDate(a.date)}?`, 'Nothing is recorded. Next month’s reminder comes as usual.', [
+      { text: 'Cancel', style: 'cancel' },
+      { text: 'Skip', onPress: () => { smoothLayout(); handlePlan(a, true); toast(`${a.title} skipped this month`); } },
+    ]);
   const markDone = (a: ActionItem) => {
     const today = toISODate(new Date());
     let txn: Parameters<typeof addTransaction>[0] | null = null;
@@ -118,8 +144,8 @@ export default function Actions() {
     const record = (accountId: string) =>
       celebrate(a.id, () => {
         markPaid();
-        addTransaction({ ...txn!, accountId, amount: txn!.amount - interest });
-        if (interest) addTransaction({ type: 'expense', amount: interest, date: txn!.date, accountId, categoryId: 'emi', merchant: `${name} interest` });
+        // One EMI entry: the interest is kept inside it as a linked expense
+        recordEmiPayment(addTransaction, { ...txn!, accountId }, interest, name);
         notifyBalance(accountId, `${name} paid`);
       });
     if (charged) return record(txn.accountId);
@@ -140,6 +166,7 @@ export default function Actions() {
           'Everything to pay or renew in your spending cycle is listed here: card bills, bills, EMIs, insurance, documents and warranties.',
           'Red = overdue, orange = due in the next 7 days, blue = later. Your reminder setting decides when an item first shows up and when you get a notification.',
           '“Pay & record” lets you choose the account and details; “Mark paid” asks which account you paid from and records it (skipped if you already logged it).',
+          'Emergency fund top-ups and SIPs are never recorded by themselves: “Mark done” records the transfer, “Skip month” records nothing.',
           'Set how many days before you want a reminder on each bill, EMI, card or document.',
         ]}
       />
@@ -230,7 +257,9 @@ export default function Actions() {
             {items.map((a) => {
               const days = diffDays(a.date, on);
               const done = a.status === 'done';
-              const chip = done ? 'Done' : days < 0 ? `${-days} day${days === -1 ? '' : 's'} late` : days === 0 ? 'Due today' : days === 1 ? 'Tomorrow' : `In ${days} days`;
+              const kids = a.children;
+              const chip = a.handled === 'skipped' ? 'Skipped' : done ? 'Done' : kids ? `Next ${days < 0 ? `${-days} day${days === -1 ? '' : 's'} late` : days === 0 ? 'today' : days === 1 ? 'tomorrow' : `in ${days} days`}` : days < 0 ? `${-days} day${days === -1 ? '' : 's'} late` : days === 0 ? 'Due today' : days === 1 ? 'Tomorrow' : `In ${days} days`;
+              const missed = a.plan?.missed ? ` · ${a.plan.missed} month${a.plan.missed === 1 ? '' : 's'} missed` : '';
               const [c1, c2] = GRAD[sec.key];
               const gid = `ag${a.id.replace(/[^a-zA-Z0-9]/g, '')}`;
               return (
@@ -255,21 +284,70 @@ export default function Actions() {
                       ) : null}
                       <Row style={{ gap: 8 }}>
                         <View style={{ backgroundColor: c2 + '33', borderRadius: 999, paddingHorizontal: 8, paddingVertical: 2 }}>
-                          <Text style={{ color: isDark ? c2 : c1, fontSize: 11, fontWeight: '800' }}>{chip}</Text>
+                          <Text style={{ color: isDark ? c2 : c1, fontSize: 11, fontWeight: '800' }}>{chip}{missed}</Text>
                         </View>
-                        {a.amount ? <Text style={{ fontSize: 15, fontWeight: '900', color: colors.text, marginLeft: 'auto' }}>{money(a.amount)}</Text> : null}
+                        {kids && !done ? (
+                          <View style={{ backgroundColor: '#7EE3B533', borderRadius: 999, paddingHorizontal: 8, paddingVertical: 2 }}>
+                            <Text style={{ color: colors.success, fontSize: 11, fontWeight: '800' }}>{kids.filter((k) => k.handled).length} of {kids.length} done</Text>
+                          </View>
+                        ) : null}
+                        {kids && !done ? (
+                          <View style={{ marginLeft: 'auto', alignItems: 'flex-end' }}>
+                            <Text style={{ fontSize: 15, fontWeight: '900', color: colors.text }}>{money(kids.reduce((t2, k) => t2 + (k.amount ?? 0), 0))}</Text>
+                            <Text style={{ fontSize: 11, fontWeight: '700', color: colors.muted }}>{money(a.amount ?? 0)} left</Text>
+                          </View>
+                        ) : a.amount ? <Text style={{ fontSize: 15, fontWeight: '900', color: colors.text, marginLeft: 'auto' }}>{money(a.amount)}</Text> : null}
                       </Row>
                     </View>
                   </Row>
-                  {!done ? (
-                    <Row style={{ gap: 8 }}>
-                      <Pressable onPress={() => pay(a)} accessibilityRole="button" style={{ flex: 1, borderRadius: 12, overflow: 'hidden' }}>
-                        <GradientBg id={`${gid}p`} />
-                        <Row style={{ gap: 6, justifyContent: 'center', paddingVertical: 7 }}>
-                          <Icon name={a.kind === 'document' ? 'create-outline' : a.kind === 'warranty' ? 'receipt-outline' : 'wallet-outline'} size={15} color="#fff" />
-                          <Text style={{ color: '#fff', fontWeight: '800', fontSize: 13 }}>{a.kind === 'document' ? t('Update expiry') : a.kind === 'warranty' ? t('View purchase') : t('Pay & record')}</Text>
-                        </Row>
+                  {kids ? (
+                    <>
+                      {!done ? (
+                        <View style={{ height: 5, borderRadius: 3, backgroundColor: colors.border, overflow: 'hidden' }}>
+                          <View style={{ height: 5, width: `${Math.round((kids.filter((k) => k.handled).length / kids.length) * 100)}%`, backgroundColor: colors.success }} />
+                        </View>
+                      ) : null}
+                      {open[a.id] ? kids.map((k) => <PlanChildRow key={k.id} item={k} money={money} paying={paying === k.id} onDone={() => setConfirming(k)} onSkip={() => skipPlan(k)} />) : null}
+                      {open[a.id] && a.auto ? (
+                        <View style={{ flexDirection: 'row', gap: 6, alignItems: 'center', backgroundColor: colors.primarySoft, borderRadius: 12, paddingVertical: 7, paddingHorizontal: 10 }}>
+                          <Icon name="repeat" size={15} color={colors.primary} />
+                          <Text style={{ flex: 1, color: colors.primary, fontWeight: '700', fontSize: 12 }}>Bank auto-debit · keep {money(a.amount ?? 0)} in {a.auto.fromName} for the rest of this month’s SIPs.</Text>
+                        </View>
+                      ) : null}
+                      <Pressable onPress={() => { smoothLayout(); setOpen((o) => ({ ...o, [a.id]: !o[a.id] })); }} accessibilityRole="button" style={{ alignItems: 'center', backgroundColor: colors.primarySoft, borderRadius: 12, paddingVertical: 7 }}>
+                        <Text style={{ color: colors.primary, fontWeight: '800', fontSize: 13 }}>{open[a.id] ? '▴ Hide' : `▾ Show ${kids.length} SIPs`}</Text>
                       </Pressable>
+                    </>
+                  ) : null}
+                  {!done && a.auto && !kids ? (
+                    <View style={{ flexDirection: 'row', gap: 6, alignItems: 'center', backgroundColor: colors.primarySoft, borderRadius: 12, paddingVertical: 7, paddingHorizontal: 10 }}>
+                      <Icon name="repeat" size={15} color={colors.primary} />
+                      <Text style={{ flex: 1, color: colors.primary, fontWeight: '700', fontSize: 12 }}>
+                        {a.kind === 'plan' ? 'Bank auto-debit' : 'Auto-debit'} · keep {money(a.amount ?? 0)} in {a.auto.fromName} for {formatShortDate(a.date)}. Mark it {a.kind === 'plan' ? 'done' : 'paid'} once it’s debited.
+                      </Text>
+                    </View>
+                  ) : null}
+                  {kids ? null : !done && a.kind === 'plan' ? (
+                    <Row style={{ gap: 8 }}>
+                      <Pressable onPress={() => setConfirming(a)} accessibilityRole="button" style={{ flex: 1, flexDirection: 'row', gap: 6, alignItems: 'center', justifyContent: 'center', backgroundColor: '#7EE3B526', borderRadius: 12, paddingVertical: 7 }}>
+                        <Icon name="checkmark-circle" size={15} color={colors.success} />
+                        <Text style={{ color: colors.success, fontWeight: '800', fontSize: 13 }}>{t('Mark done')}</Text>
+                      </Pressable>
+                      <Pressable onPress={() => skipPlan(a)} accessibilityRole="button" style={{ flex: 1, alignItems: 'center', justifyContent: 'center', backgroundColor: colors.border, borderRadius: 12, paddingVertical: 7 }}>
+                        <Text style={{ color: colors.muted, fontWeight: '800', fontSize: 13 }}>{t('Skip month')}</Text>
+                      </Pressable>
+                    </Row>
+                  ) : !done ? (
+                    <Row style={{ gap: 8 }}>
+                      {a.auto ? null : (
+                        <Pressable onPress={() => pay(a)} accessibilityRole="button" style={{ flex: 1, borderRadius: 12, overflow: 'hidden' }}>
+                          <GradientBg id={`${gid}p`} />
+                          <Row style={{ gap: 6, justifyContent: 'center', paddingVertical: 7 }}>
+                            <Icon name={a.kind === 'document' ? 'create-outline' : a.kind === 'warranty' ? 'receipt-outline' : 'wallet-outline'} size={15} color="#fff" />
+                            <Text style={{ color: '#fff', fontWeight: '800', fontSize: 13 }}>{a.kind === 'document' ? t('Update expiry') : a.kind === 'warranty' ? t('View purchase') : t('Pay & record')}</Text>
+                          </Row>
+                        </Pressable>
+                      )}
                       {a.kind === 'bill' || a.kind === 'emi' ? (
                         <Pressable
                           onPress={() => markDone(a)}
@@ -288,7 +366,7 @@ export default function Actions() {
                         <View style={{ width: 46, height: 46, borderRadius: 23, backgroundColor: colors.success, alignItems: 'center', justifyContent: 'center' }}>
                           <Icon name="checkmark" size={28} color="#fff" />
                         </View>
-                        <Text style={{ color: colors.success, fontWeight: '900', fontSize: 15 }}>Paid ✓</Text>
+                        <Text style={{ color: colors.success, fontWeight: '900', fontSize: 15 }}>{a.kind === 'plan' ? 'Done ✓' : 'Paid ✓'}</Text>
                       </Pop>
                     </View>
                   ) : null}
@@ -307,6 +385,7 @@ export default function Actions() {
         <Chip label={t('Spending cycle')} icon="sync-outline" onPress={() => router.push('/settings')} />
       </ChipRow>
     </Screen>
+      {confirming ? <PlanConfirm key={confirming.id} item={confirming} accounts={data.accounts} balances={balances} money={money} onClose={() => setConfirming(null)} onConfirm={(amt, from, date) => recordPlan(confirming, amt, from, date)} /> : null}
       <Fab
         label="Add a bill, EMI or document"
         onPress={() =>
@@ -318,6 +397,38 @@ export default function Actions() {
           ])
         }
       />
+    </View>
+  );
+}
+
+/** One SIP inside a fund's item: its own Mark done and Skip month. */
+function PlanChildRow({ item, money, paying, onDone, onSkip }: { item: ActionItem; money: (n: number) => string; paying: boolean; onDone: () => void; onSkip: () => void }) {
+  const days = diffDays(item.date, new Date());
+  const tone = item.handled ? colors.success : days < 0 ? colors.danger : days <= 7 ? colors.warning : colors.primary;
+  const when = item.handled === 'skipped' ? 'skipped this month' : item.handled ? 'paid this month' : days < 0 ? `${-days} day${days === -1 ? '' : 's'} late` : days === 0 ? 'today' : `in ${days} day${days === 1 ? '' : 's'}`;
+  return (
+    <View style={{ borderTopWidth: 1, borderTopColor: colors.border, paddingTop: 8, gap: 6 }}>
+      <Row style={{ gap: 10, alignItems: 'center' }}>
+        <View style={{ width: 46, borderRadius: 8, paddingVertical: 3, alignItems: 'center', backgroundColor: `${tone}1a` }}>
+          <Text style={{ color: tone, fontSize: 11, fontWeight: '800' }}>{item.date.getDate()} {MONTHS[item.date.getMonth()]}</Text>
+        </View>
+        <View style={{ flex: 1 }}>
+          <Text style={{ fontSize: 14, fontWeight: '700', color: colors.text }} numberOfLines={1}>{item.title.replace(/^SIP · /, '')}</Text>
+          <Text style={{ fontSize: 12, color: colors.muted }}>{money(item.amount ?? 0)} · {when}{item.plan?.missed ? ` · ${item.plan.missed} missed` : ''}</Text>
+        </View>
+        {paying ? <Text style={{ color: colors.success, fontWeight: '900' }}>Done ✓</Text> : item.handled ? <Text style={{ color: item.handled === 'skipped' ? colors.muted : colors.success, fontWeight: '800', fontSize: 12 }}>{item.handled === 'skipped' ? 'Skipped' : '✓ Done'}</Text> : null}
+      </Row>
+      {!item.handled && !paying ? (
+        <Row style={{ gap: 8, marginLeft: 56 }}>
+          <Pressable onPress={onDone} accessibilityRole="button" style={{ flex: 1, flexDirection: 'row', gap: 6, alignItems: 'center', justifyContent: 'center', backgroundColor: '#7EE3B526', borderRadius: 10, paddingVertical: 6 }}>
+            <Icon name="checkmark-circle" size={14} color={colors.success} />
+            <Text style={{ color: colors.success, fontWeight: '800', fontSize: 12 }}>{t('Mark done')}</Text>
+          </Pressable>
+          <Pressable onPress={onSkip} accessibilityRole="button" style={{ flex: 1, alignItems: 'center', justifyContent: 'center', backgroundColor: colors.border, borderRadius: 10, paddingVertical: 6 }}>
+            <Text style={{ color: colors.muted, fontWeight: '800', fontSize: 12 }}>{t('Skip month')}</Text>
+          </Pressable>
+        </Row>
+      ) : null}
     </View>
   );
 }

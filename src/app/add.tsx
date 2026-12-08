@@ -58,6 +58,8 @@ export default function AddTransaction() {
   // Only the purchase that was converted (not a card EMI's monthly instalment entry)
   const existingEmi = existing?.emiPlanId ? store.emis.find((e) => e.id === existing.emiPlanId && e.transactionId === existing.id) : undefined;
   // Paying a loan EMI = transfer into the loan account; other EMIs are expenses.
+  // Editing a loan EMI payment: its interest part is kept inside it (a linked expense)
+  const existingInterest = existing ? store.transactions.find((x) => x.interestOf === existing.id) : undefined;
   const emiIsTransfer = !!emi && !!emi.accountId && store.accounts.find((a) => a.id === emi.accountId)?.type === 'loan';
   // The internal "Lent & borrowed" account is managed from the People screen, not picked here.
   const accounts = store.accounts.filter((a) => a.id === existing?.accountId || a.id === existing?.toAccountId || (a.type !== 'people' && !a.archived));
@@ -65,7 +67,7 @@ export default function AddTransaction() {
   const bank = accounts.find((a) => a.type === 'bank')?.id;
   const [type, setType] = useState<TxnType>(existing?.type ?? (emi ? (emiIsTransfer ? 'transfer' : 'expense') : params.type ?? 'expense'));
   const [amount, setAmount] = useState(
-    existing ? String(existing.splitTotal ?? existing.amount) : params.amount ?? (receipt?.total ? String(receipt.total) : bill ? String(bill.amount) : emi ? String(emi.monthlyAmount) : ''),
+    existing ? String(existing.splitTotal ?? existing.amount + (existingInterest?.amount ?? 0)) : params.amount ?? (receipt?.total ? String(receipt.total) : bill ? String(bill.amount) : emi ? String(emi.monthlyAmount) : ''),
   );
   const [accountId, setAccountId] = useState(
     existing?.accountId ??
@@ -217,7 +219,8 @@ export default function AddTransaction() {
       if (existing?.photoUri && existing.photoUri !== photoUri) deletePhoto(existing.photoUri);
     }
     // Paying a loan EMI: the interest part is an expense, only the rest reduces the loan.
-    const interest = emi && emiIsTransfer && type === 'transfer' && !existing ? emiInterest(emi, store.accounts, balances, amt) : 0;
+    const interest =
+      type !== 'transfer' ? 0 : existingInterest ? Math.min(existingInterest.amount, amt) : emi && emiIsTransfer && !existing ? emiInterest(emi, store.accounts, balances, amt) : 0;
     const payload = {
       type,
       amount: split ? myShare : amt - interest,
@@ -253,11 +256,15 @@ export default function AddTransaction() {
       else store.addTransaction(part);
     }
     for (const old of oldShares) if (!newShares.some((x) => x.person === old.person)) store.deleteTransaction(old.id);
-    if (interest) store.addTransaction({ type: 'expense', amount: interest, date, accountId, categoryId: 'emi', merchant: `${emi!.name} EMI interest`, memberId: memberId || undefined });
+    // The interest stays inside this one EMI entry (a linked expense, so it counts as spending)
+    if (existingInterest) {
+      if (interest > 0) store.updateTransaction(existingInterest.id, { amount: interest, date, accountId, memberId: memberId || undefined });
+      else store.deleteTransaction(existingInterest.id);
+    } else if (interest) store.addTransaction({ type: 'expense', amount: interest, date, accountId, categoryId: 'emi', merchant: `${emi!.name} EMI interest`, memberId: memberId || undefined, interestOf: txnId });
     if (policy) store.saveItem('policies', { ...policy, lastPaid: date });
     else if (bill) store.saveBill({ ...bill, lastPaid: date });
     if (emi) store.saveEmi({ ...emi, lastPaid: date });
-    // Mark the chosen SIP's month as paid so the automatic SIP debit doesn't record it again.
+    // Mark the chosen SIP's month as done so its reminder on Actions clears.
     const sip = !existing && sipKey ? sipChoices.find((x) => x.key === sipKey) : undefined;
     if (sip && toAcc) {
       const last = sipLastAfterPayment(sip.day, sip.last, date);
@@ -332,7 +339,7 @@ export default function AddTransaction() {
   // Goes to the recycle bin, so no confirmation: Undo is offered instead.
   const remove = () => {
     // A split bill goes as a whole: your share and each person's part.
-    const ids = existing!.splitId ? store.transactions.filter((x) => x.splitId === existing!.splitId).map((x) => x.id) : [existing!.id];
+    const ids = existing!.splitId ? store.transactions.filter((x) => x.splitId === existing!.splitId).map((x) => x.id) : [existing!.id, ...(existingInterest ? [existingInterest.id] : [])];
     ids.forEach((id) => store.deleteTransaction(id));
     router.back();
     toast('Moved to recycle bin', { label: 'Undo', onPress: () => ids.forEach((id) => store.restoreTransaction(id)) });
@@ -493,23 +500,17 @@ export default function AddTransaction() {
               ))}
             </ChipRow>
             <Text style={styles.hint}>
-              {sipKey ? 'This month’s automatic entry for that SIP will be skipped, so it isn’t counted twice.' : 'Pick one to fill the amount. Or leave it for a one-time top-up.'}
+              {sipKey ? 'This month’s reminder for that SIP will be marked done.' : 'Pick one to fill the amount. Or leave it for a one-time top-up.'}
             </Text>
           </Card>
         ) : null}
-        {emi && emiIsTransfer && type === 'transfer' && !existing && amt > 0 ? (
-          <Card style={{ padding: 12, gap: 4 }}>
-            <Text style={styles.itemTitle}>Where this EMI goes</Text>
-            {(() => {
-              const i = emiInterest(emi, store.accounts, balances, amt);
-              const loanName = accName(emi.accountId!)?.name ?? 'the loan';
-              return (
-                <Text style={styles.itemSub}>
-                  {i ? `${money(amt - i)} reduces ${loanName} · ${money(i)} is interest (counted as spending). Saved as two entries.` : `All ${money(amt)} reduces ${loanName}. Add the interest rate to the EMI to split out the interest.`}
-                </Text>
-              );
-            })()}
-          </Card>
+        {type === 'transfer' && amt > 0 && ((emi && emiIsTransfer && !existing) || existingInterest) ? (
+          <EmiInside
+            interest={existingInterest ? Math.min(existingInterest.amount, amt) : emiInterest(emi!, store.accounts, balances, amt)}
+            amount={amt}
+            loanName={accName(existingInterest ? toAccountId : emi!.accountId!)?.name ?? 'the loan'}
+            money={money}
+          />
         ) : null}
         {type === 'transfer' && !emi && !sipChoices.length && cardBills.length ? (
           <Card style={{ padding: 12, gap: 6 }}>
@@ -976,5 +977,32 @@ function Sheet({ visible, title, items, selected, onPick, onClose, footer }: { v
         {footer ? <View style={{ paddingHorizontal: 16, paddingTop: 10 }}>{footer}</View> : null}
       </View>
     </Modal>
+  );
+}
+
+/** A loan EMI is one entry: the bar and lines show the principal (reduces the loan) and interest (spending) inside it. */
+function EmiInside({ interest, amount, loanName, money }: { interest: number; amount: number; loanName: string; money: (n: number) => string }) {
+  return (
+    <Card style={{ padding: 12, gap: 6 }}>
+      <Text style={styles.itemTitle}>Inside this EMI</Text>
+      {interest > 0 ? (
+        <>
+          <View style={{ flexDirection: 'row', height: 10, borderRadius: 5, overflow: 'hidden', backgroundColor: colors.border }}>
+            <View style={{ flex: amount - interest, backgroundColor: colors.primary }} />
+            <View style={{ flex: interest, backgroundColor: colors.warning }} />
+          </View>
+          <Row style={{ justifyContent: 'space-between' }}>
+            <Text style={styles.itemSub}>Principal (reduces {loanName})</Text>
+            <Text style={{ color: colors.text, fontWeight: '800' }}>{money(amount - interest)}</Text>
+          </Row>
+          <Row style={{ justifyContent: 'space-between' }}>
+            <Text style={styles.itemSub}>Interest (counted as spending)</Text>
+            <Text style={{ color: colors.text, fontWeight: '800' }}>{money(interest)}</Text>
+          </Row>
+        </>
+      ) : (
+        <Text style={styles.itemSub}>All {money(amount)} reduces {loanName}. Add the interest rate to the EMI to see the interest inside it.</Text>
+      )}
+    </Card>
   );
 }

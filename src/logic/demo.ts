@@ -98,7 +98,7 @@ export function buildDemoData(on: Date = new Date()): AppData {
     { id: 'sbi', name: 'Shopping Card', type: 'credit_card', openingBalance: 0, creditLimit: 60000, billingDay: 18, dueDay: 7, rewardRate: 1, logo: { bank: 'sbi' }, cardNetwork: 'mastercard', cardFinish: 'sapphire', createdAt: now },
     {
       id: 'mf', name: 'Groww mutual funds', type: 'investment', investKind: 'mutual_fund', openingBalance: 240000, createdAt: now,
-      // Several SIPs in one account; `last` is the latest debit already past, so the demo doesn't record extra ones.
+      // Several SIPs in one account; `last` is the latest debit already past, so only upcoming SIPs show on Actions.
       sips: [
         { name: 'Nifty 50 index fund', amount: 5000, day: 5 },
         { name: 'Flexi cap fund', amount: 3000, day: 10 },
@@ -166,7 +166,9 @@ export function buildDemoData(on: Date = new Date()): AppData {
     events: [{ id: 'ev-diwali', name: 'Diwali', kind: 'festival', budget: 15000, startDate: ago(22), endDate: ago(15) }],
     policies: [
       { id: 'pol-health', type: 'health', name: 'Family floater health', insurer: 'Star Health', policyNo: 'FH-2231', sumAssured: 1000000, premium: 24000, frequency: 'yearly', nextDue: toISODate(addDays(on, 40)), remindDaysBefore: 30, nominee: 'Priya (wife)', memberId: undefined },
-      { id: 'pol-term', type: 'term', name: 'Term insurance', insurer: 'LIC', policyNo: 'TL-90812', sumAssured: 10000000, premium: 18000, frequency: 'yearly', nextDue: toISODate(addDays(on, 9)), remindDaysBefore: 15, nominee: 'Priya (wife)', memberId: 'me' },
+      { id: 'pol-term', type: 'term', name: 'Term insurance', insurer: 'LIC', policyNo: 'TL-90812', sumAssured: 10000000, premium: 18000, frequency: 'yearly', nextDue: toISODate(addDays(on, 9)), remindDaysBefore: 15, nominee: 'Priya (wife)', memberId: 'me', premiumsUntil: toISODate(addDays(on, 9 + 365 * 4)), renewalDate: toISODate(addDays(on, 365 * 30)) },
+      // Limited-pay plan whose premiums are all paid; cover continues
+      { id: 'pol-life', type: 'life', name: 'Money-back plan', insurer: 'HDFC Life', policyNo: 'MB-4410', sumAssured: 500000, premium: 30000, frequency: 'yearly', nextDue: toISODate(addDays(on, -365 * 6)), remindDaysBefore: 15, premiumsUntil: toISODate(addDays(on, -300)), renewalDate: toISODate(addDays(on, 365 * 9)), nominee: 'Priya (wife)', memberId: 'me' },
     ],
     vehicles: [],
     claims: [],
@@ -215,7 +217,7 @@ export function buildDemoData(on: Date = new Date()): AppData {
       { id: 'd4', type: 'aadhaar', name: 'Aadhaar', memberId: 'kid1', remindDaysBefore: 30, notes: 'Biometric update due at age 15' },
     ],
     // Web preview only (set in the preview build script): explore the demo with Premium on.
-    settings: { ...DEFAULT_SETTINGS, premium: process.env.EXPO_PUBLIC_PREVIEW_PREMIUM === '1', onboarded: true, currentMemberId: 'me', vaultNA: ['crypto', 'pension', 'accident'], vaultShared: { at: addDays(on, -215).toISOString(), with: 'Priya (wife)' } },
+    settings: { ...DEFAULT_SETTINGS, premium: process.env.EXPO_PUBLIC_PREVIEW_PREMIUM === '1', onboarded: true, currentMemberId: 'me', vaultNA: ['crypto', 'pension', 'accident'], vaultShared: { at: addDays(on, -215).toISOString(), with: 'Priya (wife)' }, emergencyAuto: { amount: 5000, day: 1, fromId: 'bank', toId: 'efund', last: toISODate(clampedDate(on.getFullYear(), on.getMonth() - 2, 1)) } },
   };
 }
 

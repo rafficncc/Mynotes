@@ -9,7 +9,7 @@ import type { AppData, Bill } from './types';
 
 export interface HoldItem {
   id: string;
-  kind: 'bill' | 'emi' | 'card' | 'sip' | 'goal' | 'build';
+  kind: 'bill' | 'emi' | 'card' | 'plan' | 'goal' | 'build';
   title: string;
   sub: string;
   /** Amount kept aside now */
@@ -81,10 +81,10 @@ export function moneyOnHold(data: AppData, on: Date = new Date()): MoneyOnHold {
   const actions = generateActions(data, on);
   const dueBills = new Set<string>();
   for (const a of actions) {
-    if (a.kind !== 'bill' && a.kind !== 'emi') continue;
+    if (a.kind !== 'bill' && a.kind !== 'emi' && a.kind !== 'plan') continue;
     const date = toISODate(a.date);
     if (a.status === 'done') {
-      paid.push({ id: a.id, title: a.title, amount: a.amount ?? 0, date, icon: a.icon });
+      if (a.handled !== 'skipped') paid.push({ id: a.id, title: a.title, amount: a.amount ?? 0, date, icon: a.icon });
       continue;
     }
     const bill = a.billId ? bills.find((b) => b.id === a.billId) : undefined;
@@ -136,13 +136,9 @@ export function moneyOnHold(data: AppData, on: Date = new Date()): MoneyOnHold {
     });
   }
 
-  // SIPs and goal savings that leave the bank later this cycle (ones already due are recorded when the app opens).
+  // Goal savings that leave the bank later this cycle (ones already due are recorded when the app opens).
+  // SIPs and emergency top-ups are held above, from the Actions list, until marked done or skipped.
   const later = (day: number, last?: string) => monthlyDueDates(day, last, end).filter((d) => d > today && d <= endIso);
-  for (const f of data.accounts) {
-    if (f.archived) continue;
-    const sips = [...(f.sipAmount && f.sipDay ? [{ name: f.name, amount: f.sipAmount, day: f.sipDay, last: f.sipLast }] : []), ...(f.sips ?? [])];
-    sips.forEach((s, n) => later(s.day, s.last).forEach((d) => items.push({ id: `sip-${f.id}-${n}-${d}`, kind: 'sip', title: `${s.name} SIP`, sub: `Auto-debit ${d}`, amount: s.amount, date: d, icon: 'trending-up-outline' })));
-  }
   for (const g of data.goals) {
     if (!g.autoAmount || !g.autoDay || !g.fromAccountId || g.saved >= g.target) continue;
     for (const d of later(g.autoDay, g.lastAuto)) items.push({ id: `goal-${g.id}-${d}`, kind: 'goal', title: `Save for ${g.name}`, sub: `Auto-save ${d}`, amount: g.autoAmount, date: d, icon: 'flag-outline' });

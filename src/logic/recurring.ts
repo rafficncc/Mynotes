@@ -1,4 +1,4 @@
-import { addDays, addMonths, diffDays, parseDate } from './dates';
+import { addDays, addMonths, diffDays, parseDate, toISODate } from './dates';
 import { normalize } from './text';
 import type { Bill, BillType, Frequency, Transaction } from './types';
 
@@ -53,27 +53,28 @@ export const FREQUENCY_LABEL: Record<Frequency, string> = {
 };
 
 /** All due dates of a bill from its anchor date up to `until`. */
-export function billOccurrences(bill: Pick<Bill, 'dueDate' | 'frequency'>, until: Date): Date[] {
+export function billOccurrences(bill: Pick<Bill, 'dueDate' | 'frequency' | 'until'>, until: Date): Date[] {
   const anchor = parseDate(bill.dueDate);
   if (bill.frequency === 'once') return diffDays(anchor, until) <= 0 ? [anchor] : [];
   const step = FREQ_MONTHS[bill.frequency];
   const out: Date[] = [];
   for (let k = 0; k < 1200; k++) {
     const d = addMonths(anchor, k * step, anchor.getDate());
-    if (diffDays(d, until) > 0) break;
+    if (diffDays(d, until) > 0 || (bill.until && toISODate(d) > bill.until)) break;
     out.push(d);
   }
   return out;
 }
 
 /** First occurrence on/after `from` (or the single date of a one-time bill). */
-export function firstOccurrenceFrom(bill: Pick<Bill, 'dueDate' | 'frequency'>, from: Date): Date | null {
+export function firstOccurrenceFrom(bill: Pick<Bill, 'dueDate' | 'frequency' | 'until'>, from: Date): Date | null {
   const anchor = parseDate(bill.dueDate);
   if (bill.frequency === 'once') return anchor;
-  if (diffDays(anchor, from) >= 0) return anchor;
+  if (diffDays(anchor, from) >= 0) return bill.until && bill.dueDate > bill.until ? null : anchor;
   const step = FREQ_MONTHS[bill.frequency];
   for (let k = 1; k < 1200; k++) {
     const d = addMonths(anchor, k * step, anchor.getDate());
+    if (bill.until && toISODate(d) > bill.until) return null;
     if (diffDays(d, from) >= 0) return d;
   }
   return null;

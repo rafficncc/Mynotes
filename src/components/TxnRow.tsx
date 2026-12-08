@@ -2,13 +2,14 @@ import { router } from 'expo-router';
 import { formatDate } from '../logic/dates';
 import { txnSign, type SplitBill } from '../logic/money2';
 import type { Account, Category, Member, Transaction } from '../logic/types';
+import { TAG_LABEL, type TxnTag } from '../logic/txnTags';
 import { colors } from '../theme';
 import { Text, View } from 'react-native';
 import { Pressable } from './Tap';
 import { Icon } from './ui';
 
 /** One transaction in a list: money in is "+" and green, money out is "−" and red, moves between your own accounts are blue. */
-export function TxnRow({ t, accounts, categories, members, money, detailed, hideDate, big, split }: { t: Transaction; accounts: Account[]; categories: Category[]; members?: Member[]; money: (n: number) => string; detailed?: boolean; hideDate?: boolean; big?: boolean; split?: SplitBill }) {
+export function TxnRow({ t, accounts, categories, members, money, detailed, hideDate, big, split, interest, tag, onTag }: { t: Transaction; accounts: Account[]; categories: Category[]; members?: Member[]; money: (n: number) => string; detailed?: boolean; hideDate?: boolean; big?: boolean; split?: SplitBill; interest?: number; tag?: TxnTag; onTag?: (tag: TxnTag) => void }) {
   const acc = (id?: string) => accounts.find((a) => a.id === id);
   const c = categories.find((x) => x.id === t.categoryId);
   const sign = txnSign(t);
@@ -50,7 +51,7 @@ export function TxnRow({ t, accounts, categories, members, money, detailed, hide
   ];
   return (
     <Pressable
-      onPress={() => router.push(t.splitId ? `/split-bill?id=${t.splitId}` : `/add?id=${t.id}`)}
+      onPress={() => router.push(t.splitId ? `/split-bill?id=${t.splitId}` : `/add?id=${t.interestOf ?? t.id}`)}
       accessibilityRole="button"
       accessibilityLabel={split ? `${title}, split bill ${money(split.total)}, your share ${money(split.mine)}` : `${title}, ${sign < 0 ? 'minus' : sign > 0 ? 'plus' : ''} ${money(t.amount)}`}
       style={({ pressed }) => ({ flexDirection: 'row', alignItems: 'center', gap: 12, paddingVertical: 10, opacity: pressed ? 0.6 : 1 })}
@@ -68,8 +69,25 @@ export function TxnRow({ t, accounts, categories, members, money, detailed, hide
             {subtitle}
           </Text>
         ) : null}
-        {badges.length ? (
+        {interest ? (
+          <View style={{ gap: 2, marginTop: 2 }}>
+            <View style={{ flexDirection: 'row', height: 5, borderRadius: 3, overflow: 'hidden', backgroundColor: colors.border }}>
+              <View style={{ flex: t.amount, backgroundColor: colors.primary }} />
+              <View style={{ flex: interest, backgroundColor: colors.warning }} />
+            </View>
+            <Text style={{ fontSize: 11, color: colors.muted }} numberOfLines={1}>
+              <Text style={{ color: colors.primary, fontWeight: '800' }}>Principal {money(t.amount)}</Text> · <Text style={{ color: colors.warning, fontWeight: '800' }}>Interest {money(interest)}</Text>
+            </Text>
+          </View>
+        ) : null}
+        {badges.length || tag ? (
           <View style={{ flexDirection: 'row', gap: 4, flexWrap: 'wrap' }}>
+            {tag ? (
+              // Tap the tag to see every entry like this
+              <Pressable onPress={() => onTag?.(tag)} disabled={!onTag} accessibilityRole="button" accessibilityLabel={`Show all ${TAG_LABEL[tag].slice(2).trim()} entries`} hitSlop={6} style={{ backgroundColor: `${colors.primary}1f`, borderRadius: 999, paddingHorizontal: 6, paddingVertical: 1 }}>
+                <Text style={{ color: colors.primary, fontSize: 10, fontWeight: '800' }}>{TAG_LABEL[tag]}</Text>
+              </Pressable>
+            ) : null}
             {badges.map(([label, tone]) => (
               <View key={label} style={{ backgroundColor: `${tone}1f`, borderRadius: 999, paddingHorizontal: 6, paddingVertical: 1 }}>
                 <Text style={{ color: tone, fontSize: 10, fontWeight: '800' }}>{label}</Text>
@@ -86,6 +104,8 @@ export function TxnRow({ t, accounts, categories, members, money, detailed, hide
           </Text>
           <Text style={{ fontSize: 11, color: colors.muted }}>your share {money(split.mine)}</Text>
         </View>
+      ) : interest ? (
+        <Text style={{ fontSize: 15, fontWeight: '700', color: colors.danger }}>−{money(t.amount + interest)}</Text>
       ) : (
         <Text style={{ fontSize: 15, fontWeight: '700', color: amountColor }}>
           {sign < 0 ? '−' : sign > 0 ? '+' : ''}

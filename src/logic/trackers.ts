@@ -49,8 +49,9 @@ export function prepayment(outstanding: number, annualRate: number, emi: number,
 /* ------------------------- Reminders from trackers ------------------------- */
 
 /** Insurance premiums behave like bills (repeating, remind N days before, mark paid). */
+/** Premium due dates as bills. Policies with no premium (0) have none. */
 export function policyBills(policies: InsurancePolicy[]): Bill[] {
-  return policies.map((p) => ({
+  return policies.filter((p) => p.premium > 0).map((p) => ({
     id: `policy:${p.id}`,
     name: `${p.name} premium`,
     type: 'insurance',
@@ -61,6 +62,7 @@ export function policyBills(policies: InsurancePolicy[]): Bill[] {
     categoryId: 'insurance',
     lastPaid: p.lastPaid,
     reference: [p.insurer, p.policyNo].filter(Boolean).join(' · ') || undefined,
+    until: p.premiumsUntil,
   }));
 }
 

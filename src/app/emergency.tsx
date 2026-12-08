@@ -17,7 +17,7 @@ import { colors } from '../theme';
 
 const TEAL: [string, string] = ['#0B5450', '#14918B'];
 
-/** The family's emergency fund: kept apart, with a target, top-ups and an automatic monthly top-up. Free. */
+/** The family's emergency fund: kept apart, with a target, top-ups and a monthly top-up reminder. Free. */
 export default function Emergency() {
   const data = useAppData();
   const balances = useBalances();
@@ -55,7 +55,7 @@ export default function Emergency() {
     const now = new Date();
     const last = now.getDate() >= day ? toISODate(new Date(now.getFullYear(), now.getMonth(), day)) : undefined;
     updateSettings({ emergencyAuto: { amount: amt, day, fromId, toId: into.id, last } });
-    toast(`${money(amt)} will be added on day ${day} every month`);
+    toast(`Reminder set: ${money(amt)} on day ${day} every month (on the Actions tab)`);
     setAutoAmt('');
   };
   const withdraw = (id: string) =>
@@ -134,7 +134,7 @@ export default function Emergency() {
             <Button title="Top up now" icon="arrow-down-circle-outline" onPress={topUp} />
           </Card>
 
-          <SectionTitle title="Automatic monthly top-up" />
+          <SectionTitle title="Monthly top-up plan" />
           <Card style={{ gap: 10 }}>
             {auto ? (
               <>
@@ -142,8 +142,8 @@ export default function Emergency() {
                   <Stat label="Every month" value={money(auto.amount)} color={colors.success} />
                   <Stat label="On day" value={String(auto.day)} />
                 </Row>
-                <Text style={styles.hint}>From {data.accounts.find((a) => a.id === auto.fromId)?.name ?? 'your bank'} into {data.accounts.find((a) => a.id === auto.toId)?.name ?? 'the fund'}. Recorded automatically when the day comes.</Text>
-                <Button title="Stop automatic top-up" variant="secondary" onPress={() => updateSettings({ emergencyAuto: undefined })} />
+                <Text style={styles.hint}>From {data.accounts.find((a) => a.id === auto.fromId)?.name ?? 'your bank'} into {data.accounts.find((a) => a.id === auto.toId)?.name ?? 'the fund'}. A reminder comes on the Actions tab each month: mark it done once you’ve moved the money, or skip that month. Nothing is recorded by itself.</Text>
+                <Button title="Stop the monthly plan" variant="secondary" onPress={() => updateSettings({ emergencyAuto: undefined })} />
               </>
             ) : (
               <>
@@ -152,7 +152,7 @@ export default function Emergency() {
                   <View style={{ flex: 2 }}><Field label="Amount each month" value={autoAmt} onChangeText={setAutoAmt} keyboardType="decimal-pad" placeholder={left ? String(Math.ceil(left / 12 / 100) * 100) : '5000'} /></View>
                   <View style={{ flex: 1 }}><Field label="Day" value={autoDay} onChangeText={setAutoDay} keyboardType="number-pad" placeholder="1-31" /></View>
                 </Row>
-                <Button title="Set up automatic top-up" variant="secondary" icon="repeat" onPress={saveAuto} />
+                <Button title="Set up a monthly reminder" variant="secondary" icon="repeat" onPress={saveAuto} />
               </>
             )}
           </Card>

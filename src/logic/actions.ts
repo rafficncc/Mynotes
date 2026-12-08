@@ -1,13 +1,17 @@
 import { computeBalances } from './balances';
 import { cardCycleInfo, isCreditCardConfigured } from './creditCard';
-import { addDays, currentCycleKey, cycleBounds, diffDays, parseDate, toISODate } from './dates';
-import { instalmentDates, onCardBill } from './emi';
+import { addDays, clampedDate, currentCycleKey, cycleBounds, diffDays, parseDate, toISODate } from './dates';
+import { instalmentDates, nextEmiDate, onCardBill } from './emi';
+import { formatMoney } from './money';
+import { monthlyPlans, planDue, type MonthlyPlan, type PlanRef } from './plans';
 import { policyBills, trackerDocuments } from './trackers';
 import { billOccurrences, billPaidRecently, billTypeInfo, firstOccurrenceFrom, nextBillDate } from './recurring';
-import type { AppData, Bill, DocumentType, EmiPlan } from './types';
+import type { AppData, Bill, DocumentType } from './types';
+
+export { nextEmiDate };
 
 export type ActionStatus = 'overdue' | 'due' | 'upcoming' | 'done';
-export type ActionKind = 'card' | 'bill' | 'emi' | 'document' | 'warranty';
+export type ActionKind = 'card' | 'bill' | 'emi' | 'plan' | 'document' | 'warranty';
 
 export interface ActionItem {
   id: string;
@@ -26,6 +30,14 @@ export interface ActionItem {
   transactionId?: string;
   /** Screen to open for items that come from trackers (policies, deposits). */
   route?: string;
+  /** Debited by the bank (auto-debit EMI, SIP): keep the money in this account, then mark it done. */
+  auto?: { fromName: string };
+  /** Monthly plan (emergency top-up, SIP): recorded only when marked done. */
+  plan?: { ref: PlanRef; fromId?: string; toId: string; note: string; missed: number };
+  /** This month's plan already done or skipped. */
+  handled?: 'done' | 'skipped';
+  /** A fund's SIPs (each a plan item), shown inside one expandable item. */
+  children?: ActionItem[];
 }
 
 export const DOCUMENT_TYPES: { key: DocumentType; label: string; icon: string; remind: number }[] = [
@@ -59,19 +71,6 @@ function status(date: Date, on: Date): ActionStatus {
   return days <= DUE_SOON_DAYS ? 'due' : 'upcoming';
 }
 
-/** Next unpaid instalment: payments cover the nearest instalment, otherwise everything before `from` is assumed paid. */
-export function nextEmiDate(plan: EmiPlan, from: Date): Date | null {
-  const dates = instalmentDates(plan);
-  if (plan.lastPaid) {
-    // A payment covers the next instalment if it is due within 20 days (paid early), else the latest one before it.
-    const paid = parseDate(plan.lastPaid);
-    const upcoming = dates.find((d) => diffDays(d, paid) >= 0);
-    const covered = upcoming && diffDays(upcoming, paid) <= 20 ? upcoming : [...dates].reverse().find((d) => diffDays(d, paid) < 0);
-    if (!covered) return dates[0] ?? null;
-    return dates.find((d) => diffDays(d, covered) > 0) ?? null;
-  }
-  return dates.find((d) => diffDays(d, from) >= 0) ?? null;
-}
 
 /**
  * Everything the family needs to do in the current spending cycle: card bills, other bills,
@@ -96,7 +95,7 @@ export function generateActions(data: AppData, on: Date = new Date()): ActionIte
       id: `card-${card.id}`,
       kind: 'card',
       title: `Pay ${card.name} bill`,
-      subtitle: 'Pay the full amount to avoid interest',
+      subtitle: info.paidSince > 0 ? `${data.settings.hideAmounts ? `${data.settings.currency}••••` : formatMoney(info.paidSince, data.settings.currency, data.settings.locale)} already paid in advance · pay the rest to avoid interest` : 'Pay the full amount to avoid interest',
       date: info.dueDate,
       remindOn,
       amount: info.amountDue,
@@ -144,17 +143,79 @@ export function generateActions(data: AppData, on: Date = new Date()): ActionIte
     const remindOn = addDays(due, -plan.remindDaysBefore);
     if (!inScope(due, remindOn)) continue;
     const idx = instalmentDates(plan).findIndex((d) => diffDays(d, due) === 0);
+    const auto = !!plan.autoDebitFrom;
     out.push({
       id: `emi-${plan.id}-${toISODate(due)}`,
       kind: 'emi',
       title: `${plan.name} EMI`,
-      subtitle: `Instalment ${idx + 1} of ${plan.totalMonths}${plan.accountId ? ` · ${name(plan.accountId)}` : ''}`,
+      subtitle: `Instalment ${idx + 1} of ${plan.totalMonths}${auto ? ` · auto-debit from ${name(plan.payFromId) ?? 'your bank'}` : plan.accountId ? ` · ${name(plan.accountId)}` : ''}`,
+      auto: auto ? { fromName: name(plan.payFromId) ?? 'your bank' } : undefined,
       date: due,
       remindOn,
       amount: plan.monthlyAmount,
       status: status(due, on),
       icon: 'calendar-number-outline',
       emiId: plan.id,
+    });
+  }
+
+  // Monthly plans: emergency fund top-ups and SIPs. Missed months show as one item.
+  // A fund with several SIPs is one item with each SIP inside it.
+  const planItem = (p: MonthlyPlan): ActionItem | null => {
+    const from = name(p.fromId) ?? 'your bank';
+    const common = { kind: 'plan' as const, title: p.title, icon: p.icon, plan: { ref: p.ref, fromId: p.fromId, toId: p.toId, note: p.note, missed: 0 } };
+    // This cycle's date already done or skipped: shows as done until the cycle ends
+    let inCycle = clampedDate(start.getFullYear(), start.getMonth(), p.day);
+    if (diffDays(inCycle, start) < 0) inCycle = clampedDate(start.getFullYear(), start.getMonth() + 1, p.day);
+    const iso = toISODate(inCycle);
+    if (p.last && iso <= p.last && diffDays(inCycle, end) <= 0) {
+      const skipped = p.skipped === iso;
+      return { ...common, id: `${p.id}-done-${iso}`, subtitle: skipped ? 'Skipped this month' : `${from} → ${name(p.toId) ?? ''}`, date: inCycle, remindOn: inCycle, amount: p.amount, status: 'done', handled: skipped ? 'skipped' : 'done' };
+    }
+    const { date, missed } = planDue(p.day, p.last, on);
+    const remindOn = addDays(date, -3);
+    if (!inScope(date, remindOn)) return null;
+    return {
+      ...common,
+      id: `${p.id}-${toISODate(date)}`,
+      subtitle: `${from} → ${name(p.toId) ?? ''}`,
+      date,
+      remindOn,
+      amount: p.amount,
+      status: status(date, on),
+      auto: p.ref.kind === 'sip' ? { fromName: from } : undefined,
+      plan: { ...common.plan, missed },
+    };
+  };
+  const funds = new Map<string, ActionItem[]>();
+  for (const p of monthlyPlans(data)) {
+    const item = planItem(p);
+    if (!item) continue;
+    if (p.ref.kind === 'emergency') out.push(item);
+    else funds.set(p.toId, [...(funds.get(p.toId) ?? []), item]);
+  }
+  for (const [fundId, items] of funds) {
+    if (items.length === 1) {
+      out.push(items[0]);
+      continue;
+    }
+    items.sort((a, b) => a.date.getTime() - b.date.getTime());
+    const todo = items.filter((x) => !x.handled);
+    const first = todo[0] ?? items[items.length - 1];
+    const from = items.find((x) => x.plan?.fromId)?.plan?.fromId;
+    out.push({
+      id: `plan-fund-${fundId}`,
+      kind: 'plan',
+      title: `SIPs · ${name(fundId) ?? ''}`,
+      subtitle: `${items.length} SIPs this month · from ${name(from) ?? 'your bank'}`,
+      date: first.date,
+      remindOn: first.remindOn,
+      // still to do; once all are handled, what was paid
+      amount: (todo.length ? todo : items.filter((x) => x.handled === 'done')).reduce((s2, x) => s2 + (x.amount ?? 0), 0),
+      status: todo.length ? first.status : 'done',
+      icon: 'trending-up-outline',
+      auto: todo.length ? { fromName: name(from) ?? 'your bank' } : undefined,
+      children: items,
     });
   }
 
@@ -259,6 +320,10 @@ export function upcomingReminders(data: AppData, on: Date = new Date(), days = 9
       if (next) push(`sip-${a.id}-${i}-${toISODate(next)}`, `${s.name} SIP`, next, 1, s.amount);
     });
   }
+  // Emergency fund top-up: a reminder the day before and on the day
+  const ef = monthlyPlans(data).find((p) => p.ref.kind === 'emergency');
+  const efDue = ef ? planDue(ef.day, ef.last, on).date : null;
+  if (ef && efDue && diffDays(efDue, on) >= 0) push(`plan-ef-${toISODate(efDue)}`, ef.title, efDue, 1, ef.amount);
   const balances = computeBalances(data.accounts, data.transactions);
   for (const card of data.accounts) {
     if (card.archived || !isCreditCardConfigured(card)) continue;

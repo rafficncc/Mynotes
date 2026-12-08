@@ -21,8 +21,10 @@ export interface Sip {
   name: string;
   amount: number;
   day: number;
-  /** Last debit recorded automatically (YYYY-MM-DD). */
+  /** Last month done or skipped (its due date, YYYY-MM-DD). */
   last?: string;
+  /** Set when `last` was skipped rather than paid. */
+  skipped?: string;
 }
 
 export type AccountGroup = 'savings' | 'investment' | 'credit' | 'loan' | 'real_estate' | 'other';
@@ -123,6 +125,8 @@ export interface Transaction {
   splitTotal?: number;
   /** A repayment for this split bill. */
   settlesSplit?: string;
+  /** Loan EMI interest: the id of the EMI payment (transfer) it belongs to. Shown inside that one entry. */
+  interestOf?: string;
   /** Set when moved to the recycle bin. */
   deletedAt?: string;
   createdAt: string;
@@ -202,6 +206,8 @@ export interface Bill {
   lastPaid?: string;
   /** Mobile number, consumer number, tax reference… */
   reference?: string;
+  /** No due dates after this date (YYYY-MM-DD). */
+  until?: string;
   /** Money on hold: false = don't keep money aside for this bill */
   hold?: boolean;
 }
@@ -227,6 +233,9 @@ export interface EmiPlan {
   lastPaid?: string;
   /** Card EMI added while already running: instalments from this date go on the card bill (and count as spending). */
   billedFrom?: string;
+  /** Auto-debit (ECS / NACH) on since this date: each instalment is recorded on its due date, from `payFromId`. */
+  autoDebitFrom?: string;
+  payFromId?: string;
 }
 
 export type DocumentType =
@@ -278,8 +287,10 @@ export interface InsurancePolicy {
   /** Next premium due date */
   nextDue: string;
   remindDaysBefore: number;
-  /** Policy end / renewal date */
+  /** Policy end / renewal date (cover until) */
   renewalDate?: string;
+  /** Limited-pay policies: date of the last premium. No premiums are due after it. */
+  premiumsUntil?: string;
   nominee?: string;
   lastPaid?: string;
   notes?: string;
@@ -434,7 +445,7 @@ export interface Settings {
   trialEndsAt?: string;
   /** Monthly summary notification at the start of each cycle (on unless turned off) */
   monthlySummary?: boolean;
-  emergencyAuto?: { amount: number; day: number; fromId: string; toId: string; last?: string };
+  emergencyAuto?: { amount: number; day: number; fromId: string; toId: string; last?: string; skipped?: string };
   /** Hour of day (0–23) for bill and document reminders. Default 9. */
   reminderHour?: number;
   /** Free-plan monthly counters for scans and voice entries. */

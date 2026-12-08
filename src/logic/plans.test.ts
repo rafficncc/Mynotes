@@ -1,0 +1,66 @@
+import { describe, expect, it } from 'vitest';
+import { generateActions } from './actions';
+import { buildDemoData } from './demo';
+import { planDue, planHandled } from './plans';
+import { toISODate } from './dates';
+import type { AppData } from './types';
+
+const on = new Date(2026, 11, 8); // 8 Dec
+
+const base = (over: Partial<AppData> = {}): AppData => {
+  const d = buildDemoData(on);
+  return {
+    ...d,
+    accounts: [
+      { id: 'bank', name: 'Salary account', type: 'bank', openingBalance: 100000, createdAt: '' },
+      { id: 'ef', name: 'Emergency fund', type: 'bank', openingBalance: 10000, emergency: true, createdAt: '' },
+      { id: 'mf', name: 'Index fund', type: 'investment', openingBalance: 0, sips: [{ name: 'Nifty 50', amount: 5000, day: 10, last: '2026-11-10' }, { name: 'Small cap', amount: 2000, day: 25, last: '2026-11-25' }], createdAt: '' },
+    ],
+    transactions: [],
+    bills: [], emis: [], policies: [], goals: [], documents: [],
+    settings: { ...d.settings, cycleStartDay: 1, emergencyAuto: { amount: 5000, day: 1, fromId: 'bank', toId: 'ef', last: '2026-10-01' } },
+    ...over,
+  };
+};
+const plans = (d: AppData) => generateActions(d, on).filter((a) => a.kind === 'plan');
+
+describe('monthly plans (reminders, never recorded by themselves)', () => {
+  it('shows the emergency top-up (missed months as one item) and a fund’s SIPs inside one item', () => {
+    const [ef, fund] = plans(base());
+    expect([ef.title, toISODate(ef.date), ef.status, ef.plan?.missed]).toEqual(['Emergency fund top-up', '2026-12-01', 'overdue', 1]);
+    expect([fund.title, toISODate(fund.date), fund.status, fund.amount]).toEqual(['SIPs · Index fund', '2026-12-10', 'due', 7000]);
+    expect(fund.children?.map((c) => [c.title, toISODate(c.date), c.status])).toEqual([
+      ['SIP · Nifty 50', '2026-12-10', 'due'],
+      ['SIP · Small cap', '2026-12-25', 'upcoming'],
+    ]);
+  });
+
+  it('keeps done and skipped SIPs in the fund item until the month ends', () => {
+    const d = base();
+    const sips = [{ name: 'Nifty 50', amount: 5000, day: 10, last: '2026-12-10' }, { name: 'Small cap', amount: 2000, day: 25, last: '2026-12-25', skipped: '2026-12-25' }];
+    const half = { ...d, accounts: d.accounts.map((a) => (a.id === 'mf' ? { ...a, sips: [sips[0], { ...sips[1], last: '2026-11-25', skipped: undefined }] } : a)) };
+    const f1 = plans(half)[1];
+    expect([f1.status, f1.amount, f1.children?.map((c) => c.handled ?? 'todo')]).toEqual(['upcoming', 2000, ['done', 'todo']]);
+    const all = { ...d, accounts: d.accounts.map((a) => (a.id === 'mf' ? { ...a, sips } : a)) };
+    const f2 = plans(all)[1];
+    expect([f2.status, f2.amount, f2.children?.map((c) => c.handled)]).toEqual(['done', 5000, ['done', 'skipped']]);
+  });
+
+  it('done or skipped clears this month and the missed ones before it', () => {
+    const d = base();
+    const r = planHandled(d, { kind: 'emergency' }, '2026-12-01');
+    expect(r.settings?.emergencyAuto?.last).toBe('2026-12-01');
+    const s = planHandled(d, { kind: 'sip', fundId: 'mf', index: 1 }, '2026-12-25', true);
+    expect(s.account?.patch.sips?.map((x) => [x.last, x.skipped])).toEqual([['2026-11-10', undefined], ['2026-12-25', '2026-12-25']]);
+    expect(toISODate(planDue(1, '2026-12-01', on).date)).toBe('2027-01-01');
+  });
+
+  it('stops the emergency top-up once the target is reached', () => {
+    const d = base();
+    // 20,000 a month spent → 6-month target 1,20,000
+    const spent = ['2026-09-15', '2026-10-15', '2026-11-15'].map((date, i) => ({ id: `s${i}`, type: 'expense' as const, amount: 20000, date, accountId: 'bank', categoryId: 'groceries', createdAt: '' }));
+    expect(plans({ ...d, transactions: spent }).map((a) => a.title)).toContain('Emergency fund top-up');
+    const rich = { ...d, transactions: spent, accounts: d.accounts.map((a) => (a.id === 'ef' ? { ...a, openingBalance: 130000 } : a)) };
+    expect(plans(rich).map((a) => a.title)).not.toContain('Emergency fund top-up');
+  });
+});

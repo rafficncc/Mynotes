@@ -10,7 +10,7 @@ import { runAutoBackup } from '../components/GoogleBackup';
 import { LockGate } from '../components/LockScreen';
 import { toast, ToastHost } from '../components/Toast';
 import { dueContributions } from '../logic/motivation';
-import { dueCardEmiSpends, dueSipListTransfers, dueSipTransfers, monthlyDueDates } from '../logic/payments';
+import { dueCardEmiSpends } from '../logic/payments';
 import { deletePhoto } from '../services/billPhotos';
 import { syncReminders } from '../services/notifications';
 import { useAppData, useMoney } from '../store/hooks';
@@ -54,31 +54,7 @@ function StartupTasks() {
     useStore.getState().purgeTrash();
     // Running card EMIs: each instalment billed to the card counts as spending in its month
     dueCardEmiSpends(useStore.getState().emis, useStore.getState().transactions, new Date()).forEach((t) => useStore.getState().addTransaction(t));
-    // SIP debits that fell due: bank → fund transfers, so both balances follow
-    for (const fund of useStore.getState().accounts) {
-      const due = dueSipTransfers(fund, useStore.getState().accounts, new Date());
-      if (!due.length) continue;
-      due.forEach((t) => useStore.getState().addTransaction(t));
-      useStore.getState().updateAccount(fund.id, { sipLast: due[due.length - 1].date });
-      toast(`Recorded ${due.length > 1 ? `${due.length} SIP debits` : 'this month’s SIP'} for ${fund.name}`);
-    }
-    for (const fund of useStore.getState().accounts) {
-      const { txns, sips } = dueSipListTransfers(fund, useStore.getState().accounts, new Date());
-      if (!txns.length) continue;
-      txns.forEach((t) => useStore.getState().addTransaction(t));
-      useStore.getState().updateAccount(fund.id, { sips });
-      toast(`Recorded ${txns.length} SIP debit${txns.length === 1 ? '' : 's'} for ${fund.name}`);
-    }
-    // Automatic emergency-fund top-ups that fell due since the last app open
-    const auto = useStore.getState().settings.emergencyAuto;
-    if (auto?.amount && useStore.getState().accounts.some((a) => a.id === auto.toId && !a.archived)) {
-      const dates = monthlyDueDates(auto.day, auto.last, new Date());
-      dates.forEach((date) => useStore.getState().addTransaction({ type: 'transfer', amount: auto.amount, date, accountId: auto.fromId, toAccountId: auto.toId, note: 'Emergency fund top-up' }));
-      if (dates.length) {
-        useStore.getState().updateSettings({ emergencyAuto: { ...auto, last: dates[dates.length - 1] } });
-        toast(`Added ${dates.length > 1 ? `${dates.length} top-ups` : 'this month’s top-up'} to your emergency fund`);
-      }
-    }
+    // EMIs, SIPs and emergency top-ups are never recorded by themselves: they wait on the Actions tab to be marked done.
     // Automatic monthly goal contributions that fell due since the last app open
     const st = useStore.getState();
     for (const g of st.goals) {
