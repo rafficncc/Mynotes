@@ -212,23 +212,35 @@ export interface ScheduledReminder {
   date: Date;
 }
 
-/** Reminder notifications for the next `days` days: one on the reminder day and one on the due day. */
+/** Reminder days before a due date: `remind` days before, then every `every` days, up to the day before. */
+export function reminderDates(due: Date, remind: number, every = 0): Date[] {
+  if (remind <= 0) return [];
+  const out = [addDays(due, -remind)];
+  if (every > 0) for (let d = remind - every; d > 0; d -= every) out.push(addDays(due, -d));
+  return out;
+}
+
 export function upcomingReminders(data: AppData, on: Date = new Date(), days = 90, money: (n: number) => string = String): ScheduledReminder[] {
   const until = addDays(on, days);
   const out: ScheduledReminder[] = [];
-  const push = (id: string, what: string, due: Date, remind: number, amount?: number) => {
+  const push = (id: string, what: string, due: Date, remind: number, amount?: number, every = 0) => {
     const amt = amount ? ` – ${money(amount)}` : '';
-    const remindOn = addDays(due, -remind);
     // Today counts too: a reminder set after the usual time still goes out (see notifications.ts).
-    if (remind > 0 && diffDays(remindOn, on) >= 0) {
-      out.push({ id: `${id}-r`, title: `${what} due in ${remind} day${remind === 1 ? '' : 's'}`, body: `Due on ${toISODate(due)}${amt}`, date: remindOn });
+    for (const remindOn of reminderDates(due, remind, every)) {
+      if (diffDays(remindOn, on) < 0) continue;
+      const left = diffDays(due, remindOn);
+      out.push({ id: `${id}-r${left === remind ? '' : left}`, title: `${what} due in ${left} day${left === 1 ? '' : 's'}`, body: `Due on ${toISODate(due)}${amt}`, date: remindOn });
     }
     if (diffDays(due, on) >= 0) out.push({ id: `${id}-d`, title: `${what} is due today`, body: `Pay today${amt} to avoid late fees.`, date: due });
   };
   for (const bill of [...data.bills, ...policyBills(data.policies)]) {
     const occ = bill.frequency === 'once' ? (bill.lastPaid ? [] : [parseDate(bill.dueDate)]) : billOccurrences(bill, until).filter((d) => diffDays(d, on) >= 0);
     const next = nextBillDate(bill, on);
-    for (const d of occ.slice(0, 3)) if (!next || diffDays(d, next) >= 0) push(`bill-${bill.id}-${toISODate(d)}`, bill.name, d, bill.remindDaysBefore, bill.amount);
+    // Repeat reminders only for the next due date, so they don't use up the phone's reminder slots.
+    occ
+      .slice(0, 3)
+      .filter((d) => !next || diffDays(d, next) >= 0)
+      .forEach((d, i) => push(`bill-${bill.id}-${toISODate(d)}`, bill.name, d, bill.remindDaysBefore, bill.amount, i === 0 ? bill.remindEvery : 0));
   }
   for (const plan of data.emis) {
     if (plan.kind === 'card_emi' && plan.transactionId) continue;

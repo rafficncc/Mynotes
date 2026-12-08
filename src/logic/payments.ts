@@ -1,4 +1,4 @@
-import { addDays, addMonths, clampedDate, parseDate, toISODate } from './dates';
+import { addDays, addMonths, clampedDate, diffDays, parseDate, toISODate } from './dates';
 import { normalize } from './text';
 import { canPayFrom } from './balances';
 import type { Account, Bill, EmiPlan, InsurancePolicy, Sip, Transaction } from './types';
@@ -88,3 +88,21 @@ export function emiInterest(plan: EmiPlan, accounts: Account[], balances: Record
   if (!loan || !rate) return 0;
   return Math.min(amount, Math.round((Math.max(0, -(balances[loan.id] ?? 0)) * rate) / 1200));
 }
+
+/**
+ * A payment into a SIP covers one monthly instalment: the next one if it is due within 20 days
+ * (paid early), else the latest one on or before the payment (paid on time or late).
+ */
+export function sipCoveredDate(day: number, paymentIso: string): string {
+  const p = parseDate(paymentIso);
+  let due = clampedDate(p.getFullYear(), p.getMonth(), day);
+  if (toISODate(due) < paymentIso) due = clampedDate(p.getFullYear(), p.getMonth() + 1, day);
+  if (diffDays(due, p) <= 20) return toISODate(due);
+  return toISODate(clampedDate(due.getFullYear(), due.getMonth() - 1, day));
+}
+
+/** New `last` for a SIP after a manual payment, so the automatic debit does not record it again. */
+export const sipLastAfterPayment = (day: number, last: string | undefined, paymentIso: string) => {
+  const covered = sipCoveredDate(day, paymentIso);
+  return last && last > covered ? last : covered;
+};

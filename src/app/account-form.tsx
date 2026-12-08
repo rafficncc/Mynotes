@@ -3,13 +3,15 @@ import { DateField } from '../components/DateField';
 import { ask } from '../components/Dialog';
 import { router, useLocalSearchParams } from 'expo-router';
 import { useState } from 'react';
-import { Text, View } from 'react-native';
+import { Switch, Text, View } from 'react-native';
 import { Pressable } from '../components/Tap';
 import { Button, Card, Chip, ChipRow, Field, Icon, Row, Screen, styles } from '../components/ui';
 import { ACCOUNT_GROUP_OF, ACCOUNT_GROUPS, ACCOUNT_TYPE_ICON, ACCOUNT_TYPE_LABEL, INVEST_OPTIONS, investOption, isLiability } from '../logic/balances';
 import { accountLimitReached, FREE_PER_CATEGORY, limitLabel } from '../logic/region';
 import { interestFreeDays } from '../logic/creditCard';
-import { addDays, clampedDate } from '../logic/dates';
+import { addDays, addMonths, clampedDate, formatDate, parseDate, toISODate } from '../logic/dates';
+import { emiAmount, emiStatus, loanEmiOf, loanOutstanding } from '../logic/emi';
+import { useMoney } from '../store/hooks';
 import type { Account, AccountType, CardFinish, CardNetwork, InvestKind } from '../logic/types';
 import { CardFace, cardLook, FINISH_KEYS, FINISHES, NETWORKS } from '../components/CardArt';
 import { GradientBg } from '../components/GradientBg';
@@ -41,6 +43,16 @@ export default function AccountForm() {
   );
   const [interest, setInterest] = useState(existing?.interestRate ? String(existing.interestRate) : '');
   const [remindCard, setRemindCard] = useState(existing?.remindDaysBefore ?? 5);
+  // Loans: the EMI is created (or updated) together with the loan, linked by accountId.
+  const { money } = useMoney();
+  const linkedEmi = loanEmiOf(store.emis, existing?.id);
+  const [emiInit] = useState(() => (linkedEmi ? emiStatus(linkedEmi, new Date()) : undefined));
+  const [emiOn, setEmiOn] = useState(!existing || !!linkedEmi);
+  const [emiAmt, setEmiAmt] = useState(linkedEmi ? String(linkedEmi.monthlyAmount) : '');
+  const [emiLeft, setEmiLeft] = useState(emiInit ? String(emiInit.remaining) : '');
+  const [emiNext, setEmiNext] = useState(emiInit?.next ? toISODate(emiInit.next) : toISODate(addMonths(new Date(), 1)));
+  const [emiTouched, setEmiTouched] = useState(false);
+  const touch = <T,>(set: (v: T) => void) => (v: T) => { setEmiTouched(true); set(v); };
   const [maturityDate, setMaturityDate] = useState(existing?.maturityDate ?? '');
   const [maturityAmount, setMaturityAmount] = useState(existing?.maturityAmount ? String(existing.maturityAmount) : '');
   const [investKind, setInvestKind] = useState<InvestKind>(existing?.investKind ?? 'mutual_fund');
@@ -104,6 +116,17 @@ export default function AccountForm() {
     preview = `Buying on the day after your bill (e.g. ${best.toLocaleDateString('en', { day: 'numeric', month: 'short' })}) gives ${interestFreeDays(best, bd, dd)} interest-free days. Buying on the bill day gives only ${interestFreeDays(clampedDate(now.getFullYear(), now.getMonth(), bd), bd, dd)}.`;
   }
 
+  const loanEmi = (() => {
+    const typed = parseNum(balance) || 0;
+    const rate = parseNum(interest) || 0;
+    const left = Math.trunc(parseNum(emiLeft)) || 0;
+    const auto = typed > 0 && left > 0 ? emiAmount(typed, rate, left) : 0;
+    const monthly = parseNum(emiAmt) || auto;
+    // No amount typed: work out what's still owed from the EMI, so the loan balance isn't 0
+    const outAuto = !typed && monthly > 0 && left > 0 ? loanOutstanding(monthly, rate, left) : 0;
+    const out = typed || outAuto;
+    return { out, outAuto, rate, left, auto, monthly, total: monthly * left, interest: Math.max(0, monthly * left - out) };
+  })();
   const save = () => {
     if (!name.trim()) return ask('Give the account a name');
     if (!existing && !(canBeEmergency && emergency) && accountLimitReached(store.accounts, type, store.settings.premium)) {
@@ -114,7 +137,7 @@ export default function AccountForm() {
       );
     }
     if (isCard && (!bd || !dd)) return ask('Billing date needed', 'Enter the day of month your card statement is generated and the day the payment is due (1–31). You can find both on your card statement.');
-    const amt = parseNum(balance) || 0;
+    const amt = parseNum(balance) || (type === 'loan' && emiOn ? loanEmi.outAuto : 0);
     const payload = {
       name: name.trim(),
       type,
@@ -153,8 +176,24 @@ export default function AccountForm() {
       emergency: canBeEmergency && emergency ? true : undefined,
       logo: showLogo ? logo : undefined,
     };
+    let id = existing?.id;
     if (existing) store.updateAccount(existing.id, payload);
-    else store.addAccount(payload);
+    else id = store.addAccount(payload);
+    // Only (re)write the EMI when it's new or its fields were changed, so its paid history stays.
+    if (type === 'loan' && emiOn && loanEmi.monthly > 0 && loanEmi.left > 0 && (!linkedEmi || emiTouched)) {
+      store.saveEmi({
+        id: linkedEmi?.id,
+        name: name.trim(),
+        kind: 'loan_emi',
+        accountId: id,
+        principal: amt,
+        monthlyAmount: loanEmi.monthly,
+        totalMonths: loanEmi.left,
+        startDate: emiNext,
+        interestRate: loanEmi.rate || undefined,
+        remindDaysBefore: linkedEmi?.remindDaysBefore ?? 3,
+      });
+    }
     router.back();
   };
 
@@ -297,8 +336,39 @@ export default function AccountForm() {
       ) : null}
       {type === 'loan' ? (
         <Card>
-          <Field label="Interest rate % per year" value={interest} onChangeText={setInterest} keyboardType="decimal-pad" placeholder="e.g. 9.5" />
-          <Text style={styles.hint}>Record EMI payments as a Transfer from your bank to this loan, or add the EMI under More → EMIs to get reminders.</Text>
+          <Field label="Interest rate % per year" value={interest} onChangeText={touch(setInterest)} keyboardType="decimal-pad" placeholder="e.g. 9.5" />
+        </Card>
+      ) : null}
+      {type === 'loan' ? (
+        <Card>
+          <Row style={{ alignItems: 'center' }}>
+            <View style={{ flex: 1 }}>
+              <Text style={styles.itemTitle}>EMI for this loan</Text>
+              <Text style={styles.hint}>{linkedEmi ? 'Linked to your EMIs. Changes here update it.' : 'Adds it to EMIs with reminders. No need to add it again.'}</Text>
+            </View>
+            {linkedEmi ? null : <Switch value={emiOn} onValueChange={setEmiOn} trackColor={{ true: colors.primary }} accessibilityLabel="EMI for this loan" />}
+          </Row>
+          {emiOn ? (
+            <>
+              <Row style={{ alignItems: 'flex-start' }}>
+                <View style={{ flex: 1 }}>
+                  <Field label="Monthly EMI" value={emiAmt} onChangeText={touch(setEmiAmt)} keyboardType="decimal-pad" placeholder={loanEmi.auto ? String(Math.round(loanEmi.auto)) : 'e.g. 12500'} hint={!emiAmt && loanEmi.auto ? `Worked out: ${money(loanEmi.auto)}` : undefined} />
+                </View>
+                <View style={{ flex: 1 }}>
+                  <Field label="EMIs left" value={emiLeft} onChangeText={touch(setEmiLeft)} keyboardType="number-pad" placeholder="e.g. 60" />
+                </View>
+              </Row>
+              <DateField label="Next EMI date" value={emiNext} onChange={touch(setEmiNext)} quick={false} />
+              {loanEmi.monthly > 0 && loanEmi.left > 0 ? (
+                <Text style={[styles.hint, { color: colors.success, fontWeight: '700' }]}>
+                  Ends {formatDate(toISODate(addMonths(parseDate(emiNext), loanEmi.left - 1)))} · {money(loanEmi.total)} to pay{loanEmi.out ? ` · ${money(loanEmi.interest)} interest` : ''}
+                  {loanEmi.outAuto ? `\nStill owed now: ${money(loanEmi.outAuto)} (worked out, as the amount is empty)` : ''}
+                </Text>
+              ) : (
+                <Text style={styles.hint}>Paying an EMI records the interest as an expense and the rest reduces this loan.</Text>
+              )}
+            </>
+          ) : null}
         </Card>
       ) : null}
       {type === 'property' ? (

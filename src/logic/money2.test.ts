@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { lastRate, PEOPLE_ACCOUNT_ID, personBalances, remittanceStats, sharedBill, splitEqually } from './money2';
+import { lastRate, PEOPLE_ACCOUNT_ID, personBalances, remittanceStats, sharedBill, splitBills, splitEqually } from './money2';
 import type { Transaction } from './types';
 
 const t = (over: Partial<Transaction>): Transaction => ({ id: Math.random().toString(36), type: 'transfer', amount: 100, date: '2026-11-01', accountId: 'bank', createdAt: '', ...over });
@@ -41,5 +41,17 @@ describe('who pays what', () => {
     expect(anuPaid.map((x) => [x.type, x.amount, x.person ?? '', x.accountId])).toEqual([['expense', 300, '', 'bank'], ['transfer', 300, 'Anu', PEOPLE_ACCOUNT_ID]]);
     // Anu is owed my share; my bank balance is unchanged until I pay her back
     expect(personBalances(anuPaid.map((x, i) => ({ ...x, id: String(i), createdAt: '' })))).toMatchObject([{ person: 'Anu', balance: -300 }]);
+  });
+
+  it('links the parts of a split bill, with typed amounts, and tracks paying back', () => {
+    const parts = sharedBill({ total: 1000, payer: 'me', people: ['Ravi'], shares: { me: 600, Ravi: 400 }, accountId: 'bank', date: '2026-12-01', what: 'Dinner', splitId: 's1' });
+    const txns = parts.map((x, i) => ({ ...x, id: String(i), createdAt: '' }));
+    let b = splitBills(txns).get('s1')!;
+    expect(b).toMatchObject({ total: 1000, mine: 600, payer: 'me', settled: false, parts: [{ person: 'Ravi', amount: 400, paidBack: 0 }] });
+    txns.push({ id: 'r', type: 'transfer', amount: 400, date: '2026-12-05', accountId: PEOPLE_ACCOUNT_ID, toAccountId: 'bank', person: 'Ravi', settlesSplit: 's1', createdAt: '' });
+    b = splitBills(txns).get('s1')!;
+    expect(b.settled).toBe(true);
+    const anu = splitBills(sharedBill({ total: 800, payer: 'Anu', people: ['Anu'], accountId: 'bank', date: '2026-12-01', what: 'Movie', splitId: 's2' }).map((x, i) => ({ ...x, id: String(i), createdAt: '' }))).get('s2')!;
+    expect(anu).toMatchObject({ total: 800, mine: 400, payer: 'Anu', settled: false, parts: [{ person: 'Anu', amount: 400 }] });
   });
 });

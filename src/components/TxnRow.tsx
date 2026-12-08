@@ -1,6 +1,6 @@
 import { router } from 'expo-router';
 import { formatDate } from '../logic/dates';
-import { txnSign } from '../logic/money2';
+import { txnSign, type SplitBill } from '../logic/money2';
 import type { Account, Category, Member, Transaction } from '../logic/types';
 import { colors } from '../theme';
 import { Text, View } from 'react-native';
@@ -8,7 +8,7 @@ import { Pressable } from './Tap';
 import { Icon } from './ui';
 
 /** One transaction in a list: money in is "+" and green, money out is "−" and red, moves between your own accounts are blue. */
-export function TxnRow({ t, accounts, categories, members, money, detailed, hideDate, big }: { t: Transaction; accounts: Account[]; categories: Category[]; members?: Member[]; money: (n: number) => string; detailed?: boolean; hideDate?: boolean; big?: boolean }) {
+export function TxnRow({ t, accounts, categories, members, money, detailed, hideDate, big, split }: { t: Transaction; accounts: Account[]; categories: Category[]; members?: Member[]; money: (n: number) => string; detailed?: boolean; hideDate?: boolean; big?: boolean; split?: SplitBill }) {
   const acc = (id?: string) => accounts.find((a) => a.id === id);
   const c = categories.find((x) => x.id === t.categoryId);
   const sign = txnSign(t);
@@ -25,13 +25,23 @@ export function TxnRow({ t, accounts, categories, members, money, detailed, hide
         ? `${from?.name ?? '?'} → ${to?.name ?? '?'}`
         : t.merchant || c?.name || 'Transaction';
   const member = members?.find((m) => m.id === t.memberId);
-  const subtitle = [hideDate ? undefined : formatDate(t.date), t.person || cardBill ? own?.name ?? from?.name : isTransfer ? t.note : detailed ? c?.name : undefined, !isTransfer ? from?.name : undefined, member?.name]
+  // A split bill shown as one row: the whole bill, with your share below it.
+  const iPaid = split?.payer === 'me';
+  const splitLine = split
+    ? split.settled
+      ? iPaid ? 'Everyone paid you back' : `${split.payer} paid · you paid back`
+      : iPaid
+        ? split.parts.filter((p) => !p.settled).map((p) => `${p.person} owes you ${money(p.amount - p.paidBack)}`).join(', ')
+        : `${split.payer} paid · you owe ${money(split.mine)}`
+    : undefined;
+  const subtitle = splitLine ?? [hideDate ? undefined : formatDate(t.date), t.person || cardBill ? own?.name ?? from?.name : isTransfer ? t.note : detailed ? c?.name : undefined, !isTransfer ? from?.name : undefined, member?.name]
     .filter(Boolean)
     .join(' · ');
   const iconColor = (t.person ? (sign < 0 ? colors.danger : colors.success) : isTransfer ? colors.info : c?.color) ?? colors.primary;
   const amountColor = sign < 0 ? colors.danger : sign > 0 ? colors.success : colors.info;
   // Small tags for what is special about this entry
   const badges: [string, string][] = [
+    ...(split ? [[split.settled ? 'Split · settled' : `Split · ${split.parts.length + 1}`, split.settled ? colors.success : colors.warning] as [string, string]] : []),
     ...(big ? [['Big spend', colors.danger] as [string, string]] : []),
     ...(t.photoUri ? [['📷 Bill', colors.info] as [string, string]] : []),
     ...(t.emiPlanId ? [['💳 EMI', colors.accent] as [string, string]] : []),
@@ -40,9 +50,9 @@ export function TxnRow({ t, accounts, categories, members, money, detailed, hide
   ];
   return (
     <Pressable
-      onPress={() => router.push(`/add?id=${t.id}`)}
+      onPress={() => router.push(t.splitId ? `/split-bill?id=${t.splitId}` : `/add?id=${t.id}`)}
       accessibilityRole="button"
-      accessibilityLabel={`${title}, ${sign < 0 ? 'minus' : sign > 0 ? 'plus' : ''} ${money(t.amount)}`}
+      accessibilityLabel={split ? `${title}, split bill ${money(split.total)}, your share ${money(split.mine)}` : `${title}, ${sign < 0 ? 'minus' : sign > 0 ? 'plus' : ''} ${money(t.amount)}`}
       style={({ pressed }) => ({ flexDirection: 'row', alignItems: 'center', gap: 12, paddingVertical: 10, opacity: pressed ? 0.6 : 1 })}
     >
       {/* Soft tint of the category colour: calm, still easy to scan */}
@@ -68,10 +78,20 @@ export function TxnRow({ t, accounts, categories, members, money, detailed, hide
           </View>
         ) : null}
       </View>
-      <Text style={{ fontSize: 15, fontWeight: '700', color: amountColor }}>
-        {sign < 0 ? '−' : sign > 0 ? '+' : ''}
-        {money(t.amount)}
-      </Text>
+      {split ? (
+        <View style={{ alignItems: 'flex-end' }}>
+          <Text style={{ fontSize: 15, fontWeight: '700', color: iPaid ? colors.danger : colors.muted }}>
+            {iPaid ? '−' : ''}
+            {money(split.total)}
+          </Text>
+          <Text style={{ fontSize: 11, color: colors.muted }}>your share {money(split.mine)}</Text>
+        </View>
+      ) : (
+        <Text style={{ fontSize: 15, fontWeight: '700', color: amountColor }}>
+          {sign < 0 ? '−' : sign > 0 ? '+' : ''}
+          {money(t.amount)}
+        </Text>
+      )}
     </Pressable>
   );
 }

@@ -74,3 +74,14 @@ export const EMI_KIND_LABEL: Record<EmiPlan['kind'], string> = {
 };
 
 export { toISODate };
+
+/** Loan amount still owed (principal only) when `monthsLeft` EMIs of `monthly` remain at `annualRatePct`. */
+export function loanOutstanding(monthly: number, annualRatePct: number, monthsLeft: number): number {
+  if (monthsLeft <= 0) return 0;
+  const r = annualRatePct / 12 / 100;
+  if (r === 0) return Math.round(monthly * monthsLeft);
+  return Math.round((monthly * (1 - Math.pow(1 + r, -monthsLeft))) / r);
+}
+
+/** The linked loan-EMI of a loan account, if any. */
+export const loanEmiOf = (emis: EmiPlan[], loanId?: string) => (loanId ? emis.find((e) => e.kind === 'loan_emi' && e.accountId === loanId) : undefined);

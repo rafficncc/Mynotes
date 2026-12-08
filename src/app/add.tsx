@@ -1,4 +1,4 @@
-import { parseNum } from '../logic/money';
+import { parseNum, uid } from '../logic/money';
 import { BankBadge } from '../components/BankBadge';
 import { bankOf } from '../logic/banks';
 import { ask } from '../components/Dialog';
@@ -12,14 +12,14 @@ import { DateField } from '../components/DateField';
 import { GradientBg } from '../components/GradientBg';
 import { toast } from '../components/Toast';
 import { policyBills } from '../logic/trackers';
-import { lastRate, PEOPLE_ACCOUNT_ID, personBalances, splitEqually } from '../logic/money2';
+import { lastRate, personBalances, sharedBill, splitBills, splitEqually } from '../logic/money2';
 import { CURRENCIES } from '../logic/region';
 import { deletePhoto, keepPhoto } from '../services/billPhotos';
 import { pickImage } from '../services/scanReceipt';
 import { Button, Card, Chip, ChipRow, Field, Icon, Row, Screen, styles } from '../components/ui';
 import { emiAmount } from '../logic/emi';
 import { ACCOUNT_TYPE_ICON, canPayFrom } from '../logic/balances';
-import { emiInterest } from '../logic/payments';
+import { emiInterest, sipLastAfterPayment } from '../logic/payments';
 import { cardCycleInfo, recommendCards } from '../logic/creditCard';
 import { addDays, formatDate, formatShortDate, parseDate, toISODate } from '../logic/dates';
 import { autoCategory, categoryImpact, loggingStreak, shopHistory, suggestShops, topCategories, type ShopHint } from '../logic/autofill';
@@ -64,7 +64,7 @@ export default function AddTransaction() {
   const bank = accounts.find((a) => a.type === 'bank')?.id;
   const [type, setType] = useState<TxnType>(existing?.type ?? (emi ? (emiIsTransfer ? 'transfer' : 'expense') : params.type ?? 'expense'));
   const [amount, setAmount] = useState(
-    existing ? String(existing.amount) : params.amount ?? (receipt?.total ? String(receipt.total) : bill ? String(bill.amount) : emi ? String(emi.monthlyAmount) : ''),
+    existing ? String(existing.splitTotal ?? existing.amount) : params.amount ?? (receipt?.total ? String(receipt.total) : bill ? String(bill.amount) : emi ? String(emi.monthlyAmount) : ''),
   );
   const [accountId, setAccountId] = useState(
     existing?.accountId ??
@@ -91,8 +91,19 @@ export default function AddTransaction() {
   const [photo, setPhoto] = useState(existing?.photoUri ?? scan?.uri ?? '');
   const [viewPhoto, setViewPhoto] = useState(false);
   const [warranty, setWarranty] = useState(existing?.warrantyUntil ?? '');
-  const [splitWith, setSplitWith] = useState<string[]>([]);
+  // Editing a split bill: load who shares it and how.
+  const [splitOf] = useState(() => (existing?.splitId && existing.type === 'expense' ? splitBills(store.transactions).get(existing.splitId) : undefined));
+  const [splitWith, setSplitWith] = useState<string[]>(() => splitOf?.parts.map((x) => x.person) ?? []);
   const [splitName, setSplitName] = useState('');
+  const [splitPayer, setSplitPayer] = useState<string>(splitOf?.payer ?? 'me');
+  const [splitAmts, setSplitAmts] = useState<Record<string, string>>(() =>
+    splitOf ? Object.fromEntries([['me', String(splitOf.mine)], ...splitOf.parts.map((x) => [x.person, String(splitOf.payer === 'me' ? x.amount : splitOf.total - splitOf.mine)])]) : {},
+  );
+  const [splitMode, setSplitMode] = useState<'equal' | 'amount'>(() => {
+    if (!splitOf) return 'equal';
+    const eq = splitEqually(splitOf.total, splitOf.parts.map((x) => x.person));
+    return splitOf.payer === 'me' && splitOf.mine === eq.mine && splitOf.parts.every((x) => x.amount === eq.each) ? 'equal' : 'amount';
+  });
   const [fxOn, setFxOn] = useState(!!existing?.fx && existing.categoryId !== 'remittance');
   const [fxCurrency, setFxCurrency] = useState(existing?.fx?.currency ?? (store.settings.currencyCode === 'USD' ? 'EUR' : 'USD'));
   const [fxAmount, setFxAmount] = useState(existing?.fx ? String(existing.fx.amount) : '');
@@ -120,7 +131,7 @@ export default function AddTransaction() {
   const [done, setDone] = useState<null | { amount: number; type: TxnType; cat?: { name: string; icon: string; color: string }; streak: number; today: number; left: number | null; limit: number; alert: 80 | 100 | null; pct: number }>(null);
   const [pop] = useState(() => new Animated.Value(0));
   const cycle = useCycle();
-  const [moreOpen, setMoreOpen] = useState(!!(existing?.photoUri || existing?.item || existing?.note || existing?.warrantyUntil || existing?.eventId || existingEmi || scan?.uri));
+  const [moreOpen, setMoreOpen] = useState(!!(existing?.splitId || existing?.photoUri || existing?.item || existing?.note || existing?.warrantyUntil || existing?.eventId || existingEmi || scan?.uri));
 
   useEffect(() => {
     navigation.setOptions({ title: existing ? t('Edit transaction') : bill ? `Pay ${bill.name}` : emi ? `Pay ${emi.name} EMI` : receipt ? 'Scanned bill' : 'Add transaction' });
@@ -130,6 +141,13 @@ export default function AddTransaction() {
   const fxR = parseNum(fxRate) || 0;
   const amt = fxOn ? Math.round(fxAmt * fxR * 100) / 100 : parseNum(amount) || 0;
   const people = useMemo(() => personBalances(store.transactions).map((p) => p.person), [store.transactions]);
+  // Split: equal shares, or the amounts typed for you and each person.
+  const payer = splitPayer === 'me' || splitWith.includes(splitPayer) ? splitPayer : 'me';
+  const { shares, shareSum, splitOk, myShare } = useMemo(() => {
+    const sh = splitWith.length && splitMode === 'amount' ? Object.fromEntries(['me', ...splitWith].map((p) => [p, parseNum(splitAmts[p] ?? '') || 0])) : undefined;
+    const sum = sh ? Object.values(sh).reduce((a, b) => a + b, 0) : amt;
+    return { shares: sh, shareSum: sum, splitOk: Math.abs(sum - amt) < 0.01, myShare: sh ? sh.me : splitEqually(amt, splitWith).mine };
+  }, [splitWith, splitMode, splitAmts, amt]);
   const categories = store.categories.filter((c) => (type === 'income' ? c.kind === 'income' : c.kind !== 'income'));
 
   // Shops (or payers) used before; typing shows matches, and picking one fills the rest.
@@ -184,8 +202,10 @@ export default function AddTransaction() {
     if (!accountId) return ask('Choose an account');
     if (type === 'transfer' && (!toAccountId || toAccountId === accountId)) return ask('Choose a different destination account');
     if (!date) return ask('Pick a date');
-    // Splitting a bill: my share is the expense; each other share is money they owe me.
-    const split = type === 'expense' && !existing && splitWith.length ? splitEqually(amt, splitWith) : null;
+    // Splitting a bill: my share is the expense; each other share is money they owe me (or I owe the one who paid).
+    const split = type === 'expense' && splitWith.length > 0;
+    if (split && !splitOk) return ask('The shares don’t add up', `They come to ${money(shareSum)}, the bill is ${money(amt)}.`);
+    const splitId = split ? existing?.splitId ?? uid() : undefined;
     let photoUri: string | undefined = existing?.photoUri;
     if (photo !== (existing?.photoUri ?? '')) {
       try {
@@ -199,7 +219,9 @@ export default function AddTransaction() {
     const interest = emi && emiIsTransfer && type === 'transfer' && !existing ? emiInterest(emi, store.accounts, balances, amt) : 0;
     const payload = {
       type,
-      amount: split ? split.mine : amt - interest,
+      amount: split ? myShare : amt - interest,
+      splitId,
+      splitTotal: split ? amt : undefined,
       photoUri: type === 'expense' ? photoUri : undefined,
       warrantyUntil: type === 'expense' ? warranty || undefined : undefined,
       fx: fxOn ? { currency: fxCurrency, amount: fxAmt, rate: fxR } : existing?.categoryId === 'remittance' ? existing.fx : undefined,
@@ -220,16 +242,27 @@ export default function AddTransaction() {
     };
     const txnId = existing ? existing.id : store.addTransaction(payload);
     if (existing) store.updateTransaction(existing.id, payload);
-    if (split) {
-      store.ensurePeopleAccount();
-      for (const person of splitWith) {
-        store.addTransaction({ type: 'transfer', amount: split.each, date, accountId, toAccountId: PEOPLE_ACCOUNT_ID, person, note: `Share of ${merchant.trim() || 'bill'}`, eventId: eventId || undefined });
-      }
+    // Each person's share: update the ones already there, add new people, remove people taken off.
+    const oldShares = existing?.splitId ? store.transactions.filter((x) => x.splitId === existing.splitId && x.type === 'transfer') : [];
+    const newShares = split ? sharedBill({ total: amt, payer, people: splitWith, shares, accountId, date, what: merchant.trim() || 'bill', splitId, extra: { eventId: eventId || undefined } }).slice(1) : [];
+    if (newShares.length) store.ensurePeopleAccount();
+    for (const part of newShares) {
+      const old = oldShares.find((x) => x.person === part.person);
+      if (old) store.updateTransaction(old.id, part);
+      else store.addTransaction(part);
     }
+    for (const old of oldShares) if (!newShares.some((x) => x.person === old.person)) store.deleteTransaction(old.id);
     if (interest) store.addTransaction({ type: 'expense', amount: interest, date, accountId, categoryId: 'emi', merchant: `${emi!.name} EMI interest`, memberId: memberId || undefined });
     if (policy) store.saveItem('policies', { ...policy, lastPaid: date });
     else if (bill) store.saveBill({ ...bill, lastPaid: date });
     if (emi) store.saveEmi({ ...emi, lastPaid: date });
+    // Mark the chosen SIP's month as paid so the automatic SIP debit doesn't record it again.
+    const sip = !existing && sipKey ? sipChoices.find((x) => x.key === sipKey) : undefined;
+    if (sip && toAcc) {
+      const last = sipLastAfterPayment(sip.day, sip.last, date);
+      if (sip.key === 'legacy') store.updateAccount(toAcc.id, { sipLast: last });
+      else store.updateAccount(toAcc.id, { sips: (toAcc.sips ?? []).map((x, i) => (String(i) === sip.key ? { ...x, last } : x)) });
+    }
 
     // Credit card purchase converted to EMI
     const isCard = store.accounts.find((a) => a.id === accountId)?.type === 'credit_card';
@@ -261,6 +294,9 @@ export default function AddTransaction() {
       setPhoto('');
       setWarranty('');
       setSplitWith([]);
+      setSplitAmts({});
+      setSplitMode('equal');
+      setSplitPayer('me');
       setCategoryId('');
       setCatTouched(false);
       setCatAuto(false);
@@ -294,10 +330,11 @@ export default function AddTransaction() {
 
   // Goes to the recycle bin, so no confirmation: Undo is offered instead.
   const remove = () => {
-    const id = existing!.id;
-    store.deleteTransaction(id);
+    // A split bill goes as a whole: your share and each person's part.
+    const ids = existing!.splitId ? store.transactions.filter((x) => x.splitId === existing!.splitId).map((x) => x.id) : [existing!.id];
+    ids.forEach((id) => store.deleteTransaction(id));
     router.back();
-    toast('Moved to recycle bin', { label: 'Undo', onPress: () => store.restoreTransaction(id) });
+    toast('Moved to recycle bin', { label: 'Undo', onPress: () => ids.forEach((id) => store.restoreTransaction(id)) });
   };
 
   // Expenses and income use spendable accounts; transfers can also move money into investments, loans, etc.
@@ -320,6 +357,21 @@ export default function AddTransaction() {
         })
         .filter((b) => b.outstanding > 0)
     : [];
+  // Transfer into a fund with SIPs: which SIP this money is for ('legacy' = the old single SIP).
+  const [sipKey, setSipKey] = useState('');
+  const toAcc = type === 'transfer' ? store.accounts.find((a) => a.id === toAccountId) : undefined;
+  const sipChoices = toAcc
+    ? [
+        ...(toAcc.sipAmount && toAcc.sipDay ? [{ key: 'legacy', name: toAcc.name, amount: toAcc.sipAmount, day: toAcc.sipDay, last: toAcc.sipLast }] : []),
+        ...(toAcc.sips ?? []).map((x, i) => ({ key: String(i), ...x })),
+      ]
+    : [];
+  const pickSip = (x: (typeof sipChoices)[number]) => {
+    if (sipKey === x.key) return setSipKey('');
+    setSipKey(x.key);
+    setAmount(String(x.amount));
+    setNote(`${x.name} SIP`);
+  };
   const payCard = (cardId: string, amt: number) => {
     setToAccountId(cardId);
     setAmount(String(amt));
@@ -431,7 +483,20 @@ export default function AddTransaction() {
           </Card>
         ) : null}
 
-        {type === 'transfer' && !emi && cardBills.length ? (
+        {sipChoices.length && !existing ? (
+          <Card style={{ padding: 12, gap: 6 }}>
+            <Text style={styles.itemTitle}>Which SIP is this for?</Text>
+            <ChipRow>
+              {sipChoices.map((x) => (
+                <Chip key={x.key} label={`${x.name} · ${money(x.amount)} · day ${x.day}`} icon="trending-up-outline" selected={sipKey === x.key} onPress={() => pickSip(x)} />
+              ))}
+            </ChipRow>
+            <Text style={styles.hint}>
+              {sipKey ? 'This month’s automatic entry for that SIP will be skipped, so it isn’t counted twice.' : 'Pick one to fill the amount. Or leave it for a one-time top-up.'}
+            </Text>
+          </Card>
+        ) : null}
+        {type === 'transfer' && !emi && !sipChoices.length && cardBills.length ? (
           <Card style={{ padding: 12, gap: 6 }}>
             <Text style={styles.itemTitle}>Pay a credit card bill</Text>
             {cardBills.map((b) => (
@@ -606,13 +671,17 @@ export default function AddTransaction() {
                 </ChipRow>
               </Card>
             ) : null}
-            {type === 'expense' && !existing ? (
+            {type === 'expense' ? (
               <Card style={{ padding: 12 }}>
                 <Text style={styles.itemTitle}>{t('Split this bill')}</Text>
                 <Text style={styles.itemSub}>
-                  {splitWith.length
-                    ? `Split equally with ${splitWith.length} ${splitWith.length === 1 ? 'person' : 'people'}: your share ${money(splitEqually(amt, splitWith).mine)}, each owes you ${money(splitEqually(amt, splitWith).each)}.`
-                    : 'Paid for others too? Their shares are added to Lend & borrow as money they owe you.'}
+                  {!splitWith.length
+                    ? 'Paid for others too? Their shares are added to Lend & borrow as money they owe you.'
+                    : splitMode === 'amount'
+                      ? 'Type each share. Your share counts as your spending.'
+                      : payer === 'me'
+                        ? `Split equally with ${splitWith.length} ${splitWith.length === 1 ? 'person' : 'people'}: your share ${money(myShare)}, each owes you ${money(splitEqually(amt, splitWith).each)}.`
+                        : `Split equally: your share ${money(myShare)}, you owe ${payer} ${money(myShare)}.`}
                 </Text>
                 <ChipRow>
                   {[...new Set([...people, ...splitWith])].map((p) => (
@@ -623,6 +692,40 @@ export default function AddTransaction() {
                   <View style={{ flex: 1 }}><Field label="" value={splitName} onChangeText={setSplitName} placeholder="Add a name" /></View>
                   <Chip label="Add" icon="add" onPress={() => { const n = splitName.trim(); if (n && !splitWith.includes(n)) setSplitWith([...splitWith, n]); setSplitName(''); }} />
                 </Row>
+                {splitWith.length ? (
+                  <>
+                    <ChipRow>
+                      <Chip label="Equally" selected={splitMode === 'equal'} onPress={() => setSplitMode('equal')} />
+                      <Chip label="By amount" selected={splitMode === 'amount'} onPress={() => setSplitMode('amount')} />
+                    </ChipRow>
+                    {splitMode === 'amount' ? (
+                      <>
+                        {['me', ...splitWith].map((p) => (
+                          <Row key={p} style={{ alignItems: 'center' }}>
+                            <Text style={[styles.itemTitle, { flex: 1 }]}>{p === 'me' ? 'You' : p}</Text>
+                            <View style={{ width: 130 }}>
+                              <Field label="" value={splitAmts[p] ?? ''} onChangeText={(v) => setSplitAmts((m) => ({ ...m, [p]: v }))} keyboardType="decimal-pad" placeholder="0" accessibilityLabel={`${p === 'me' ? 'Your' : `${p}'s`} share`} />
+                            </View>
+                          </Row>
+                        ))}
+                        <View style={{ backgroundColor: splitOk ? colors.successSoft : colors.dangerSoft, borderRadius: 10, padding: 8 }}>
+                          <Text style={{ color: splitOk ? colors.success : colors.danger, fontWeight: '700', fontSize: 13 }}>
+                            {splitOk
+                              ? `Adds up to ${money(amt)} ✓ · your spending ${money(myShare)}${payer === 'me' ? ` · ${splitWith.map((p) => `${p} owes you ${money(shares![p])}`).join(', ')}` : ` · you owe ${payer} ${money(myShare)}`}`
+                              : `Adds up to ${money(shareSum)}. ${shareSum < amt ? `${money(amt - shareSum)} still to share` : `${money(shareSum - amt)} too much`}.`}
+                          </Text>
+                        </View>
+                      </>
+                    ) : null}
+                    <Text style={styles.label}>Who paid?</Text>
+                    <ChipRow>
+                      <Chip label="Me" icon="person" selected={payer === 'me'} onPress={() => setSplitPayer('me')} />
+                      {splitWith.map((p) => (
+                        <Chip key={p} label={p} icon="person-outline" selected={payer === p} onPress={() => setSplitPayer(p)} />
+                      ))}
+                    </ChipRow>
+                  </>
+                ) : null}
               </Card>
             ) : null}
             {type === 'expense' && accName(accountId)?.type === 'credit_card' ? (

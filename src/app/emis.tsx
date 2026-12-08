@@ -2,11 +2,13 @@ import { parseNum } from '../logic/money';
 import { ask } from '../components/Dialog';
 import { router, useLocalSearchParams, useNavigation } from 'expo-router';
 import { useEffect, useState } from 'react';
-import { Text, View } from 'react-native';
+import { Switch, Text, View } from 'react-native';
 import { DateField } from '../components/DateField';
 import { Button, Card, Chip, ChipRow, Empty, Field, ProgressBar, Row, Screen, SectionTitle, styles, HeaderAdd } from '../components/ui';
 import { formatDate, toISODate } from '../logic/dates';
-import { EMI_KIND_LABEL, emiAmount, emiStatus } from '../logic/emi';
+import { EMI_KIND_LABEL, emiAmount, emiStatus, loanOutstanding } from '../logic/emi';
+import { accountLimitReached } from '../logic/region';
+import { colors } from '../theme';
 import type { EmiKind, EmiPlan } from '../logic/types';
 import { useAppData, useMoney } from '../store/hooks';
 import { useStore } from '../store/useStore';
@@ -15,7 +17,7 @@ const KINDS: EmiKind[] = ['card_emi', 'loan_emi', 'other'];
 
 export default function Emis() {
   const data = useAppData();
-  const { saveEmi, deleteEmi } = useStore();
+  const { saveEmi, deleteEmi, addAccount } = useStore();
   const { money } = useMoney();
   const on = new Date();
 
@@ -35,6 +37,7 @@ export default function Emis() {
   const [monthly, setMonthly] = useState('');
   const [startDate, setStartDate] = useState(toISODate(on));
   const [remind, setRemind] = useState(3);
+  const [createLoan, setCreateLoan] = useState(true);
 
   const accounts = data.accounts.filter((a) => !a.archived && (kind === 'card_emi' ? a.type === 'credit_card' : kind === 'loan_emi' ? a.type === 'loan' || a.type === 'bank' : a.type !== 'credit_card'));
   const p = parseNum(principal) || 0;
@@ -60,18 +63,34 @@ export default function Emis() {
     setPrincipal('');
     setMonthly('');
     setRate('');
+    setCreateLoan(true);
   };
+
+  // A new loan EMI with no loan account picked can create the loan account too (net worth, interest split).
+  const pickedLoan = data.accounts.find((a) => a.id === accountId)?.type === 'loan';
+  const offerLoan = !editing && kind === 'loan_emi' && !pickedLoan;
+  const loanBlocked = offerLoan && accountLimitReached(data.accounts, 'loan', data.settings.premium);
+  const newLoanOwed = (() => {
+    const m = parseNum(monthly) || computed;
+    if (!m || !n) return 0;
+    const left = emiStatus({ id: '', name: '', kind: 'loan_emi', principal: 0, monthlyAmount: m, totalMonths: n, startDate, remindDaysBefore: 0 }, on).remaining;
+    return loanOutstanding(m, parseNum(rate) || 0, left);
+  })();
 
   const save = () => {
     const m = parseNum(monthly) || computed;
     if (!name.trim()) return ask('Name the EMI', 'e.g. “iPhone on card”, “Home loan”');
     if (!n || !m) return ask('Enter the number of months and the loan amount or EMI amount');
     const existing = data.emis.find((e) => e.id === editing);
+    const loanId =
+      offerLoan && createLoan && !loanBlocked && newLoanOwed > 0
+        ? addAccount({ name: name.trim(), type: 'loan', openingBalance: -newLoanOwed, interestRate: parseNum(rate) || undefined })
+        : undefined;
     saveEmi({
       id: editing ?? undefined,
       name: name.trim(),
       kind,
-      accountId: accountId || undefined,
+      accountId: loanId ?? (accountId || undefined),
       transactionId: existing?.transactionId,
       principal: p || m * n,
       monthlyAmount: m,
@@ -108,8 +127,22 @@ export default function Emis() {
                   <Chip key={a.id} label={a.name} selected={accountId === a.id} onPress={() => setAccountId(a.id)} />
                 ))}
               </ChipRow>
-              {kind === 'loan_emi' ? <Text style={styles.hint}>Pick the loan account so each EMI reduces the loan balance (the interest part is recorded as an expense). Add the loan under Accounts first if it isn’t here.</Text> : null}
+              {kind === 'loan_emi' ? <Text style={styles.hint}>Pick the loan account so each EMI reduces the loan balance (the interest part is recorded as an expense).</Text> : null}
             </>
+          ) : null}
+          {offerLoan ? (
+            <View style={{ backgroundColor: colors.primarySoft, borderRadius: 12, padding: 10, gap: 6 }}>
+              <Row style={{ alignItems: 'center' }}>
+                <View style={{ flex: 1 }}>
+                  <Text style={styles.itemTitle}>Also create a loan account</Text>
+                  <Text style={styles.hint}>
+                    {loanBlocked ? 'The free plan’s loan accounts are all used. Upgrade to Premium to add more.' : `No loan account picked. Adds ${name.trim() ? `“${name.trim()}”` : 'the loan'} to Accounts so net worth and the loan balance are right.`}
+                  </Text>
+                </View>
+                {loanBlocked ? null : <Switch value={createLoan} onValueChange={setCreateLoan} trackColor={{ true: colors.primary }} accessibilityLabel="Also create a loan account" />}
+              </Row>
+              {createLoan && !loanBlocked && newLoanOwed > 0 ? <Text style={[styles.hint, { color: colors.success, fontWeight: '700' }]}>Still owed now: {money(newLoanOwed)} (loan amount only, without future interest)</Text> : null}
+            </View>
           ) : null}
           <Row style={{ alignItems: 'flex-start' }}>
             <View style={{ flex: 1 }}><Field label="Loan / purchase amount" value={principal} onChangeText={setPrincipal} keyboardType="decimal-pad" placeholder="60000" /></View>

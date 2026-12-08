@@ -163,6 +163,7 @@ const screens: [string, string, boolean?][] = [
   ['afford', 'Can I afford it?'],
   ['week', 'Where did it go?'],
   ['split', 'Who pays what'],
+  ['split-bill', 'Split bill'],
   ['bug', 'Report a bug'],
   ['import', 'Import from CSV'],
   ['hold', 'Money in hand'],

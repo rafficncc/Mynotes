@@ -16,8 +16,10 @@ import { useStore } from '../store/useStore';
 import { FreeSlotsUsed, freeLimitReached } from '../components/PremiumGate';
 import { activeBills, FREE_BILLS } from '../logic/premium';
 import { colors } from '../theme';
+import { reminderDates } from '../logic/actions';
 
 const REMIND = [0, 1, 2, 3, 5, 7, 15, 30];
+const REPEAT = [0, 1, 2, 3];
 const FREQS: Frequency[] = ['monthly', 'bimonthly', 'quarterly', 'half_yearly', 'yearly', 'once'];
 
 // Costs that often surprise families: one tap fills the form, ready to build up month by month.
@@ -61,6 +63,7 @@ export default function Bills() {
   const [frequency, setFrequency] = useState<Frequency>('monthly');
   const [dueDate, setDueDate] = useState(toISODate(on));
   const [remind, setRemind] = useState(3);
+  const [remindEvery, setRemindEvery] = useState(0);
   const [reference, setReference] = useState('');
   const [payWith, setPayWith] = useState('');
   const [holdOn, setHoldOn] = useState(true);
@@ -106,6 +109,7 @@ export default function Bills() {
     setFrequency(b.frequency);
     setDueDate(b.dueDate);
     setRemind(b.remindDaysBefore);
+    setRemindEvery(b.remindEvery ?? 0);
     setReference(b.reference ?? '');
     setPayWith(b.accountId ?? '');
     setHoldOn(b.hold !== false);
@@ -118,6 +122,7 @@ export default function Bills() {
     setReference('');
     setPayWith('');
     setHoldOn(true);
+    setRemindEvery(0);
   };
 
   const save = () => {
@@ -135,6 +140,7 @@ export default function Bills() {
       frequency,
       dueDate,
       remindDaysBefore: remind,
+      remindEvery: remindEvery < remind ? remindEvery || undefined : undefined,
       reference: reference.trim() || undefined,
       categoryId: t.categoryId,
       lastPaid: existing?.dueDate === dueDate ? existing?.lastPaid : undefined,
@@ -200,6 +206,21 @@ export default function Bills() {
               <Chip key={d} label={d === 0 ? 'On the day' : `${d} day${d === 1 ? '' : 's'} before`} selected={remind === d} onPress={() => setRemind(d)} />
             ))}
           </ChipRow>
+          {remind > 1 ? (
+            <>
+              <Text style={styles.label}>Then remind me again</Text>
+              <ChipRow>
+                {REPEAT.filter((n) => n < remind).map((n) => (
+                  <Chip key={n} label={n === 0 ? 'Just once' : n === 1 ? 'Every day' : `Every ${n} days`} selected={remindEvery === n} onPress={() => setRemindEvery(n)} />
+                ))}
+              </ChipRow>
+              {remindEvery > 0 && remindEvery < remind && dueDate ? (
+                <Text style={styles.hint}>
+                  Reminders on {reminderDates(parseDate(dueDate), remind, remindEvery).map(formatShortDate).join(', ')} and on the due day. They stop as soon as you mark it paid.
+                </Text>
+              ) : null}
+            </>
+          ) : null}
           <Button title={editing ? 'Save bill' : 'Add bill'} icon="checkmark" onPress={save} />
           {editing ? (
             <>

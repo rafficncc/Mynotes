@@ -117,6 +117,12 @@ export interface Transaction {
   vehicleId?: string;
   odometer?: number;
   litres?: number;
+  /** Split bill: the same id on your share (expense) and on each person's share (transfers). */
+  splitId?: string;
+  /** Split bill: the full bill amount, on your share's expense. */
+  splitTotal?: number;
+  /** A repayment for this split bill. */
+  settlesSplit?: string;
   /** Set when moved to the recycle bin. */
   deletedAt?: string;
   createdAt: string;
@@ -188,6 +194,8 @@ export interface Bill {
   /** First / next due date (YYYY-MM-DD). Repeating bills recur from this date. */
   dueDate: string;
   remindDaysBefore: number;
+  /** Remind again every N days after the first reminder, until the due date (unset/0 = once). */
+  remindEvery?: number;
   categoryId?: string;
   accountId?: string;
   /** Date the most recent occurrence was paid. */

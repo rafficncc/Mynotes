@@ -6,6 +6,7 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { Pressable } from '../../components/Tap';
 import { GradientBg } from '../../components/GradientBg';
 import { Calendar, DateField } from '../../components/DateField';
+import { splitBills } from '../../logic/money2';
 import { TxnRow } from '../../components/TxnRow';
 import { groupOf, type GroupBy } from '../../logic/grouping';
 import { activeFilters, matchesFilter, NO_FILTER, type TxnFilter } from '../../logic/txnFilter';
@@ -105,7 +106,9 @@ export default function Transactions() {
   // Tapping a chart slice lists only that category (several categories for "Others").
   const [picked, setPicked] = useState<{ key: string; keys: string[] } | null>(null);
   const active = picked && (picked.key === '_rest' || byCat.some((c) => c.key === picked.key)) ? picked : null;
-  const list = active ? base.filter((t) => t.type === 'expense' && active.keys.includes(t.categoryId ?? 'other')) : base;
+  // A split bill shows as one row: its share entries are hidden here and shown on the bill's row.
+  const list = (active ? base.filter((t) => t.type === 'expense' && active.keys.includes(t.categoryId ?? 'other')) : base).filter((t) => !(t.splitId && t.type === 'transfer'));
+  const splits = useMemo(() => splitBills(data.transactions), [data.transactions]);
   const pickSlice = (key: string, keys: string[]) => setPicked(active?.key === key ? null : { key, keys });
   // Same grouping as the donut: top 5 categories, the rest as "Others".
   const slices = [
@@ -624,7 +627,7 @@ export default function Transactions() {
                   borderBottomRightRadius: x.last ? 16 : 0,
                 }}
               >
-                <TxnRow t={x.t} accounts={data.accounts} categories={data.categories} members={data.members} money={money} detailed hideDate big={x.t.type === 'expense' && x.t.amount >= bigFrom} />
+                <TxnRow t={x.t} accounts={data.accounts} categories={data.categories} members={data.members} money={money} detailed hideDate big={x.t.type === 'expense' && x.t.amount >= bigFrom} split={x.t.splitId && x.t.type === 'expense' ? splits.get(x.t.splitId) : undefined} />
                 {x.last ? null : <View style={{ height: 1, backgroundColor: colors.border, marginLeft: 52 }} />}
               </View>
             )}

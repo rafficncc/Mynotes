@@ -1,10 +1,10 @@
 import { describe, expect, it } from 'vitest';
-import { generateActions, nextEmiDate, upcomingReminders } from './actions';
+import { generateActions, nextEmiDate, reminderDates, upcomingReminders } from './actions';
 import { inMonth, projectMonthSpend } from './analytics';
 import { cardCycleInfo } from './creditCard';
 import { cycleBounds, cycleKeyOf, cycleLabel, parseDate, toISODate } from './dates';
 import { buildDemoData } from './demo';
-import { emiAmount, emiStatus } from './emi';
+import { emiAmount, emiStatus, loanOutstanding } from './emi';
 import { makeInvite, makeUpdate, mergeTransactions, parseInvite, parseUpdate } from './familySync';
 import { generateInsights } from './insights';
 import { nicePrice, premiumPrice, regionalTips } from './region';
@@ -70,6 +70,12 @@ describe('EMI', () => {
     expect(iso(st.next!)).toBe('2026-12-10');
   });
 
+  it('works out the loan still owed from the EMIs left', () => {
+    expect(loanOutstanding(emiAmount(600000, 9, 60), 9, 60)).toBeCloseTo(600000, -1);
+    expect(loanOutstanding(10000, 0, 12)).toBe(120000);
+    expect(loanOutstanding(12455, 9, 0)).toBe(0);
+  });
+
   it('counts an instalment paid early, but not a late payment of the last one', () => {
     const early = emiStatus({ ...plan, lastPaid: '2026-12-02' }, d('2026-12-03'));
     expect([early.done, iso(early.next!)]).toEqual([4, '2027-01-10']);
@@ -123,6 +129,14 @@ describe('actions & reminders on demo data', () => {
     expect(rem.length).toBeGreaterThan(3);
     const startOfToday = new Date(on.getFullYear(), on.getMonth(), on.getDate()).getTime();
     for (const r of rem) expect(r.date.getTime()).toBeGreaterThanOrEqual(startOfToday);
+  });
+
+  it('repeats bill reminders every N days until the due date, only for the next bill', () => {
+    const bill: Bill = { id: 'b', name: 'Rent', type: 'rent', amount: 100, frequency: 'monthly', dueDate: '2026-11-20', remindDaysBefore: 7, remindEvery: 2 } as Bill;
+    expect(reminderDates(d('2026-11-20'), 7, 2).map(iso)).toEqual(['2026-11-13', '2026-11-15', '2026-11-17', '2026-11-19']);
+    expect(reminderDates(d('2026-11-20'), 3, 0).map(iso)).toEqual(['2026-11-17']);
+    const rem = upcomingReminders({ ...data, bills: [bill], emis: [], policies: [], accounts: [] }, d('2026-11-14'), 40).filter((r) => r.id.startsWith('bill-b'));
+    expect(rem.map((r) => iso(r.date))).toEqual(['2026-11-15', '2026-11-17', '2026-11-19', '2026-11-20', '2026-12-13', '2026-12-20']);
   });
 
   it('insights include member allowance and regional tips', () => {
