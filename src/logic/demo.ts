@@ -2,6 +2,7 @@ import { computeBalances } from './balances';
 import { cardCycleInfo, dueDateFor } from './creditCard';
 import { addDays, clampedDate, diffDays, parseDate as parseISO, toISODate } from './dates';
 import { DEFAULT_CATEGORIES, DEFAULT_SETTINGS } from './defaults';
+import { dueCardEmiSpends } from './payments';
 import type { AppData, Transaction } from './types';
 
 /** Deterministic pseudo random so the demo looks the same each time. */
@@ -113,6 +114,10 @@ export function buildDemoData(on: Date = new Date()): AppData {
     { id: 'loan', name: 'Car loan', type: 'loan', openingBalance: -650000, interestRate: 9, createdAt: now },
     { id: 'flat', name: 'Apartment', type: 'property', openingBalance: 4500000, createdAt: now, property: { kind: 'flat', address: 'Flat 4B, Green Meadows, Whitefield', docNumber: 'SD-2019-08812', purchasePrice: 3200000, purchaseDate: '2019-06-15', owners: 'Joint with Priya' } },
   ];
+
+  // A phone EMI that was already running when added: its instalments go on the Shopping Card bill and count as spending.
+  emis.push({ id: 'emi-phone', name: 'Phone', kind: 'card_emi', accountId: 'sbi', principal: 30000, monthlyAmount: 2665, totalMonths: 12, startDate: toISODate(clampedDate(on.getFullYear(), on.getMonth() - 5, 20)), interestRate: 12, remindDaysBefore: 3, billedFrom: toISODate(addDays(on, -75)) });
+  dueCardEmiSpends(emis, txns, on).forEach(add);
 
   // A disciplined family: every card bill is paid in full from the bank 2 days before it is due.
   for (const card of accounts.filter((a) => a.type === 'credit_card')) {

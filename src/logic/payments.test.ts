@@ -23,9 +23,11 @@ describe('payments from other screens become transactions', () => {
 
   it('splits a loan EMI into interest and principal', () => {
     const plan = { id: 'e', name: 'Car loan', kind: 'loan_emi' as const, accountId: 'loan', principal: 1, monthlyAmount: 12500, totalMonths: 60, startDate: '2026-01-05', remindDaysBefore: 3, interestRate: 9 };
-    // ₹6,00,000 at 9% → ₹4,500 interest this month; ₹8,000 reduces the loan
-    expect(emiInterest(plan, accounts, { loan: -600000 }, 12500)).toBe(4500);
-    expect(emiInterest({ ...plan, interestRate: undefined }, accounts, { loan: -600000 }, 12500)).toBe(0);
+    // 49 EMIs left by the schedule → ₹5,10,977 still owed at 9% → ₹3,832 interest; the rest reduces the loan.
+    expect(emiInterest(plan, accounts, { loan: -600000 }, 12500, on)).toBe(3832);
+    // A loan balance entered wrongly (e.g. with all the interest) doesn't change the split
+    expect(emiInterest(plan, accounts, { loan: -900000 }, 12500, on)).toBe(3832);
+    expect(emiInterest({ ...plan, interestRate: undefined }, accounts, { loan: -600000 }, 12500, on)).toBe(0);
     expect(emiInterest({ ...plan, accountId: 'bank' }, accounts, { bank: 1000 }, 12500)).toBe(0);
   });
 

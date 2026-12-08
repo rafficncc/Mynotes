@@ -96,6 +96,14 @@ describe('EMI', () => {
     const loan: EmiPlan = { ...plan, kind: 'loan_emi', transactionId: undefined, lastPaid: '2026-11-08' };
     expect(iso(nextEmiDate(loan, d('2026-11-01'))!)).toBe('2026-12-10');
   });
+
+  it('paying early covers the coming instalment, not the one already passed', () => {
+    // Paid 24 Nov: 14 days before 10 Dec (16 days after 10 Nov), so 10 Dec is paid and 10 Jan is next
+    const loan: EmiPlan = { ...plan, kind: 'loan_emi', transactionId: undefined, lastPaid: '2026-11-24' };
+    expect(iso(nextEmiDate(loan, d('2026-11-24'))!)).toBe('2027-01-10');
+    // Paid late on 15 Nov (next one 25 days away): covers 10 Nov
+    expect(iso(nextEmiDate({ ...loan, lastPaid: '2026-11-15' }, d('2026-11-15'))!)).toBe('2026-12-10');
+  });
 });
 
 describe('actions & reminders on demo data', () => {

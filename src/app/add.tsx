@@ -55,7 +55,8 @@ export default function AddTransaction() {
   // An insurance premium is paid like a bill.
   const bill = params.billId ? store.bills.find((b) => b.id === params.billId) : policy ? policyBills([policy])[0] : undefined;
   const emi = params.emiId ? store.emis.find((e) => e.id === params.emiId) : undefined;
-  const existingEmi = existing?.emiPlanId ? store.emis.find((e) => e.id === existing.emiPlanId) : undefined;
+  // Only the purchase that was converted (not a card EMI's monthly instalment entry)
+  const existingEmi = existing?.emiPlanId ? store.emis.find((e) => e.id === existing.emiPlanId && e.transactionId === existing.id) : undefined;
   // Paying a loan EMI = transfer into the loan account; other EMIs are expenses.
   const emiIsTransfer = !!emi && !!emi.accountId && store.accounts.find((a) => a.id === emi.accountId)?.type === 'loan';
   // The internal "Lent & borrowed" account is managed from the People screen, not picked here.
@@ -496,6 +497,20 @@ export default function AddTransaction() {
             </Text>
           </Card>
         ) : null}
+        {emi && emiIsTransfer && type === 'transfer' && !existing && amt > 0 ? (
+          <Card style={{ padding: 12, gap: 4 }}>
+            <Text style={styles.itemTitle}>Where this EMI goes</Text>
+            {(() => {
+              const i = emiInterest(emi, store.accounts, balances, amt);
+              const loanName = accName(emi.accountId!)?.name ?? 'the loan';
+              return (
+                <Text style={styles.itemSub}>
+                  {i ? `${money(amt - i)} reduces ${loanName} · ${money(i)} is interest (counted as spending). Saved as two entries.` : `All ${money(amt)} reduces ${loanName}. Add the interest rate to the EMI to split out the interest.`}
+                </Text>
+              );
+            })()}
+          </Card>
+        ) : null}
         {type === 'transfer' && !emi && !sipChoices.length && cardBills.length ? (
           <Card style={{ padding: 12, gap: 6 }}>
             <Text style={styles.itemTitle}>Pay a credit card bill</Text>
@@ -588,7 +603,7 @@ export default function AddTransaction() {
             ) : null}
           </Pressable>
         ) : null}
-        {type === 'transfer' ? <Text style={styles.hint}>Use transfers for ATM withdrawals, paying credit card bills, or moving money to a wallet. Card bill payments aren’t counted as spending again.</Text> : null}
+        {type === 'transfer' && !emi ? <Text style={styles.hint}>Use transfers for ATM withdrawals, paying credit card bills, or moving money to a wallet. Card bill payments aren’t counted as spending again.</Text> : null}
 
         {/* Spending money that's kept aside for bills (not when this is the bill payment itself) */}
         {holdWarn ? (

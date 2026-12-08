@@ -6,7 +6,7 @@ import { Switch, Text, View } from 'react-native';
 import { DateField } from '../components/DateField';
 import { Button, Card, Chip, ChipRow, Empty, Field, ProgressBar, Row, Screen, SectionTitle, styles, HeaderAdd } from '../components/ui';
 import { formatDate, toISODate } from '../logic/dates';
-import { EMI_KIND_LABEL, emiAmount, emiStatus, loanOutstanding } from '../logic/emi';
+import { EMI_KIND_LABEL, emiAmount, emiStatus, loanOutstanding, onCardBill } from '../logic/emi';
 import { accountLimitReached } from '../logic/region';
 import { colors } from '../theme';
 import type { EmiKind, EmiPlan } from '../logic/types';
@@ -23,7 +23,8 @@ export default function Emis() {
 
   const [editing, setEditing] = useState<string | null>(null);
   // Opened with ?add=1 (the + button on Actions): start with the new EMI form
-  const [adding, setAdding] = useState(useLocalSearchParams<{ add?: string }>().add === '1');
+  const params = useLocalSearchParams<{ add?: string; edit?: string }>();
+  const [adding, setAdding] = useState(params.add === '1');
   const formOpen = adding || !!editing;
   const navigation = useNavigation();
   useEffect(() => navigation.setOptions({ headerRight: formOpen ? undefined : () => <HeaderAdd label="Add an EMI" onPress={() => setAdding(true)} /> }), [navigation, formOpen]);
@@ -56,6 +57,13 @@ export default function Emis() {
     setStartDate(e.startDate);
     setRemind(e.remindDaysBefore);
   };
+  // Opened with ?edit=<id> (from a card's EMI details): start editing that EMI, once
+  const [editParamUsed, setEditParamUsed] = useState(false);
+  const toEdit = !editParamUsed && params.edit ? data.emis.find((x) => x.id === params.edit) : undefined;
+  if (toEdit) {
+    setEditParamUsed(true);
+    edit(toEdit);
+  }
   const reset = () => {
     setEditing(null);
     setAdding(false);
@@ -99,6 +107,8 @@ export default function Emis() {
       interestRate: parseNum(rate) || undefined,
       remindDaysBefore: remind,
       lastPaid: existing?.lastPaid,
+      // A running card EMI goes on the card bill from today (earlier instalments were already billed).
+      billedFrom: kind === 'card_emi' && !existing?.transactionId ? existing?.billedFrom ?? toISODate(on) : undefined,
     });
     reset();
   };
@@ -127,6 +137,9 @@ export default function Emis() {
                   <Chip key={a.id} label={a.name} selected={accountId === a.id} onPress={() => setAccountId(a.id)} />
                 ))}
               </ChipRow>
+              {kind === 'card_emi' && !data.emis.find((x) => x.id === editing)?.transactionId ? (
+                <Text style={styles.hint}>Instalments go on this card’s bill from now on and count as spending each month. Pay them with the card bill.</Text>
+              ) : null}
               {kind === 'loan_emi' ? <Text style={styles.hint}>Pick the loan account so each EMI reduces the loan balance (the interest part is recorded as an expense).</Text> : null}
             </>
           ) : null}
@@ -197,7 +210,7 @@ export default function Emis() {
             <Row style={{ justifyContent: 'space-between' }}>
               <View style={{ flex: 1 }}>
                 <Text style={styles.sectionTitle}>{e.name}</Text>
-                <Text style={styles.itemSub}>{EMI_KIND_LABEL[e.kind]}{acc ? ` · ${acc}` : ''}{e.transactionId ? ' · converted purchase' : ''}</Text>
+                <Text style={styles.itemSub}>{EMI_KIND_LABEL[e.kind]}{acc ? ` · ${acc}` : ''}{e.transactionId ? ' · converted purchase' : ''}{onCardBill(e) ? ' · paid with the card bill' : ''}</Text>
               </View>
               <Text style={styles.statValue}>{money(e.monthlyAmount)}</Text>
             </Row>
@@ -209,7 +222,11 @@ export default function Emis() {
             </Text>
             <ChipRow>
               <Chip label="Edit" icon="create-outline" onPress={() => edit(e)} />
-              {!(e.kind === 'card_emi' && e.transactionId) ? <Chip label="Pay instalment" icon="wallet-outline" onPress={() => router.push(`/add?emiId=${e.id}`)} /> : null}
+              {onCardBill(e) ? (
+                <Chip label="Details" icon="card-outline" onPress={() => router.push(`/emi?id=${e.id}`)} />
+              ) : (
+                <Chip label="Pay instalment" icon="wallet-outline" onPress={() => router.push(`/add?emiId=${e.id}`)} />
+              )}
             </ChipRow>
           </Card>
         );

@@ -1,7 +1,7 @@
 import { computeBalances } from './balances';
 import { cardCycleInfo, isCreditCardConfigured } from './creditCard';
 import { addDays, currentCycleKey, cycleBounds, diffDays, parseDate, toISODate } from './dates';
-import { instalmentDates } from './emi';
+import { instalmentDates, onCardBill } from './emi';
 import { policyBills, trackerDocuments } from './trackers';
 import { billOccurrences, billPaidRecently, billTypeInfo, firstOccurrenceFrom, nextBillDate } from './recurring';
 import type { AppData, Bill, DocumentType, EmiPlan } from './types';
@@ -63,9 +63,11 @@ function status(date: Date, on: Date): ActionStatus {
 export function nextEmiDate(plan: EmiPlan, from: Date): Date | null {
   const dates = instalmentDates(plan);
   if (plan.lastPaid) {
+    // A payment covers the next instalment if it is due within 20 days (paid early), else the latest one before it.
     const paid = parseDate(plan.lastPaid);
-    const covered = dates.find((d) => diffDays(d, addDays(paid, -20)) >= 0);
-    if (!covered) return null;
+    const upcoming = dates.find((d) => diffDays(d, paid) >= 0);
+    const covered = upcoming && diffDays(upcoming, paid) <= 20 ? upcoming : [...dates].reverse().find((d) => diffDays(d, paid) < 0);
+    if (!covered) return dates[0] ?? null;
     return dates.find((d) => diffDays(d, covered) > 0) ?? null;
   }
   return dates.find((d) => diffDays(d, from) >= 0) ?? null;
@@ -131,9 +133,9 @@ export function generateActions(data: AppData, on: Date = new Date()): ActionIte
     });
   }
 
-  // EMIs (card EMIs created from a purchase are already part of the card bill)
+  // EMIs (card EMIs on the card bill are paid with the card bill)
   for (const plan of data.emis) {
-    if (plan.kind === 'card_emi' && plan.transactionId) continue;
+    if (onCardBill(plan)) continue;
     if (plan.lastPaid && diffDays(parseDate(plan.lastPaid), start) >= 0 && diffDays(parseDate(plan.lastPaid), on) <= 0) {
       out.push({ id: `emi-done-${plan.id}`, kind: 'emi', title: `${plan.name} EMI`, subtitle: `Paid ${plan.lastPaid}`, date: parseDate(plan.lastPaid), remindOn: parseDate(plan.lastPaid), amount: plan.monthlyAmount, status: 'done', icon: 'calendar-number-outline', emiId: plan.id });
     }
@@ -243,7 +245,7 @@ export function upcomingReminders(data: AppData, on: Date = new Date(), days = 9
       .forEach((d, i) => push(`bill-${bill.id}-${toISODate(d)}`, bill.name, d, bill.remindDaysBefore, bill.amount, i === 0 ? bill.remindEvery : 0));
   }
   for (const plan of data.emis) {
-    if (plan.kind === 'card_emi' && plan.transactionId) continue;
+    if (onCardBill(plan)) continue;
     for (const d of instalmentDates(plan).filter((x) => diffDays(x, on) >= 0 && diffDays(x, until) <= 0).slice(0, 3)) {
       push(`emi-${plan.id}-${toISODate(d)}`, `${plan.name} EMI`, d, plan.remindDaysBefore, plan.monthlyAmount);
     }

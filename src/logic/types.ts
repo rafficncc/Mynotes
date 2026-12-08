@@ -225,6 +225,8 @@ export interface EmiPlan {
   remindDaysBefore: number;
   /** Date the most recent instalment was paid (loan / other EMIs). */
   lastPaid?: string;
+  /** Card EMI added while already running: instalments from this date go on the card bill (and count as spending). */
+  billedFrom?: string;
 }
 
 export type DocumentType =

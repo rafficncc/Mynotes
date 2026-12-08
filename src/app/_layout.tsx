@@ -10,7 +10,7 @@ import { runAutoBackup } from '../components/GoogleBackup';
 import { LockGate } from '../components/LockScreen';
 import { toast, ToastHost } from '../components/Toast';
 import { dueContributions } from '../logic/motivation';
-import { dueSipListTransfers, dueSipTransfers, monthlyDueDates } from '../logic/payments';
+import { dueCardEmiSpends, dueSipListTransfers, dueSipTransfers, monthlyDueDates } from '../logic/payments';
 import { deletePhoto } from '../services/billPhotos';
 import { syncReminders } from '../services/notifications';
 import { useAppData, useMoney } from '../store/hooks';
@@ -52,6 +52,8 @@ function StartupTasks() {
     const cutoff = Date.now() - 30 * 86400000;
     useStore.getState().trash.filter((t) => new Date(t.deletedAt ?? 0).getTime() < cutoff).forEach((t) => deletePhoto(t.photoUri));
     useStore.getState().purgeTrash();
+    // Running card EMIs: each instalment billed to the card counts as spending in its month
+    dueCardEmiSpends(useStore.getState().emis, useStore.getState().transactions, new Date()).forEach((t) => useStore.getState().addTransaction(t));
     // SIP debits that fell due: bank → fund transfers, so both balances follow
     for (const fund of useStore.getState().accounts) {
       const due = dueSipTransfers(fund, useStore.getState().accounts, new Date());
@@ -146,6 +148,7 @@ const screens: [string, string, boolean?][] = [
   ['family', t('Family & allowances')],
   ['bills', t('Bills & reminders')],
   ['emis', t('EMIs & instalments')],
+  ['emi', 'EMI details'],
   ['documents', t('Document expiry')],
   ['categories', t('Categories')],
   ['simulator', t('Cut-back simulator')],

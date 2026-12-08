@@ -57,12 +57,18 @@ export function emiStatus(plan: EmiPlan, on: Date): EmiStatus {
   };
 }
 
+/** Card EMIs paid through the card bill: converted purchases, and running ones added with a start on the bill. */
+export const onCardBill = (p: EmiPlan) => p.kind === 'card_emi' && !!p.accountId && !!(p.transactionId || p.billedFrom);
+
+/** Instalments that go on the card bill (a running EMI only from when it was added). */
+export const billedInstalments = (p: EmiPlan) => instalmentDates(p).filter((d) => !p.billedFrom || toISODate(d) >= p.billedFrom);
+
 /** Card EMI instalments charged on or before `until` – these appear on card statements. */
 export function cardEmiCharges(plans: EmiPlan[], cardId: string, until: Date): { date: Date; amount: number }[] {
   const out: { date: Date; amount: number }[] = [];
   for (const p of plans) {
-    if (p.kind !== 'card_emi' || p.accountId !== cardId || !p.transactionId) continue;
-    for (const d of instalmentDates(p)) if (diffDays(d, until) <= 0) out.push({ date: d, amount: p.monthlyAmount });
+    if (!onCardBill(p) || p.accountId !== cardId) continue;
+    for (const d of billedInstalments(p)) if (diffDays(d, until) <= 0) out.push({ date: d, amount: p.monthlyAmount });
   }
   return out;
 }

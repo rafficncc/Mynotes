@@ -11,8 +11,9 @@ import { CardChip, CardFace, CardSkin, cardLook, NetworkMark } from '../../compo
 import { inMonth } from '../../logic/analytics';
 import { TipCard } from '../../components/TipCard';
 import { Button, Card, Chip, ChipRow, Empty, Field, Fab, Icon, ProgressBar, Row, Screen, SectionTitle, styles } from '../../components/ui';
-import { cardCycleInfo, cardTransactionsIn, isCreditCardConfigured, recommendCards, statementPeriods, type CardRecommendation } from '../../logic/creditCard';
+import { cardCycleInfo, cardTransactionsIn, lastStatementDate, isCreditCardConfigured, recommendCards, statementPeriods, type CardRecommendation } from '../../logic/creditCard';
 import type { Account } from '../../logic/types';
+import { billedInstalments, emiStatus, onCardBill } from '../../logic/emi';
 import { TxnRow } from '../../components/TxnRow';
 import { addDays, diffDays, formatShortDate, toISODate } from '../../logic/dates';
 import { estimatedRewards } from '../../logic/trackers';
@@ -324,6 +325,7 @@ export default function SmartCard() {
               {premium ? <Stat label="Swipe today" value={`${info.freeDaysToday} days`} color={colors.success} /> : <Stat label="Next bill" value={formatShortDate(info.nextStatement)} />}
               {rewards !== null ? <Stat label="Rewards" value={compact(rewards)} /> : <Stat label="Limit free" value={info.available !== null ? compact(info.available) : '—'} />}
             </Row>
+            <CardEmis card={info.account} last={info.lastStatement} />
             <CardTxns card={info.account} />
           </Card>
         );
@@ -402,6 +404,49 @@ function Locked({ children, label, note }: { children: React.ReactNode; label: s
 }
 
 /** Under each card: its transactions for the unbilled period or any recent bill. */
+/** Running EMIs paid through this card's bill: monthly total, this bill's share, and each EMI's progress. */
+function CardEmis({ card, last }: { card: Account; last: Date }) {
+  const data = useAppData();
+  const { money } = useMoney();
+  const on = new Date();
+  const list = data.emis.filter((e) => onCardBill(e) && e.accountId === card.id).map((e) => ({ e, st: emiStatus(e, on) })).filter((x) => !x.st.finished);
+  if (!list.length) return null;
+  const prev = lastStatementDate(addDays(last, -1), card.billingDay ?? 1);
+  const inBill = list.reduce((s, { e }) => s + billedInstalments(e).filter((d) => diffDays(d, prev) > 0 && diffDays(d, last) <= 0).length * e.monthlyAmount, 0);
+  const monthly = list.reduce((s, { e }) => s + e.monthlyAmount, 0);
+  const left = list.reduce((s, { st }) => s + st.remainingAmount, 0);
+  return (
+    <View style={{ backgroundColor: colors.bg, borderRadius: 12, padding: 10, gap: 2 }}>
+      <Row style={{ justifyContent: 'space-between', alignItems: 'center' }}>
+        <Text style={styles.itemTitle}>Active EMIs · {list.length}</Text>
+        <Text style={{ color: colors.text, fontWeight: '900' }}>
+          {money(monthly)}
+          <Text style={styles.hint}> /month</Text>
+        </Text>
+      </Row>
+      <Text style={styles.hint}>
+        {inBill ? `${money(inBill)} of this bill is EMI · ` : ''}
+        {money(left)} left to pay
+      </Text>
+      {list.map(({ e, st }) => (
+        <Pressable key={e.id} onPress={() => router.push(`/emi?id=${e.id}`)} accessibilityRole="button" accessibilityLabel={`${e.name} EMI, ${money(e.monthlyAmount)} a month, ${st.done} of ${e.totalMonths} paid`} style={{ paddingVertical: 8, gap: 4, borderTopWidth: 1, borderTopColor: colors.border }}>
+          <Row style={{ justifyContent: 'space-between' }}>
+            <Text style={{ color: colors.text, fontWeight: '800', fontSize: 14 }}>{e.name}</Text>
+            <Text style={{ color: colors.text, fontWeight: '800', fontSize: 14 }}>
+              {money(e.monthlyAmount)} <Icon name="chevron-forward" size={13} color={colors.muted} />
+            </Text>
+          </Row>
+          <ProgressBar value={st.done / e.totalMonths} plain />
+          <Text style={styles.hint}>
+            {st.done} of {e.totalMonths} paid · {money(st.remainingAmount)} left · ends {st.endDate.toLocaleDateString('en', { month: 'short', year: 'numeric' })}
+            {st.totalInterest > 0 ? '' : ' · no-cost'}
+          </Text>
+        </Pressable>
+      ))}
+    </View>
+  );
+}
+
 function CardTxns({ card }: { card: Account }) {
   const data = useAppData();
   const { money } = useMoney();
