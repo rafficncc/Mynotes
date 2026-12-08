@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { parseDate } from './dates';
 import { buildDemoData } from './demo';
-import { badges, challengeProgress, memberStreaks, nextSaturday } from './motivation';
+import { badges, challengeAtRisk, challengeProgress, memberStreaks, nextSaturday } from './motivation';
 import type { Transaction } from './types';
 
 const on = parseDate('2026-11-18'); // Wednesday
@@ -31,5 +31,16 @@ describe('badges & streaks', () => {
     expect(b.find((x) => x.id === 'first')?.earned).toBe(true);
     expect(b.length).toBeGreaterThan(8);
     expect(memberStreaks(data, on).map((m) => m.name)).toContain('Priya');
+  });
+});
+
+describe('challenge warning while adding', () => {
+  const d = { ...data, transactions: [], challenges: [{ id: 'w', type: 'no_spend_weekend' as const, startDate: '2026-11-21' }] };
+  it('warns only for a treat inside a running or coming challenge', () => {
+    expect(challengeAtRisk(d, { date: '2026-11-21', categoryId: 'dining' }, on)).toMatchObject({ title: 'No-spend weekend', after: 'Monday' });
+    expect(challengeAtRisk(d, { date: '2026-11-21', categoryId: 'groceries' }, on)).toBeNull();
+    expect(challengeAtRisk(d, { date: '2026-11-24', categoryId: 'dining' }, on)).toBeNull();
+    const lost = { ...d, transactions: [t({ date: '2026-11-21', categoryId: 'dining' })] };
+    expect(challengeAtRisk(lost, { date: '2026-11-22', categoryId: 'dining' }, on)).toBeNull();
   });
 });

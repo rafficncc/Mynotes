@@ -9,6 +9,7 @@ import { DialogHost } from '../components/Dialog';
 import { runAutoBackup } from '../components/GoogleBackup';
 import { LockGate } from '../components/LockScreen';
 import { ToastHost } from '../components/Toast';
+import { BadgeCelebration } from '../components/BadgeCelebration';
 import { dueCardEmiSpends } from '../logic/payments';
 import { deletePhoto } from '../services/billPhotos';
 import { syncReminders } from '../services/notifications';
@@ -168,6 +169,7 @@ export default function RootLayout() {
         ))}
       </Stack>
       <ToastHost />
+      <BadgeCelebration />
       <LockGate />
       <DialogHost />
     </ThemeProvider>

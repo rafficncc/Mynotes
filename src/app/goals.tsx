@@ -38,7 +38,7 @@ export default function Goals() {
       addTransaction({ type: 'transfer', amount: n, date: toISODate(new Date()), accountId: g.fromAccountId, toAccountId: g.toAccountId, note: `Saved for ${g.name}` });
       notifyBalance(g.fromAccountId, `Moved ${money(n)} to “${g.name}”`);
     } else {
-      toast(`Counted ${money(n)} towards “${g.name}”. To move money between accounts, set it in Auto-save.`);
+      toast(`Counted ${money(n)} towards “${g.name}”. To move money between accounts, set it in Monthly saving.`);
     }
   };
 

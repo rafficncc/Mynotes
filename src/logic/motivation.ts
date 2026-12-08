@@ -74,6 +74,22 @@ export function challengeProgress(c: Challenge, data: AppData, on: Date, money: 
   return { state: 'active', title, detail: `${elapsed} of ${days} days clean.`, progress: elapsed / days };
 }
 
+/** A running (or coming) no-spend challenge that this spend would break, with the day it ends. */
+export function challengeAtRisk(data: AppData, t: { date: string; categoryId?: string; memberId?: string }, on: Date): { title: string; detail: string; after: string } | null {
+  const wantIds = new Set(data.categories.filter((c) => c.kind === 'want').map((c) => c.id));
+  for (const c of data.challenges) {
+    if (c.type !== 'no_spend_weekend' && c.type !== 'no_category_week') continue;
+    const end = addDays(parseDate(c.startDate), c.type === 'no_spend_weekend' ? 1 : 6);
+    if (t.date < c.startDate || t.date > toISODate(end)) continue;
+    if (c.memberId && t.memberId !== c.memberId) continue;
+    if (c.type === 'no_category_week' ? t.categoryId !== c.categoryId : !wantIds.has(t.categoryId ?? 'other')) continue;
+    const p = challengeProgress(c, data, on);
+    if (p.state === 'lost') continue;
+    return { title: p.title, detail: p.state === 'active' ? p.detail : '', after: addDays(end, 1).toLocaleDateString('en', { weekday: 'long' }) };
+  }
+  return null;
+}
+
 /** Next Saturday (or today if it is Saturday). */
 export function nextSaturday(on: Date): string {
   return toISODate(addDays(on, (6 - on.getDay() + 7) % 7));

@@ -389,6 +389,8 @@ export interface GoogleAccount {
 }
 
 export interface Settings {
+  /** Badges already celebrated (the pop-up shows once per badge). */
+  badgesSeen?: string[];
   /** ISO currency code, e.g. INR, AED, USD */
   currencyCode: string;
   /** Display symbol */

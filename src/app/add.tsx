@@ -5,6 +5,7 @@ import { ask } from '../components/Dialog';
 import { t } from '../i18n';
 import { router, useLocalSearchParams, useNavigation } from 'expo-router';
 import { useEffect, useMemo, useState, type ReactNode } from 'react';
+import { challengeAtRisk } from '../logic/motivation';
 import { Animated, Image, Modal, Platform, ScrollView, Switch, Text, TextInput, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { Pressable } from '../components/Tap';
@@ -352,6 +353,7 @@ export default function AddTransaction() {
   // Money on hold: warn before a new expense eats into what's kept aside for bills.
   const hold = useMemo(() => moneyOnHold(selectData(store)), [store]);
   const holdWarn = type === 'expense' && !existing && !bill && !emi && !policy && amt > 0 && hold.onHold > 0 && amt > hold.safe ? { safe: hold.safe, short: Math.min(amt - Math.max(0, hold.safe), hold.onHold), items: hold.items } : null;
+  const risk = useMemo(() => (type === 'expense' && categoryId && !existing ? challengeAtRisk(store, { date, categoryId, memberId: memberId || undefined }, new Date()) : null), [type, categoryId, existing, store, date, memberId]);
   const impact = type === 'expense' && categoryId && amt > 0 ? categoryImpact(inMonth(store.transactions, cycle.key, cycle.startDay).filter((x) => x.id !== existing?.id), store.budgets, categoryId, amt) : null;
   const choosable = (selected: string, exclude?: string) => accounts.filter((a) => a.id !== exclude && (type === 'transfer' || canPayFrom(a) || a.id === selected));
   const accName = (id: string) => accounts.find((a) => a.id === id);
@@ -617,6 +619,12 @@ export default function AddTransaction() {
               Only {money(Math.max(0, holdWarn.safe))} is safe to spend. {money(holdWarn.short)} of this would come from money kept for {holdWarn.items.slice(0, 2).map((i) => i.title).join(' and ')}.
             </Text>
             <Text style={styles.hint}>Pay from another account, or mark that bill paid if you already paid it.</Text>
+          </View>
+        ) : null}
+
+        {risk ? (
+          <View style={{ borderRadius: 14, backgroundColor: colors.dangerSoft, padding: 12 }}>
+            <Text style={{ color: colors.danger, fontWeight: '800', fontSize: 13 }}>🏆 This breaks your “{risk.title}” challenge{risk.detail ? ` (${risk.detail.replace(/\.$/, '')})` : ''}. Can it wait till {risk.after}?</Text>
           </View>
         ) : null}
 
