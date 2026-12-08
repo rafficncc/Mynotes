@@ -33,7 +33,7 @@ export interface ActionItem {
   /** Debited by the bank (auto-debit EMI, SIP): keep the money in this account, then mark it done. */
   auto?: { fromName: string };
   /** Monthly plan (emergency top-up, SIP): recorded only when marked done. */
-  plan?: { ref: PlanRef; fromId?: string; toId?: string; note: string; missed: number };
+  plan?: { id: string; ref: PlanRef; fromId?: string; toId?: string; note: string; missed: number };
   /** This month's plan already done or skipped. */
   handled?: 'done' | 'skipped';
   /** A fund's SIPs (each a plan item), shown inside one expandable item. */
@@ -163,7 +163,7 @@ export function generateActions(data: AppData, on: Date = new Date()): ActionIte
   // A fund with several SIPs is one item with each SIP inside it.
   const planItem = (p: MonthlyPlan): ActionItem | null => {
     const from = name(p.fromId) ?? 'your bank';
-    const common = { kind: 'plan' as const, title: p.title, icon: p.icon, plan: { ref: p.ref, fromId: p.fromId, toId: p.toId, note: p.note, missed: 0 } };
+    const common = { kind: 'plan' as const, title: p.title, icon: p.icon, plan: { id: p.id, ref: p.ref, fromId: p.fromId, toId: p.toId, note: p.note, missed: 0 } };
     // This cycle's date already done or skipped: shows as done until the cycle ends
     let inCycle = clampedDate(start.getFullYear(), start.getMonth(), p.day);
     if (diffDays(inCycle, start) < 0) inCycle = clampedDate(start.getFullYear(), start.getMonth() + 1, p.day);

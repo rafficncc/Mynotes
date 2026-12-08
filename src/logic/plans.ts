@@ -1,4 +1,4 @@
-import { addMonths, clampedDate, parseDate } from './dates';
+import { addMonths, clampedDate, parseDate, toISODate } from './dates';
 import { defaultPayAccount, monthlyDueDates } from './payments';
 import { safetyNet } from './safetyNet';
 import type { Account, AppData, Goal, Settings } from './types';
@@ -52,6 +52,17 @@ export function planDue(day: number, last: string | undefined, on: Date): { date
   const past = monthlyDueDates(day, last, on);
   if (past.length) return { date: parseDate(past[past.length - 1]), missed: past.length - 1 };
   return { date: last ? addMonths(parseDate(last), 1, day) : clampedDate(on.getFullYear(), on.getMonth(), day), missed: 0 };
+}
+
+/** Puts a SIP month back to due (Undo after Mark done or Skip). The caller removes any transfer recorded for it. */
+export function planUndo(data: AppData, ref: PlanRef, dueIso: string): { account?: { id: string; patch: Partial<Account> } } {
+  if (ref.kind !== 'sip') return {};
+  const fund = data.accounts.find((a) => a.id === ref.fundId);
+  if (!fund) return {};
+  const due = parseDate(dueIso);
+  const prev = toISODate(addMonths(due, -1, due.getDate()));
+  if (ref.index < 0) return { account: { id: fund.id, patch: { sipLast: prev } } };
+  return { account: { id: fund.id, patch: { sips: (fund.sips ?? []).map((s, i) => (i === ref.index ? { ...s, last: prev, skipped: undefined } : s)) } } };
 }
 
 /** Marks a month done or skipped (and any missed months before it). */

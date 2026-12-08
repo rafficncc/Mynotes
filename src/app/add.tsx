@@ -517,10 +517,11 @@ export default function AddTransaction() {
             money={money}
           />
         ) : null}
-        {type === 'transfer' && !emi && !sipChoices.length && cardBills.length ? (
+        {/* Bill amounts only once a credit card is picked as "To", so other transfers stay uncluttered */}
+        {type === 'transfer' && !emi && !sipChoices.length && cardBills.some((b) => b.card.id === toAccountId) ? (
           <Card style={{ padding: 12, gap: 6 }}>
-            <Text style={styles.itemTitle}>Pay a credit card bill</Text>
-            {cardBills.map((b) => (
+            <Text style={styles.itemTitle}>Pay the card bill</Text>
+            {cardBills.filter((b) => b.card.id === toAccountId).map((b) => (
               <ChipRow key={b.card.id}>
                 <Text style={[styles.itemSub, { alignSelf: 'center' }]}>{b.card.name}:</Text>
                 {b.due > 0 ? <Chip label={`Bill ${money(b.due)} · due ${formatShortDate(b.dueDate)}`} icon="card" selected={toAccountId === b.card.id && amt === b.due} onPress={() => payCard(b.card.id, b.due)} /> : null}

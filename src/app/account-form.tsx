@@ -11,7 +11,7 @@ import { accountLimitReached, FREE_PER_CATEGORY, limitLabel } from '../logic/reg
 import { interestFreeDays } from '../logic/creditCard';
 import { addDays, addMonths, clampedDate, formatDate, parseDate, toISODate } from '../logic/dates';
 import { emiAmount, emiStatus, loanEmiOf, loanOutstanding } from '../logic/emi';
-import { useMoney } from '../store/hooks';
+import { useBalances, useMoney } from '../store/hooks';
 import type { Account, AccountType, CardFinish, CardNetwork, InvestKind } from '../logic/types';
 import { CardFace, cardLook, FINISH_KEYS, FINISHES, NETWORKS } from '../components/CardArt';
 import { GradientBg } from '../components/GradientBg';
@@ -30,10 +30,6 @@ const validDay = (s: string) => {
 };
 
 /** A new SIP starts from its next debit day: one whose day has passed this month starts next month. */
-function sipStart(day: number): string | undefined {
-  const now = new Date();
-  return day && day <= now.getDate() ? toISODate(clampedDate(now.getFullYear(), now.getMonth(), day)) : undefined;
-}
 
 export default function AccountForm() {
   const params = useLocalSearchParams<{ id?: string; type?: AccountType; emergency?: string }>();
@@ -45,9 +41,14 @@ export default function AccountForm() {
   const [name, setName] = useState(existing?.name ?? '');
   const isCard = type === 'credit_card';
   const owed = isLiability(type);
-  const [balance, setBalance] = useState(
-    existing ? String(isLiability(existing.type) ? Math.max(0, -existing.openingBalance) : existing.openingBalance) : '',
-  );
+  // The field shows today's balance (opening + recorded transactions); saving maps it back to an opening balance
+  const balances = useBalances();
+  const moved = existing ? (balances[existing.id] ?? existing.openingBalance) - existing.openingBalance : 0;
+  const [balance, setBalance] = useState(() => {
+    if (!existing) return '';
+    const now = existing.openingBalance + moved;
+    return String(isLiability(existing.type) ? Math.max(0, -now) : now);
+  });
   const [interest, setInterest] = useState(existing?.interestRate ? String(existing.interestRate) : '');
   const [remindCard, setRemindCard] = useState(existing?.remindDaysBefore ?? 5);
   // Loans: the EMI is created (or updated) together with the loan, linked by accountId.
@@ -148,7 +149,7 @@ export default function AccountForm() {
     const payload = {
       name: name.trim(),
       type,
-      openingBalance: owed ? -Math.abs(amt) : amt,
+      openingBalance: (owed ? -Math.abs(amt) : amt) - moved,
       interestRate: type === 'loan' || type === 'deposit' || isCard ? parseNum(interest) || undefined : undefined,
       maturityDate: type === 'deposit' ? maturityDate || undefined : undefined,
       property:
@@ -164,7 +165,7 @@ export default function AccountForm() {
           : undefined,
       maturityAmount: type === 'deposit' ? parseNum(maturityAmount) || undefined : undefined,
       investKind: type === 'investment' ? investKind : undefined,
-      sips: type === 'investment' ? sips.map((s) => ({ name: s.name.trim() || name.trim(), amount: parseNum(s.amount) || 0, day: validDay(s.day) ?? 0, last: s.last ?? sipStart(validDay(s.day) ?? 0) })).filter((s) => s.amount > 0 && s.day > 0) : undefined,
+      sips: type === 'investment' ? sips.map((s) => ({ name: s.name.trim() || name.trim(), amount: parseNum(s.amount) || 0, day: validDay(s.day) ?? 0, last: s.last })).filter((s) => s.amount > 0 && s.day > 0) : undefined,
       sipAmount: undefined,
       sipDay: undefined,
       sipLast: undefined,

@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { generateActions } from './actions';
 import { buildDemoData } from './demo';
-import { monthlyPlans, planDue, planHandled } from './plans';
+import { monthlyPlans, planDue, planHandled, planUndo } from './plans';
 import { toISODate } from './dates';
 import type { AppData } from './types';
 
@@ -78,5 +78,22 @@ describe('goal savings reminders', () => {
     expect(monthlyPlans(data({ toAccountId: 'rd' }))[0].toId).toBeUndefined();
     expect(monthlyPlans(data({ saved: 10000 }))).toHaveLength(0);
     expect(generateActions(data(), on).some((a) => a.title === 'Save for Trip')).toBe(true);
+  });
+});
+
+describe('new SIPs and undo', () => {
+  it('a new SIP whose day has passed is due, not done', () => {
+    const d = base({ accounts: [...base().accounts.slice(0, 2), { id: 'mf', name: 'Fund', type: 'investment', openingBalance: 0, sips: [{ name: 'Axis', amount: 3500, day: 2 }], createdAt: '' }] });
+    const item = plans(d).find((a) => a.title === 'SIP · Axis')!;
+    expect(item.status).toBe('overdue');
+    expect(item.handled).toBeUndefined();
+  });
+  it('undo puts the month back to due', () => {
+    const d = base();
+    const ref = { kind: 'sip' as const, fundId: 'mf', index: 0 };
+    const done = { ...d, accounts: d.accounts.map((a) => (a.id === 'mf' ? { ...a, ...planHandled(d, ref, '2026-12-10').account!.patch } : a)) };
+    expect(plans(done).flatMap((a) => a.children ?? [a]).some((a) => a.handled === 'done')).toBe(true);
+    const undone = { ...done, accounts: done.accounts.map((a) => (a.id === 'mf' ? { ...a, ...planUndo(done, ref, '2026-12-10').account!.patch } : a)) };
+    expect(undone.accounts.find((a) => a.id === 'mf')!.sips![0]).toMatchObject({ last: '2026-11-10', skipped: undefined });
   });
 });

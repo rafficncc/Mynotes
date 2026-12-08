@@ -87,6 +87,8 @@ export type TxnType = 'expense' | 'income' | 'transfer';
 
 export interface Transaction {
   id: string;
+  /** Recorded by "Mark done" on a monthly plan: `<plan id>@<due date>`, so Undo can remove it. */
+  planKey?: string;
   type: TxnType;
   amount: number;
   /** Local date, YYYY-MM-DD */

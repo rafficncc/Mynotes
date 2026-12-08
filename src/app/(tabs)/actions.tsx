@@ -17,7 +17,7 @@ import { useStore } from '../../store/useStore';
 import { colors, isDark } from '../../theme';
 import { CountUp, Pop, smoothLayout } from '../../components/Motion';
 import { PlanConfirm } from '../../components/PlanConfirm';
-import { planHandled } from '../../logic/plans';
+import { planHandled, planUndo } from '../../logic/plans';
 
 const SECTIONS: { key: ActionStatus; title: string; color: string; bg: string }[] = [
   { key: 'overdue', title: t('Overdue'), color: colors.danger, bg: colors.dangerSoft },
@@ -57,6 +57,7 @@ export default function Actions() {
   const updateSettings = useStore((s) => s.updateSettings);
   const updateAccount = useStore((s) => s.updateAccount);
   const updateGoal = useStore((s) => s.updateGoal);
+  const deleteTransaction = useStore((s) => s.deleteTransaction);
   const [confirming, setConfirming] = useState<ActionItem | null>(null);
   const [open, setOpen] = useState<Record<string, boolean>>({});
   const [filter, setFilter] = useState<Filter>('all');
@@ -98,11 +99,28 @@ export default function Actions() {
     setConfirming(null);
     celebrate(a.id, () => {
       const to = a.plan!.toId;
-      if (to) addTransaction({ type: 'transfer', amount, date, accountId: fromId, toAccountId: to, note: a.plan!.note });
+      if (to) addTransaction({ type: 'transfer', amount, date, accountId: fromId, toAccountId: to, note: a.plan!.note, planKey: `${a.plan!.id}@${toISODate(a.date)}` });
       handlePlan(a, false, amount);
       if (to) notifyBalance(to, `${a.title} recorded`);
       else toast(`${money(amount)} added to the goal`);
     });
+  };
+  // Undo a SIP marked done or skipped: back to due, and the transfer Mark done recorded is removed.
+  const undoPlan = (a: ActionItem) => {
+    const key = `${a.plan!.id}@${toISODate(a.date)}`;
+    const recorded = data.transactions.filter((x) => x.planKey === key);
+    ask(`Undo ${a.title.replace(/^SIP · /, '')} for ${formatShortDate(a.date)}?`, recorded.length ? `The ${money(recorded.reduce((s, x) => s + x.amount, 0))} transfer recorded for it is removed, and it shows as due again.` : 'It shows as due again. Nothing was recorded for it.', [
+      { text: 'Cancel', style: 'cancel' },
+      {
+        text: 'Undo',
+        onPress: () => {
+          smoothLayout();
+          recorded.forEach((x) => deleteTransaction(x.id));
+          const r = planUndo(data, a.plan!.ref, toISODate(a.date));
+          if (r.account) updateAccount(r.account.id, r.account.patch);
+        },
+      },
+    ]);
   };
   const skipPlan = (a: ActionItem) =>
     ask(`Skip ${a.title} for ${formatShortDate(a.date)}?`, 'Nothing is recorded. Next month’s reminder comes as usual.', [
@@ -311,7 +329,7 @@ export default function Actions() {
                           <View style={{ height: 5, width: `${Math.round((kids.filter((k) => k.handled).length / kids.length) * 100)}%`, backgroundColor: colors.success }} />
                         </View>
                       ) : null}
-                      {open[a.id] ? kids.map((k) => <PlanChildRow key={k.id} item={k} money={money} paying={paying === k.id} onDone={() => setConfirming(k)} onSkip={() => skipPlan(k)} />) : null}
+                      {open[a.id] ? kids.map((k) => <PlanChildRow key={k.id} item={k} money={money} paying={paying === k.id} onDone={() => setConfirming(k)} onSkip={() => skipPlan(k)} onUndo={() => undoPlan(k)} />) : null}
                       {open[a.id] && a.auto ? (
                         <View style={{ flexDirection: 'row', gap: 6, alignItems: 'center', backgroundColor: colors.primarySoft, borderRadius: 12, paddingVertical: 7, paddingHorizontal: 10 }}>
                           <Icon name="repeat" size={15} color={colors.primary} />
@@ -330,6 +348,11 @@ export default function Actions() {
                         {a.kind === 'plan' ? 'Bank auto-debit' : 'Auto-debit'} · keep {money(a.amount ?? 0)} in {a.auto.fromName} for {formatShortDate(a.date)}. Mark it {a.kind === 'plan' ? 'done' : 'paid'} once it’s debited.
                       </Text>
                     </View>
+                  ) : null}
+                  {!kids && done && a.plan?.ref.kind === 'sip' ? (
+                    <Pressable onPress={() => undoPlan(a)} hitSlop={8} accessibilityRole="button" style={{ alignSelf: 'flex-start' }}>
+                      <Text style={{ color: colors.primary, fontWeight: '700', fontSize: 13, textDecorationLine: 'underline' }}>Undo</Text>
+                    </Pressable>
                   ) : null}
                   {kids ? null : !done && a.kind === 'plan' ? (
                     <Row style={{ gap: 8 }}>
@@ -406,7 +429,7 @@ export default function Actions() {
 }
 
 /** One SIP inside a fund's item: its own Mark done and Skip month. */
-function PlanChildRow({ item, money, paying, onDone, onSkip }: { item: ActionItem; money: (n: number) => string; paying: boolean; onDone: () => void; onSkip: () => void }) {
+function PlanChildRow({ item, money, paying, onDone, onSkip, onUndo }: { item: ActionItem; money: (n: number) => string; paying: boolean; onDone: () => void; onSkip: () => void; onUndo: () => void }) {
   const days = diffDays(item.date, new Date());
   const tone = item.handled ? colors.success : days < 0 ? colors.danger : days <= 7 ? colors.warning : colors.primary;
   const when = item.handled === 'skipped' ? 'skipped this month' : item.handled ? 'paid this month' : days < 0 ? `${-days} day${days === -1 ? '' : 's'} late` : days === 0 ? 'today' : `in ${days} day${days === 1 ? '' : 's'}`;
@@ -420,7 +443,14 @@ function PlanChildRow({ item, money, paying, onDone, onSkip }: { item: ActionIte
           <Text style={{ fontSize: 14, fontWeight: '700', color: colors.text }} numberOfLines={1}>{item.title.replace(/^SIP · /, '')}</Text>
           <Text style={{ fontSize: 12, color: colors.muted }}>{money(item.amount ?? 0)} · {when}{item.plan?.missed ? ` · ${item.plan.missed} missed` : ''}</Text>
         </View>
-        {paying ? <Text style={{ color: colors.success, fontWeight: '900' }}>Done ✓</Text> : item.handled ? <Text style={{ color: item.handled === 'skipped' ? colors.muted : colors.success, fontWeight: '800', fontSize: 12 }}>{item.handled === 'skipped' ? 'Skipped' : '✓ Done'}</Text> : null}
+        {paying ? <Text style={{ color: colors.success, fontWeight: '900' }}>Done ✓</Text> : item.handled ? (
+          <View style={{ alignItems: 'flex-end' }}>
+            <Text style={{ color: item.handled === 'skipped' ? colors.muted : colors.success, fontWeight: '800', fontSize: 12 }}>{item.handled === 'skipped' ? 'Skipped' : '✓ Done'}</Text>
+            <Pressable onPress={onUndo} hitSlop={8} accessibilityRole="button" accessibilityLabel={`Undo ${item.title}`}>
+              <Text style={{ color: colors.primary, fontWeight: '700', fontSize: 12, textDecorationLine: 'underline' }}>Undo</Text>
+            </Pressable>
+          </View>
+        ) : null}
       </Row>
       {!item.handled && !paying ? (
         <Row style={{ gap: 8, marginLeft: 56 }}>
