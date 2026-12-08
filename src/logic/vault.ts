@@ -1,5 +1,7 @@
 import { computeBalances } from './balances';
+import { formatMoney } from './money';
 import { personBalances } from './money2';
+import { currencyInfo } from './region';
 import type { AppData, VaultEntry } from './types';
 
 type Extra = { key: string; label: string; placeholder?: string };
@@ -12,6 +14,11 @@ export interface VaultCategory {
   /** Ask for a nominee and warn when it is missing. */
   nominee?: boolean;
   extra?: Extra[];
+  /** Form fields that don't apply to this topic. A hidden value is also left out of the totals. */
+  hide?: ('value' | 'holder' | 'where' | 'contact')[];
+  /** Labels for the name and contact fields, e.g. 'Name' and 'Phone'. */
+  titleLabel?: string;
+  contactLabel?: string;
 }
 
 const last4: Extra = { key: 'last4', label: 'Number (last 4 digits only)', placeholder: 'e.g. 4321' };
@@ -19,7 +26,7 @@ const last4: Extra = { key: 'last4', label: 'Number (last 4 digits only)', place
 /** Everything a family may need to know, grouped. Keys of older entries ('contact', 'instruction', 'other') are kept. */
 export const VAULT_CATEGORIES: VaultCategory[] = [
   { key: 'bank', group: 'Banking & cash', label: 'Bank accounts', icon: 'business-outline', hint: 'Savings, current, NRE/NRO, salary accounts', nominee: true, extra: [last4, { key: 'branch', label: 'Branch' }] },
-  { key: 'locker', group: 'Banking & cash', label: 'Bank lockers', icon: 'lock-closed-outline', hint: 'Locker number and where the key is', nominee: true, extra: [{ key: 'lockerNo', label: 'Locker number' }, { key: 'key', label: 'Where is the key' }] },
+  { key: 'locker', group: 'Banking & cash', label: 'Bank lockers', icon: 'lock-closed-outline', hint: 'Locker number and where the key is', nominee: true, extra: [{ key: 'lockerNo', label: 'Locker number' }, { key: 'key', label: 'Where is the key' }], hide: ['value'] },
   { key: 'cash', group: 'Banking & cash', label: 'Cash at home', icon: 'cash-outline', hint: 'Where cash is kept' },
   { key: 'deposit', group: 'Banking & cash', label: 'Fixed & recurring deposits', icon: 'time-outline', hint: 'FDs, RDs, post office deposits', nominee: true, extra: [{ key: 'maturity', label: 'Maturity date' }] },
   { key: 'mutual_fund', group: 'Investments', label: 'Mutual funds & SIPs', icon: 'trending-up-outline', hint: 'Folio, app or advisor', nominee: true, extra: [{ key: 'platform', label: 'App / advisor', placeholder: 'e.g. Groww, Kuvera, bank' }] },
@@ -45,12 +52,12 @@ export const VAULT_CATEGORIES: VaultCategory[] = [
   { key: 'borrowed', group: 'What we owe', label: 'Money borrowed from people', icon: 'arrow-down-circle-outline', hint: 'From relatives and friends' },
   { key: 'lent', group: 'Owed to us', label: 'Money lent to people', icon: 'arrow-up-circle-outline', hint: 'So the family can collect it' },
   { key: 'deposits_back', group: 'Owed to us', label: 'Deposits to get back', icon: 'return-down-back-outline', hint: 'Rent, utility, school deposits' },
-  { key: 'will', group: 'Important papers', label: 'Will', icon: 'create-outline', hint: 'Where the will is and who the executor is' },
-  { key: 'id_docs', group: 'Important papers', label: 'Passports, visas & IDs', icon: 'id-card-outline', hint: 'Passport, visa, Emirates ID, Aadhaar, PAN' },
-  { key: 'certificates', group: 'Important papers', label: 'Certificates', icon: 'school-outline', hint: 'Birth, marriage, education' },
-  { key: 'contact', group: 'People to call', label: 'Who to call first', icon: 'call-outline', hint: 'Name, relation and phone' },
-  { key: 'professionals', group: 'People to call', label: 'Advisors & helpers', icon: 'person-outline', hint: 'CA, lawyer, insurance agent, employer HR' },
-  { key: 'instruction', group: 'My message', label: 'First steps & a note for my family', icon: 'chatbox-ellipses-outline', hint: 'What to do first, and anything you want to say' },
+  { key: 'will', group: 'Important papers', label: 'Will', icon: 'create-outline', hint: 'Where the will is and who the executor is', hide: ['value'] },
+  { key: 'id_docs', group: 'Important papers', label: 'Passports, visas & IDs', icon: 'id-card-outline', hint: 'Passport, visa, Emirates ID, Aadhaar, PAN', hide: ['value', 'contact'] },
+  { key: 'certificates', group: 'Important papers', label: 'Certificates', icon: 'school-outline', hint: 'Birth, marriage, education', hide: ['value', 'contact'] },
+  { key: 'contact', group: 'People to call', label: 'Who to call first', icon: 'call-outline', hint: 'Name, relation and phone', hide: ['value', 'holder', 'where'], titleLabel: 'Name', contactLabel: 'Phone' },
+  { key: 'professionals', group: 'People to call', label: 'Advisors & helpers', icon: 'person-outline', hint: 'CA, lawyer, insurance agent, employer HR', hide: ['value', 'holder', 'where'], titleLabel: 'Name', contactLabel: 'Phone' },
+  { key: 'instruction', group: 'My message', label: 'First steps & a note for my family', icon: 'chatbox-ellipses-outline', hint: 'What to do first, and anything you want to say', hide: ['value', 'holder', 'where', 'contact'], titleLabel: 'Title' },
   { key: 'other', group: 'My message', label: 'Anything else', icon: 'folder-outline', hint: 'Anything else the family should know' },
 ];
 
@@ -106,7 +113,16 @@ export interface VaultRow {
   auto?: AutoItem;
   nominee?: string;
   value?: number;
+  /** Unlinked entries only: the value is in this currency, not the home one. */
+  currency?: string;
   extra?: Record<string, string>;
+}
+
+/** A row's value in its own currency: foreign values are a record only and are never converted. */
+export function vaultMoney(value: number, currency: string | undefined, money: (n: number) => string): string {
+  if (!currency) return money(value);
+  const c = currencyInfo(currency);
+  return c.code === currency ? formatMoney(value, c.symbol, c.locale, c.decimals ?? 0) : `${currency} ${value.toLocaleString()}`;
 }
 
 export function vaultRows(data: AppData): VaultRow[] {
@@ -119,7 +135,7 @@ export function vaultRows(data: AppData): VaultRow[] {
   const cats = allCategories(data);
   for (const e of data.vault) {
     if (e.linkedId && autoIds.has(e.linkedId)) continue;
-    rows.push({ key: e.id, section: categoryOf(e, cats), title: e.title, entry: e, nominee: e.nominee, value: e.value, extra: e.extra });
+    rows.push({ key: e.id, section: categoryOf(e, cats), title: e.title, entry: e, nominee: e.nominee, value: e.value, currency: e.currency, extra: e.extra });
   }
   return rows;
 }
@@ -182,7 +198,13 @@ export function vaultHtml(data: AppData, money: (n: number) => string, owner: st
   const cats = allCategories(data);
   const ready = readiness(data, rows);
   const nomineeCats = new Set(cats.filter((c) => c.nominee).map((c) => c.key));
-  const sum = (f: (r: VaultRow) => boolean) => rows.filter(f).reduce((t, r) => t + (r.value ?? 0), 0);
+  // Totals per currency, home first: foreign values are never converted.
+  const noValue = new Set(cats.filter((c) => c.hide?.includes('value')).map((c) => c.key));
+  const sum = (f: (r: VaultRow) => boolean) => {
+    const by = new Map<string, number>([['', 0]]);
+    for (const r of rows.filter((r) => f(r) && !noValue.has(r.section))) by.set(r.currency ?? '', (by.get(r.currency ?? '') ?? 0) + (r.value ?? 0));
+    return [...by].filter(([c, v]) => !c || v).map(([c, v]) => vaultMoney(v, c || undefined, money)).join(' · ');
+  };
   const assets = sum((r) => !COVER.has(r.section) && !OWED.has(r.section));
   const cover = sum((r) => COVER.has(r.section));
   const owed = sum((r) => OWED.has(r.section));
@@ -194,8 +216,8 @@ export function vaultHtml(data: AppData, money: (n: number) => string, owner: st
     const cat = cats.find((c) => c.key === r.section);
     const nominee = nomineeCats.has(r.section) ? (r.nominee ? `<span class="ok">✓ Nominee: ${esc(r.nominee)}</span>` : '<span class="warn">⚠ No nominee</span>') : '';
     return `<div class="item" style="border-left-color:${color}">
-      <div class="t">${esc(r.title)}${r.value ? `<span class="v" style="color:${color}">${esc(money(r.value))}</span>` : ''}</div>
-      ${nominee}<div class="grid">${field('Holder', r.entry?.holder)}${field('Where to find it', r.entry?.where)}${field('Contact', r.entry?.contact)}
+      <div class="t">${esc(r.title)}${r.value && !cat?.hide?.includes('value') ? `<span class="v" style="color:${color}">${esc(vaultMoney(r.value, r.currency, money))}</span>` : ''}</div>
+      ${nominee}<div class="grid">${field('Holder', r.entry?.holder)}${field('Where to find it', r.entry?.where)}${field(cat?.contactLabel ?? 'Contact', r.entry?.contact)}
       ${(cat?.extra ?? []).map((x) => field(x.label, r.extra?.[x.key])).join('')}</div>${r.entry?.detail ? `<div class="note">${esc(r.entry.detail)}</div>` : ''}</div>`;
   };
   const firstSteps = rows.filter((r) => r.section === 'instruction');
@@ -253,7 +275,7 @@ export function vaultHtml(data: AppData, money: (n: number) => string, owner: st
       <h1>Our Family File</h1>
       <div class="sub">Everything my family should know, in one place</div>
       <div class="by">Prepared by ${esc(owner)}${forWhom ? ` for <b>${esc(forWhom)}</b>` : ''} with FamilyFin · ${on.toDateString()}</div>
-      <div class="stats">${stat('Assets recorded', esc(money(assets)), '#7EE3B5')}${stat('Insurance cover', esc(money(cover)), '#FFD978')}${stat('What we owe', esc(money(owed)), '#FF9E8A')}${stat('Items', String(rows.length), '#fff')}</div>
+      <div class="stats">${stat('Assets recorded', esc(assets), '#7EE3B5')}${stat('Insurance cover', esc(cover), '#FFD978')}${stat('What we owe', esc(owed), '#FF9E8A')}${stat('Items', String(rows.length), '#fff')}</div>
     </div>
     <div class="ready"><div class="ring"><b>${ready.percent}%</b></div><div><b style="font-size:13px">This file is ${ready.percent}% complete</b><br>
       ${ready.done} of ${ready.total} topics covered · ${withNominee} of ${needNominee} items have a nominee</div></div>

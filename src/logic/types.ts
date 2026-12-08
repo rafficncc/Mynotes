@@ -343,6 +343,8 @@ export interface VaultEntry {
   /** Branch, agent or HR phone */
   contact?: string;
   value?: number;
+  /** Value kept in another currency (record only, never converted), e.g. 'USD'. Unset = home currency. */
+  currency?: string;
   /** Category-specific fields, e.g. { lockerNo: '214' } */
   extra?: Record<string, string>;
   /** Item from the app (account, policy, document…) this entry adds details to. */

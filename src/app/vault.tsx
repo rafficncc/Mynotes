@@ -1,7 +1,7 @@
 import { parseNum } from '../logic/money';
 import { getRandomValues, randomUUID } from 'expo-crypto';
 import { useMemo, useState } from 'react';
-import { Platform, Text, View } from 'react-native';
+import { Platform, ScrollView, Text, View } from 'react-native';
 import { Pressable } from '../components/Tap';
 import { ask } from '../components/Dialog';
 import { PinPad } from '../components/LockScreen';
@@ -10,8 +10,9 @@ import { toast } from '../components/Toast';
 import { Button, Card, Chip, Field, Icon, ProgressBar, Row, Screen, SectionTitle, styles } from '../components/ui';
 import { t } from '../i18n';
 import { diffDays, formatDate } from '../logic/dates';
+import { CURRENCIES } from '../logic/region';
 import type { VaultEntry } from '../logic/types';
-import { allCategories, allGroups, looksSecret, readiness, vaultHtml, vaultRows, type VaultRow } from '../logic/vault';
+import { allCategories, allGroups, looksSecret, readiness, vaultHtml, vaultMoney, vaultRows, type VaultRow } from '../logic/vault';
 import { shareLockedPdf, shareSampleVault } from '../services/vaultPdf';
 import { confirmOwner } from '../services/appLock';
 import { passwordProblem, passwordStrength, suggestPassword } from '../logic/vaultPassword';
@@ -19,13 +20,17 @@ import { useAppData, useMoney } from '../store/hooks';
 import { useStore } from '../store/useStore';
 import { colors } from '../theme';
 
-type Draft = { id?: string; section: string; linkedId?: string; title: string; holder: string; nominee: string; where: string; contact: string; value: string; detail: string; extra: Record<string, string> };
-const emptyDraft = (section: string): Draft => ({ section, title: '', holder: '', nominee: '', where: '', contact: '', value: '', detail: '', extra: {} });
+type Draft = { id?: string; section: string; linkedId?: string; title: string; holder: string; nominee: string; where: string; contact: string; value: string; currency: string; detail: string; extra: Record<string, string> };
+// Common currencies first, then the rest.
+const TOP = ['USD', 'INR', 'AED', 'EUR', 'GBP', 'SAR'];
+const currencyChoices = [...TOP, ...CURRENCIES.map((c) => c.code).filter((c) => !TOP.includes(c))];
+const emptyDraft = (section: string): Draft => ({ section, title: '', holder: '', nominee: '', where: '', contact: '', value: '', currency: '', detail: '', extra: {} });
 
 function Vault() {
   const data = useAppData();
   const { saveItem, deleteItem, updateSettings } = useStore();
   const { money } = useMoney();
+  const home = data.settings.currencyCode;
   // The vault asks for the PIN again every time it is opened.
   const [unlocked, setUnlocked] = useState(!data.settings.lockEnabled);
   const [open, setOpen] = useState<string | null>(null);
@@ -75,6 +80,7 @@ function Vault() {
       where: e?.where ?? '',
       contact: e?.contact ?? '',
       value: r.value ? String(r.value) : '',
+      currency: r.currency ?? '',
       detail: e?.detail ?? '',
       extra: { ...r.extra },
     });
@@ -98,6 +104,7 @@ function Vault() {
       where: d.where.trim() || undefined,
       contact: d.contact.trim() || undefined,
       value: parseNum(d.value) || undefined,
+      currency: (!d.linkedId && d.currency) || undefined,
       detail: d.detail.trim(),
       extra: Object.fromEntries(Object.entries(d.extra).filter(([, v]) => v.trim())),
     };
@@ -175,15 +182,30 @@ function Vault() {
           <Text style={[styles.sectionTitle, { flex: 1 }]}>{cat.label}</Text>
         </Row>
         {draft.linkedId ? <Text style={styles.hint}>From your FamilyFin data. Add what your family needs to know.</Text> : null}
-        <Field label="Name / institution" value={draft.title} onChangeText={(v) => set('title', v)} placeholder={cat.hint} editable={!draft.linkedId} />
+        <Field label={cat.titleLabel ?? 'Name / institution'} value={draft.title} onChangeText={(v) => set('title', v)} placeholder={cat.hint} editable={!draft.linkedId} />
         {(cat.extra ?? []).map((x) => (
           <Field key={x.key} label={x.label} value={draft.extra[x.key] ?? ''} onChangeText={(v) => setDraft({ ...draft, extra: { ...draft.extra, [x.key]: v } })} placeholder={x.placeholder} />
         ))}
-        <Field label="In whose name" value={draft.holder} onChangeText={(v) => set('holder', v)} placeholder="e.g. Me, joint with Priya" />
+        {cat.hide?.includes('holder') ? null : <Field label="In whose name" value={draft.holder} onChangeText={(v) => set('holder', v)} placeholder="e.g. Me, joint with Priya" />}
         {cat.nominee ? <Field label="Nominee" value={draft.nominee} onChangeText={(v) => set('nominee', v)} placeholder="e.g. Priya (wife)" /> : null}
-        <Field label="Where to find it" value={draft.where} onChangeText={(v) => set('where', v)} placeholder="e.g. Blue file, bedroom cupboard · HDFC app" />
-        <Field label="Contact" value={draft.contact} onChangeText={(v) => set('contact', v)} placeholder="Branch, agent or HR phone" />
-        {!draft.linkedId ? <Field label="Approx. value" value={draft.value} onChangeText={(v) => set('value', v)} keyboardType="decimal-pad" /> : null}
+        {cat.hide?.includes('where') ? null : <Field label="Where to find it" value={draft.where} onChangeText={(v) => set('where', v)} placeholder="e.g. Blue file, bedroom cupboard · HDFC app" />}
+        {cat.hide?.includes('contact') ? null : <Field label={cat.contactLabel ?? 'Contact'} value={draft.contact} onChangeText={(v) => set('contact', v)} placeholder={cat.contactLabel ? 'e.g. +971 50 123 4567' : 'Branch, agent or HR phone'} keyboardType={cat.contactLabel ? 'phone-pad' : undefined} />}
+        {!draft.linkedId && !cat.hide?.includes('value') ? (
+          <>
+            <Field label={`Approx. value (${draft.currency || home})`} value={draft.value} onChangeText={(v) => set('value', v)} keyboardType="decimal-pad" />
+            {draft.currency ? (
+              <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={{ gap: 6 }}>
+                {currencyChoices.filter((c) => c !== home).map((c) => (
+                  <Chip key={c} label={c} selected={draft.currency === c} onPress={() => set('currency', c)} />
+                ))}
+              </ScrollView>
+            ) : null}
+            <Pressable onPress={() => set('currency', draft.currency ? '' : 'USD')} hitSlop={8} accessibilityRole="button">
+              <Text style={{ color: colors.primary, fontWeight: '700', fontSize: 13 }}>{draft.currency ? `← Back to ${home}` : '🌐 In another currency?'}</Text>
+            </Pressable>
+            {draft.currency ? <Text style={styles.hint}>Kept as a record in {draft.currency}. It isn’t converted or added to net worth.</Text> : null}
+          </>
+        ) : null}
         <Field label="Note" value={draft.detail} onChangeText={(v) => set('detail', v)} placeholder="Anything else they should know" multiline />
         <Text style={styles.hint}>Never write PINs, passwords, CVVs or full account numbers.</Text>
         <Button title="Save" icon="checkmark" onPress={() => save(draft)} />
@@ -286,7 +308,7 @@ function Vault() {
                       <Pressable key={r.key} onPress={() => edit(r)} accessibilityRole="button" style={{ backgroundColor: colors.bg, borderRadius: 10, padding: 10, gap: 2 }}>
                         <Row style={{ justifyContent: 'space-between' }}>
                           <Text style={[styles.itemTitle, { flex: 1 }]}>{r.title}</Text>
-                          {r.value ? <Text style={styles.itemSub}>{money(r.value)}</Text> : null}
+                          {r.value && !c.hide?.includes('value') ? <Text style={styles.itemSub}>{vaultMoney(r.value, r.currency, money)}</Text> : null}
                         </Row>
                         <Text style={styles.itemSub}>
                           {[r.auto ? 'From your app' : null, r.nominee ? `Nominee: ${r.nominee}` : c.nominee ? '⚠️ No nominee' : null, r.entry?.where ? `📍 ${r.entry.where}` : null].filter(Boolean).join(' · ') || 'Tap to add details'}

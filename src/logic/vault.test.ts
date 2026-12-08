@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { buildDemoData } from './demo';
-import { looksSecret, readiness, VAULT_CATEGORIES, vaultHtml, vaultRows } from './vault';
+import { looksSecret, readiness, VAULT_CATEGORIES, vaultHtml, vaultMoney, vaultRows } from './vault';
 
 const on = new Date(2026, 10, 27);
 const data = buildDemoData(on);
@@ -67,5 +67,23 @@ describe('own topics', () => {
     // deleting the topic keeps the item, under "Anything else"
     const removed = { ...d, settings: { ...d.settings, vaultCustom: [] } };
     expect(vaultRows(removed).find((r) => r.key === 'c1')?.section).toBe('other');
+  });
+});
+
+describe('values in another currency', () => {
+  it('shows them in their own currency and totals each currency apart', () => {
+    expect(vaultMoney(12000, 'USD', String)).toBe('$12,000');
+    expect(vaultMoney(500000, 'INR', String)).toBe('₹5,00,000');
+    expect(vaultMoney(25, undefined, (n) => `AED ${n}`)).toBe('AED 25');
+    const d = { ...data, accounts: [], policies: [], vault: [{ id: 'a', section: 'other', title: 'ESOP', detail: '', value: 12000, currency: 'USD' }, { id: 'b', section: 'other', title: 'Gold', detail: '', value: 900 }] };
+    expect(vaultHtml(d, (n) => `AED ${n}`, 'Me', on)).toMatch(/>AED \d+ · \$12,000</);
+  });
+});
+
+describe('fields per topic', () => {
+  it('leaves values of papers and people out of the totals', () => {
+    const d = { ...data, accounts: [], policies: [], vault: [{ id: 'w', section: 'will', title: 'Will', detail: '', value: 777777 }] };
+    expect(vaultHtml(d, (n) => `AED ${n}`, 'Me', on)).not.toContain('777777');
+    expect(VAULT_CATEGORIES.find((c) => c.key === 'contact')).toMatchObject({ contactLabel: 'Phone', hide: ['value', 'holder', 'where'] });
   });
 });
