@@ -33,18 +33,14 @@ export interface EmiStatus {
 export const EARLY_PAY_DAYS = 20;
 
 /**
- * Instalments with a date on or before `on` are treated as paid/billed. A payment recorded up to
- * EARLY_PAY_DAYS before the next due date ("Pay instalment") also counts that next one as paid.
+ * Paid count follows the last payment marked (see nextEmiDate); with none on file, instalments
+ * dated before `on` are treated as paid/billed.
  */
 export function emiStatus(plan: EmiPlan, on: Date): EmiStatus {
   const dates = instalmentDates(plan);
-  let done = dates.filter((d) => diffDays(d, on) <= 0).length;
-  const upcoming = dates[done];
-  if (upcoming && plan.lastPaid) {
-    const paid = parseDate(plan.lastPaid);
-    const before = diffDays(upcoming, paid);
-    if (before >= 0 && before <= EARLY_PAY_DAYS && diffDays(paid, on) <= 0) done++;
-  }
+  // Same rule as Actions: an instalment counts as paid only once it is marked paid (or, with no payments on file, once its date has gone)
+  const nextDue = nextEmiDate(plan, on);
+  const done = nextDue ? dates.findIndex((d) => diffDays(d, nextDue) === 0) : dates.length;
   const remaining = plan.totalMonths - done;
   return {
     done,
@@ -99,7 +95,7 @@ export function nextEmiDate(plan: EmiPlan, from: Date): Date | null {
     // A payment covers the next instalment if it is due within 20 days (paid early), else the latest one before it.
     const paid = parseDate(plan.lastPaid);
     const upcoming = dates.find((d) => diffDays(d, paid) >= 0);
-    const covered = upcoming && diffDays(upcoming, paid) <= 20 ? upcoming : [...dates].reverse().find((d) => diffDays(d, paid) < 0);
+    const covered = upcoming && diffDays(upcoming, paid) <= EARLY_PAY_DAYS ? upcoming : [...dates].reverse().find((d) => diffDays(d, paid) < 0);
     if (!covered) return dates[0] ?? null;
     return dates.find((d) => diffDays(d, covered) > 0) ?? null;
   }

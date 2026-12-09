@@ -1,6 +1,6 @@
 import { premiumOnly } from '../components/PremiumGate';
 import { useMemo, useState, type ReactNode } from 'react';
-import { ScrollView, Text, View } from 'react-native';
+import { Text, View } from 'react-native';
 import { DateField } from '../components/DateField';
 import { ask } from '../components/Dialog';
 import { Button, Card, Chip, ChipRow, Field, Icon, Row, Screen, SectionTitle, Stat, styles } from '../components/ui';
@@ -23,6 +23,7 @@ function Remittance() {
   const balances = useBalances();
   const family = data.settings.currencyCode;
   const [to, setTo] = useState(family === 'INR' ? HOME_CURRENCIES[1] : 'INR');
+  const [allCur, setAllCur] = useState(false);
   const [sent, setSent] = useState('');
   const [fee, setFee] = useState('');
   const [rate, setRate] = useState(lastRate(data.transactions, to)?.toString() ?? '');
@@ -70,7 +71,7 @@ function Remittance() {
     <Screen>
       {/* This year at a glance */}
       <Card gradient>
-        <Text style={{ color: '#ffffffd9', fontSize: 12 }}>Record money you send to family in another country: the fee, the exchange rate and what they received.</Text>
+        <Text style={{ color: '#ffffffd9', fontSize: 12 }}>Track money you send home: the fee, the exchange rate and what your family received.</Text>
         <Text style={{ color: '#ffffffb3', fontSize: 13, marginTop: 6 }}>Sent home in {year}</Text>
         <Text style={{ color: '#fff', fontSize: 30, fontWeight: '900' }}>{money(stats.sent)}</Text>
         <Row>
@@ -95,11 +96,13 @@ function Remittance() {
             </Step>
 
             <Step n={2} title="What rate did you get?">
-              <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={{ gap: 6 }}>
-                {HOME_CURRENCIES.filter((c) => c !== family).map((c) => (
+              {/* Common ones wrap on screen; "More" shows the rest – no sideways scrolling */}
+              <ChipRow>
+                {HOME_CURRENCIES.filter((c) => c !== family && (allCur || c === to || HOME_CURRENCIES.indexOf(c) < 9)).map((c) => (
                   <Chip key={c} label={c} selected={to === c} onPress={() => { setTo(c); setRate(lastRate(data.transactions, c)?.toString() ?? ''); }} />
                 ))}
-              </ScrollView>
+                <Chip label={allCur ? 'Fewer' : 'More…'} icon={allCur ? 'chevron-up' : 'chevron-down'} onPress={() => setAllCur(!allCur)} />
+              </ChipRow>
               <Field label={`1 ${family} = how many ${to}?`} value={rate} onChangeText={setRate} keyboardType="decimal-pad" placeholder="e.g. 22.65" hint="Shown on your receipt from the bank or exchange house." />
             </Step>
 
@@ -168,4 +171,4 @@ function Step({ n, title, children }: { n: number; title: string; children: Reac
   );
 }
 
-export default premiumOnly(Remittance, 'Money sent home', 'For families living abroad: record the money you send to family back home, the fee and exchange rate, and see how much they received.');
+export default premiumOnly(Remittance, 'Money sent home', 'Track the money you send home. For families living abroad: record the money you send to family back home, the fee and exchange rate, and see how much they received.');

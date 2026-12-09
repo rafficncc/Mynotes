@@ -83,6 +83,14 @@ describe('EMI', () => {
     expect(late.done).toBe(3);
   });
 
+  it('counts a month only once it is marked paid', () => {
+    const loan: EmiPlan = { id: 'l', name: 'Home', kind: 'loan_emi', principal: 0, monthlyAmount: 1000, totalMonths: 6, startDate: '2026-09-05', remindDaysBefore: 3, lastPaid: '2026-11-05' };
+    const before = emiStatus(loan, d('2026-12-09'));
+    expect([before.done, iso(before.next!)]).toEqual([3, '2026-12-05']);
+    const after = emiStatus({ ...loan, lastPaid: '2026-12-09' }, d('2026-12-09'));
+    expect([after.done, iso(after.next!)]).toEqual([4, '2027-01-05']);
+  });
+
   it('bills card EMIs monthly instead of the full purchase', () => {
     const card: Account = { id: 'c', name: 'Card', type: 'credit_card', openingBalance: 0, createdAt: '', billingDay: 5, dueDay: 25 };
     const txns = [txn({ id: 't', accountId: 'c', amount: 30000, date: '2026-09-02', emiPlanId: 'e' })];
