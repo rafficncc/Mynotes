@@ -138,12 +138,15 @@ export function isLiability(type: AccountType): boolean {
 export const INVEST_OPTIONS: { key: string; label: string; icon: string; type: AccountType; kind?: InvestKind }[] = [
   { key: 'mutual_fund', label: 'Mutual funds & SIPs', icon: 'pie-chart-outline', type: 'investment', kind: 'mutual_fund' },
   { key: 'stocks', label: 'Stocks & shares', icon: 'stats-chart-outline', type: 'investment', kind: 'stocks' },
+  { key: 'foreign_stocks', label: 'Foreign stocks / RSU', icon: 'globe-outline', type: 'investment', kind: 'foreign_stocks' },
   { key: 'deposit', label: 'Fixed / recurring deposit', icon: 'lock-closed-outline', type: 'deposit' },
   { key: 'bonds', label: 'Bonds', icon: 'ribbon-outline', type: 'investment', kind: 'bonds' },
   { key: 'gold', label: 'Gold & jewellery', icon: 'diamond-outline', type: 'gold' },
   { key: 'ppf', label: 'PPF', icon: 'shield-checkmark-outline', type: 'investment', kind: 'ppf' },
+  { key: 'govt_scheme', label: 'Post office & govt schemes', icon: 'mail-outline', type: 'investment', kind: 'govt_scheme' },
   { key: 'epf', label: 'EPF / PF / gratuity', icon: 'briefcase-outline', type: 'investment', kind: 'epf' },
   { key: 'nps', label: 'NPS / pension', icon: 'umbrella-outline', type: 'investment', kind: 'nps' },
+  { key: 'chit', label: 'Chit fund', icon: 'people-outline', type: 'investment', kind: 'chit' },
   { key: 'crypto', label: 'Crypto', icon: 'logo-bitcoin', type: 'investment', kind: 'crypto' },
   { key: 'other', label: 'Other investment', icon: 'briefcase-outline', type: 'investment', kind: 'other' },
 ];

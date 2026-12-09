@@ -8,6 +8,7 @@ import { ask } from '../components/Dialog';
 import { Button, Card, Field, ListItem, Row, Screen, SectionTitle, Stat, styles } from '../components/ui';
 import { INVEST_OPTIONS, investOption } from '../logic/balances';
 import { monthlySip } from '../logic/payments';
+import { gainOf, SCHEMES } from '../logic/invest';
 import type { Account } from '../logic/types';
 import { diffDays, formatDate, parseDate } from '../logic/dates';
 import { useAppData, useBalances, useMoney } from '../store/hooks';
@@ -25,6 +26,10 @@ function Investments() {
   const total = all.reduce((s, a) => s + (balances[a.id] ?? 0), 0);
   const sipTotal = all.reduce((s, a) => s + monthlySip(a), 0);
   const sipCount = all.reduce((s, a) => s + (a.sips?.length ?? 0) + (a.sipAmount ? 1 : 0), 0);
+  // Gain over what was put in, for investments where that is known
+  const withCost = all.filter((a) => a.invested);
+  const cost = withCost.reduce((s, a) => s + (a.invested ?? 0), 0);
+  const totalGain = gainOf(withCost.reduce((s, a) => s + (balances[a.id] ?? 0), 0), cost);
   const grams = gold.reduce((s, a) => s + (a.goldGrams ?? 0), 0);
 
   // Re-values gold: sets the value to grams × today's price, keeping recorded transactions.
@@ -45,8 +50,16 @@ function Investments() {
       return a.maturityDate ? `Matures ${formatDate(a.maturityDate)}${days !== null && days >= 0 ? ` (in ${days} days)` : ' (matured)'}${a.interestRate ? ` · ${a.interestRate}%` : ''}` : 'Tap to add maturity date';
     }
     if (a.type === 'gold') return a.goldGrams ? `${a.goldGrams} g` : 'Weight not set';
+    const parts: string[] = [];
+    const g = gainOf(balances[a.id] ?? 0, a.invested);
+    if (g) parts.push(`${g.gain >= 0 ? '+' : '−'}${money(Math.abs(g.gain))} (${g.pct >= 0 ? '+' : ''}${g.pct}%)`);
+    if (a.investKind === 'govt_scheme' && a.sub) parts.push(SCHEMES[a.sub]?.label ?? a.sub);
+    if (a.heldIn) parts.push(`held in ${a.heldIn}`);
+    if (a.investKind === 'chit' && a.chitMonths) parts.push(a.chitPayout ? 'payout taken · still to pay' : `${a.chitMonths}-month chit`);
     const n = (a.sips?.length ?? 0) + (a.sipAmount ? 1 : 0);
-    if (n) return `${n} SIP${n === 1 ? '' : 's'} · ${money(monthlySip(a))} a month`;
+    if (n) parts.push(a.investKind === 'mutual_fund' || !a.investKind ? `${n} SIP${n === 1 ? '' : 's'} · ${money(monthlySip(a))} a month` : `${money(monthlySip(a))} a month`);
+    if (a.maturityDate) parts.push(`matures ${formatDate(a.maturityDate)}`);
+    if (parts.length) return parts.join(' · ');
     return (a.investKind ?? 'mutual_fund') === 'mutual_fund' ? 'No SIP yet · tap to add' : undefined;
   };
 
@@ -61,6 +74,11 @@ function Investments() {
           <Stat light label="SIPs running" value={`${sipCount}`} color={colors.warning} />
           <Stat light label="SIPs a month" value={money(sipTotal)} color={colors.success} />
         </Row>
+        {totalGain ? (
+          <Text style={{ color: totalGain.gain >= 0 ? '#7EE3B5' : '#FFB4B4', fontWeight: '800', marginTop: 6 }}>
+            {totalGain.gain >= 0 ? '▲' : '▼'} {money(Math.abs(totalGain.gain))} ({totalGain.pct >= 0 ? '+' : ''}{totalGain.pct}%) on {money(cost)} put in
+          </Text>
+        ) : null}
       </Card>
 
       {all.length === 0 ? <Card><Text style={styles.itemSub}>Add mutual funds, stocks, deposits, PPF, EPF, NPS, bonds, gold and more. Each month’s SIP appears on the Actions tab to mark done or skip.</Text></Card> : null}

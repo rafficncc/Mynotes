@@ -14,7 +14,7 @@ export type AccountType =
 
 /** How accounts are grouped on screen and in net worth. */
 /** What an 'investment' account holds. Older accounts have none and count as mutual funds. */
-export type InvestKind = 'mutual_fund' | 'stocks' | 'bonds' | 'ppf' | 'epf' | 'nps' | 'crypto' | 'other';
+export type InvestKind = 'mutual_fund' | 'stocks' | 'foreign_stocks' | 'bonds' | 'ppf' | 'govt_scheme' | 'epf' | 'nps' | 'chit' | 'crypto' | 'other';
 
 /** One monthly SIP into an investment account (an account can hold several, e.g. one per fund). */
 export interface Sip {
@@ -68,6 +68,36 @@ export interface Account {
   /** Investments: several SIPs into this account. Replaces sipAmount/sipDay once the account is edited. */
   sips?: Sip[];
   investKind?: InvestKind;
+  /** Investments: total money put in (cost), for gain / return. */
+  invested?: number;
+  /** Investments: app, platform, broker, exchange or chit company. */
+  platform?: string;
+  /** Last 4 of demat ID, UAN or PRAN. */
+  ref4?: string;
+  /** Sub-type: govt scheme (ssy, nsc, kvp, scss, mis, rd), NPS (tier1, tier2, pension), EPF (epf, gratuity), other (business, lent, p2p, other). */
+  sub?: string;
+  /** PPF / scheme opened, chit started, job joined (gratuity), bond bought. */
+  openedOn?: string;
+  /** Sukanya Samriddhi: the child it is for. */
+  forWho?: string;
+  /** EPF: your and your employer's monthly share. Gratuity: basic monthly salary in employeeShare. */
+  employeeShare?: number;
+  employerShare?: number;
+  /** Chit fund: total chit value and number of months; payout received (once taken). */
+  chitValue?: number;
+  chitMonths?: number;
+  chitPayout?: number;
+  /** Bonds, MIS, SCSS: interest paid out every N months (from openedOn). */
+  payoutEvery?: number;
+  /** Remind to update the value every N months (stocks, crypto, EPF, foreign stocks); counted from valueOn. */
+  updateEvery?: number;
+  valueOn?: string;
+  /** Foreign stocks: currency the shares are held in (a label; the value is kept in this account's currency). */
+  heldIn?: string;
+  /** Other investments: a free note (who to contact, where the papers are). */
+  note?: string;
+  /** Foreign stocks / RSU: vesting dates. */
+  vests?: { date: string; note?: string }[];
   /** Gold / jewellery weight in grams */
   goldGrams?: number;
   /** Set aside as the family emergency fund: kept out of spendable money and payment choices. */

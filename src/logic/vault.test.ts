@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
-import { buildDemoData } from './demo';
-import { looksSecret, readiness, VAULT_CATEGORIES, vaultHtml, vaultMoney, vaultRows } from './vault';
+import { buildDemoData, demoFor } from './demo';
+import { looksSecret, readiness, VAULT_CATEGORIES, vaultHtml, vaultMoney, vaultRows, vaultTotals } from './vault';
 
 const on = new Date(2026, 10, 27);
 const data = buildDemoData(on);
@@ -85,5 +85,27 @@ describe('fields per topic', () => {
     const d = { ...data, accounts: [], policies: [], vault: [{ id: 'w', section: 'will', title: 'Will', detail: '', value: 777777 }] };
     expect(vaultHtml(d, (n) => `AED ${n}`, 'Me', on)).not.toContain('777777');
     expect(VAULT_CATEGORIES.find((c) => c.key === 'contact')).toMatchObject({ contactLabel: 'Phone', hide: ['value', 'holder', 'where'] });
+  });
+});
+
+describe('vault topics for investments', () => {
+  it('files each investment under its own topic, once, with totals per currency', () => {
+    const rows = vaultRows(data);
+    const of = (key: string) => rows.filter((r) => r.key === key);
+    expect(of('ppf').map((r) => r.section)).toEqual(['ppf']);
+    expect(of('epf').map((r) => r.section)).toEqual(['epf']);
+    expect(of('stocks').map((r) => r.section)).toEqual(['stocks']);
+    expect(of('mf').map((r) => r.section)).toEqual(['mutual_fund']);
+    // the PPF details typed in the vault sit on the app's PPF account (no second PPF row)
+    expect(rows.filter((r) => r.section === 'ppf')).toHaveLength(1);
+    expect(of('ppf')[0].nominee).toBe('Aarav (son)');
+  });
+  it('two countries: the NRE details join the app’s NRE account; totals kept per currency', () => {
+    const two = demoFor(on, 'AED', 'INR', 22.6);
+    const d = { ...two, settings: { ...two.settings, currencyCode: 'AED', homeCurrency: 'INR' } };
+    const rows = vaultRows(d);
+    expect(rows.filter((r) => /NRE/.test(r.title))).toHaveLength(1);
+    const t = vaultTotals(rows, VAULT_CATEGORIES, (n) => `AED ${n}`);
+    expect(t.assets).toMatch(/^AED .* · ₹/);
   });
 });

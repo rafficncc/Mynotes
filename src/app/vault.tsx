@@ -12,7 +12,7 @@ import { t } from '../i18n';
 import { diffDays, formatDate } from '../logic/dates';
 import { currencyCodes } from '../logic/region';
 import type { VaultEntry } from '../logic/types';
-import { allCategories, allGroups, looksSecret, readiness, vaultHtml, vaultMoney, vaultRows, type VaultRow } from '../logic/vault';
+import { allCategories, allGroups, looksSecret, readiness, vaultHtml, vaultMoney, vaultRows, vaultTotals, type VaultRow } from '../logic/vault';
 import { shareLockedPdf, shareSampleVault } from '../services/vaultPdf';
 import { confirmOwner } from '../services/appLock';
 import { passwordProblem, passwordStrength, suggestPassword } from '../logic/vaultPassword';
@@ -197,12 +197,12 @@ function Vault() {
             <Field label={`Approx. value (${draft.currency || home})`} value={draft.value} onChangeText={(v) => set('value', v)} keyboardType="decimal-pad" />
             {draft.currency ? (
               <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={{ gap: 6 }}>
-                {currencyChoices.filter((c) => c !== home).map((c) => (
+                {[...(cx.home ? [cx.home] : []), ...currencyChoices.filter((c) => c !== home && c !== cx.home)].map((c) => (
                   <Chip key={c} label={c} selected={draft.currency === c} onPress={() => set('currency', c)} />
                 ))}
               </ScrollView>
             ) : null}
-            <Pressable onPress={() => set('currency', draft.currency ? '' : 'USD')} hitSlop={8} accessibilityRole="button">
+            <Pressable onPress={() => set('currency', draft.currency ? '' : (cx.home ?? 'USD'))} hitSlop={8} accessibilityRole="button">
               <Text style={{ color: colors.primary, fontWeight: '700', fontSize: 13 }}>{draft.currency ? `← Back to ${home}` : '🌐 In another currency?'}</Text>
             </Pressable>
             {draft.currency ? <Text style={styles.hint}>Kept as a record in {draft.currency}. It isn’t converted or added to net worth.</Text> : null}
@@ -241,6 +241,11 @@ function Vault() {
         <Text style={styles.hint}>
           {ready.done} of {ready.total} topics done. Tap a topic to add details, or mark it “I don’t have this”.
         </Text>
+        {(() => {
+          // One total per currency, never added together
+          const t = vaultTotals(rows, cats, money);
+          return <Text style={[styles.hint, { color: colors.text }]}>We have {t.assets}{'\n'}Insurance cover {t.cover}{'\n'}We owe {t.owed}</Text>;
+        })()}
         {ready.missingNominee.length ? (
           <Text style={[styles.insightText, { color: colors.warning }]}>
             ⚠️ No nominee for: {ready.missingNominee.slice(0, 4).map((r) => r.title).join(', ')}

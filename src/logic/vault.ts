@@ -92,8 +92,11 @@ export function autoItems(data: AppData): AutoItem[] {
   const out: AutoItem[] = [];
   const cur = (x: { currency?: string }) => (curOf(x, data.settings) === data.settings.currencyCode ? undefined : curOf(x, data.settings));
   const bySection: Record<string, string> = { bank: 'bank', wallet: 'bank', cash: 'cash', deposit: 'deposit', investment: 'mutual_fund', gold: 'gold', property: 'property', credit_card: 'credit_card', loan: 'loan' };
+  // Investments go to their own topic: PPF under PPF, EPF under EPF, shares under Shares…
+  const byKind: Record<string, string> = { stocks: 'stocks', foreign_stocks: 'foreign_stocks', bonds: 'bonds', govt_scheme: 'bonds', ppf: 'ppf', epf: 'epf', nps: 'nps', crypto: 'crypto', chit: 'other', other: 'other' };
   for (const a of data.accounts) {
-    const section = bySection[a.type];
+    const section =
+      a.type !== 'investment' ? bySection[a.type] : a.investKind === 'epf' && a.sub === 'gratuity' ? 'gratuity' : a.investKind === 'nps' && a.sub === 'pension' ? 'pension' : (byKind[a.investKind ?? ''] ?? 'mutual_fund');
     if (!section || a.archived) continue;
     const owed = a.type === 'credit_card' || a.type === 'loan';
     const extra: Record<string, string> | undefined = a.goldGrams ? { grams: String(a.goldGrams) } : a.property?.address ? { address: a.property.address } : undefined;
@@ -197,6 +200,17 @@ const GROUP_LOOK: Record<string, [string, string]> = {
 const COVER = new Set(['term', 'life', 'health', 'accident', 'employer_benefit']);
 const OWED = new Set(['credit_card', 'loan', 'borrowed']);
 
+/** What the family has, the insurance cover and what is owed: one total per currency (never converted), main first. */
+export function vaultTotals(rows: VaultRow[], cats: VaultCategory[], money: (n: number) => string) {
+  const noValue = new Set(cats.filter((c) => c.hide?.includes('value')).map((c) => c.key));
+  const sum = (f: (r: VaultRow) => boolean) => {
+    const by = new Map<string, number>([['', 0]]);
+    for (const r of rows.filter((r) => f(r) && !noValue.has(r.section))) by.set(r.currency ?? '', (by.get(r.currency ?? '') ?? 0) + (r.value ?? 0));
+    return [...by].filter(([c, v]) => !c || v).map(([c, v]) => vaultMoney(v, c || undefined, money)).join(' · ');
+  };
+  return { assets: sum((r) => !COVER.has(r.section) && !OWED.has(r.section)), cover: sum((r) => COVER.has(r.section)), owed: sum((r) => OWED.has(r.section)) };
+}
+
 /**
  * The family file as a printable page: a cover with the totals and how ready the file is, "Start here",
  * then each group of items. `sample` marks it as an example (watermark and a closing note about Premium).
@@ -206,16 +220,7 @@ export function vaultHtml(data: AppData, money: (n: number) => string, owner: st
   const cats = allCategories(data);
   const ready = readiness(data, rows);
   const nomineeCats = new Set(cats.filter((c) => c.nominee).map((c) => c.key));
-  // Totals per currency, home first: foreign values are never converted.
-  const noValue = new Set(cats.filter((c) => c.hide?.includes('value')).map((c) => c.key));
-  const sum = (f: (r: VaultRow) => boolean) => {
-    const by = new Map<string, number>([['', 0]]);
-    for (const r of rows.filter((r) => f(r) && !noValue.has(r.section))) by.set(r.currency ?? '', (by.get(r.currency ?? '') ?? 0) + (r.value ?? 0));
-    return [...by].filter(([c, v]) => !c || v).map(([c, v]) => vaultMoney(v, c || undefined, money)).join(' · ');
-  };
-  const assets = sum((r) => !COVER.has(r.section) && !OWED.has(r.section));
-  const cover = sum((r) => COVER.has(r.section));
-  const owed = sum((r) => OWED.has(r.section));
+  const { assets, cover, owed } = vaultTotals(rows, cats, money);
   const withNominee = rows.filter((r) => nomineeCats.has(r.section) && r.nominee).length;
   const needNominee = rows.filter((r) => nomineeCats.has(r.section)).length;
 

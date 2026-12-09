@@ -13,6 +13,8 @@ import { addDays, addMonths, clampedDate, formatDate, parseDate, toISODate } fro
 import { emiAmount, emiStatus, loanEmiOf, loanFromStart, loanOutstanding, monthsToClear } from '../logic/emi';
 import { useBalances, useCurrencies } from '../store/hooks';
 import { CurrencyPick } from '../components/CurrencyBits';
+import { InvestDetails, invFrom, KIND_FORM, type Inv } from '../components/InvestDetails';
+import { maturityOf } from '../logic/invest';
 import { storeCur } from '../logic/currencyView';
 import type { Account, AccountType, CardFinish, CardNetwork, InvestKind } from '../logic/types';
 import { CardFace, cardLook, FINISH_KEYS, FINISHES, NETWORKS } from '../components/CardArt';
@@ -49,7 +51,8 @@ export default function AccountForm() {
   const [balance, setBalance] = useState(() => {
     if (!existing) return '';
     const now = existing.openingBalance + moved;
-    return String(isLiability(existing.type) ? Math.max(0, -now) : now);
+    // Owed amounts (and a chit after its payout) are shown as a positive amount
+    return String(isLiability(existing.type) ? Math.max(0, -now) : existing.chitPayout ? Math.abs(now) : now);
   });
   const [interest, setInterest] = useState(existing?.interestRate ? String(existing.interestRate) : '');
   const [remindCard, setRemindCard] = useState(existing?.remindDaysBefore ?? 5);
@@ -81,6 +84,10 @@ export default function AccountForm() {
       ...(existing?.sips ?? []),
     ].map((s) => ({ name: s.name, amount: String(s.amount), day: String(s.day), last: s.last })),
   );
+  // Investment details by kind (platform, invested, scheme, chit…)
+  const [inv, setInv] = useState<Inv>(() => invFrom(existing));
+  const setI = (patch: Partial<Inv>) => setInv((x) => ({ ...x, ...patch }));
+  const kindForm = KIND_FORM[investKind];
   const setSip = (i: number, patch: Partial<(typeof sips)[number]>) => setSips((l) => l.map((s, j) => (j === i ? { ...s, ...patch } : s)));
   // Opened from Investments (or editing one): only investment choices, no loans or cards.
   const investOnly = group === 'investment' && (params.type === 'investment' || !!existing);
@@ -169,6 +176,31 @@ export default function AccountForm() {
     if (Math.abs(owe - typed) <= typed * 0.03) return undefined;
     return { owe, months: monthsToClear(typed, monthly, loanEmi.rate) };
   })();
+  // Only the fields this kind of investment uses; the rest are cleared
+  const investPayload = (): Partial<Account> => {
+    const n = (x: string) => parseNum(x) || undefined;
+    const t = (x: string) => x.trim() || undefined;
+    const k = investKind;
+    return {
+      invested: kindForm.gain ? n(inv.invested) : undefined,
+      platform: ['mutual_fund', 'stocks', 'foreign_stocks', 'chit', 'crypto'].includes(k) || (k === 'nps' && inv.sub === 'pension') ? t(inv.platform) : undefined,
+      ref4: ['stocks', 'epf', 'nps'].includes(k) ? t(inv.ref4) : undefined,
+      sub: ['govt_scheme', 'epf', 'nps', 'other'].includes(k) ? t(inv.sub) : undefined,
+      openedOn: ['bonds', 'ppf', 'govt_scheme', 'epf', 'chit'].includes(k) ? t(inv.openedOn) : undefined,
+      forWho: k === 'govt_scheme' && inv.sub === 'ssy' ? t(inv.forWho) : undefined,
+      employeeShare: k === 'epf' ? n(inv.employeeShare) : undefined,
+      employerShare: k === 'epf' && inv.sub !== 'gratuity' ? n(inv.employerShare) : undefined,
+      chitValue: k === 'chit' ? n(inv.chitValue) : undefined,
+      chitMonths: k === 'chit' ? n(inv.chitMonths) : undefined,
+      chitPayout: k === 'chit' ? n(inv.chitPayout) : undefined,
+      payoutEvery: k === 'bonds' ? n(inv.payoutEvery) : undefined,
+      updateEvery: kindForm.update ? n(inv.updateEvery) : undefined,
+      valueOn: kindForm.update ? toISODate(new Date()) : undefined,
+      heldIn: k === 'foreign_stocks' ? t(inv.heldIn) : undefined,
+      vests: k === 'foreign_stocks' && inv.vests.some((x) => x.date) ? inv.vests.filter((x) => x.date).map((x) => ({ date: x.date, note: x.note.trim() || undefined })) : undefined,
+      note: k === 'other' ? t(inv.note) : undefined,
+    };
+  };
   const save = () => {
     if (!name.trim()) return ask('Give the account a name');
     if (!existing && !(canBeEmergency && emergency) && accountLimitReached(store.accounts, type, store.settings.premium)) {
@@ -185,9 +217,15 @@ export default function AccountForm() {
       name: name.trim(),
       type,
       currency: storeCur(cur, cx.settings),
-      openingBalance: (owed ? -Math.abs(amt) : amt) - moved,
-      interestRate: type === 'loan' || type === 'deposit' || isCard ? parseNum(interest) || undefined : undefined,
-      maturityDate: type === 'deposit' ? maturityDate || undefined : undefined,
+      openingBalance: (owed || (type === 'investment' && investKind === 'chit' && parseNum(inv.chitPayout)) ? -Math.abs(amt) : amt) - moved,
+      interestRate: type === 'loan' || type === 'deposit' || type === 'investment' || isCard ? parseNum(interest) || undefined : undefined,
+      // PPF and govt schemes: maturity worked out from the opening date; bonds / other: as typed
+      maturityDate:
+        type === 'deposit' || (type === 'investment' && (investKind === 'bonds' || investKind === 'other'))
+          ? maturityDate || undefined
+          : type === 'investment' && maturityOf({ investKind, sub: inv.sub, openedOn: inv.openedOn || undefined })
+            ? toISODate(maturityOf({ investKind, sub: inv.sub, openedOn: inv.openedOn })!)
+            : undefined,
       property:
         type === 'property'
           ? {
@@ -199,7 +237,8 @@ export default function AccountForm() {
               owners: prop.owners.trim() || undefined,
             }
           : undefined,
-      maturityAmount: type === 'deposit' ? parseNum(maturityAmount) || undefined : undefined,
+      maturityAmount: type === 'deposit' || (type === 'investment' && (investKind === 'bonds' || investKind === 'other')) ? parseNum(maturityAmount) || undefined : undefined,
+      ...(type === 'investment' ? investPayload() : {}),
       investKind: type === 'investment' ? investKind : undefined,
       sips: type === 'investment' ? sips.map((s) => ({ name: s.name.trim() || name.trim(), amount: parseNum(s.amount) || 0, day: validDay(s.day) ?? 0, last: s.last })).filter((s) => s.amount > 0 && s.day > 0) : undefined,
       sipAmount: undefined,
@@ -272,7 +311,12 @@ export default function AccountForm() {
           <Text style={styles.label}>Type of investment</Text>
           <ChipRow>
             {INVEST_OPTIONS.map((o) => (
-              <Chip key={o.key} label={o.label} icon={o.icon} selected={investOption({ type, investKind })?.key === o.key} onPress={() => { setType(o.type); if (o.kind) setInvestKind(o.kind); }} color={colors.info} />
+              <Chip key={o.key} label={o.label} icon={o.icon} selected={investOption({ type, investKind })?.key === o.key} onPress={() => {
+                  setType(o.type);
+                  if (o.kind) setInvestKind(o.kind);
+                  // PPF, EPF, NPS, govt schemes and chits are Indian: start in INR for UAE + India users
+                  if (!existing && o.kind && KIND_FORM[o.kind].india && cx.home === 'INR') setCur('INR');
+                }} color={colors.info} />
             ))}
           </ChipRow>
         </>
@@ -347,7 +391,7 @@ export default function AccountForm() {
 
       {!(type === 'debit_card' && linkedBankId) && !startMode ? (
         <Field
-          label={(isCard ? 'Current outstanding amount' : type === 'loan' ? 'Outstanding loan amount' : type === 'property' ? 'Current market value' : type === 'investment' ? 'Current value' : 'Current balance') + (cx.two ? ` (${cur})` : '')}
+          label={(isCard ? 'Current outstanding amount' : type === 'loan' ? 'Outstanding loan amount' : type === 'property' ? 'Current market value' : type === 'investment' ? (investKind === 'chit' && parseNum(inv.chitPayout) ? 'Still to pay (after payout)' : kindForm.value) : 'Current balance') + (cx.two ? ` (${cur})` : '')}
           value={balance}
           onChangeText={setBalance}
           keyboardType="numbers-and-punctuation"
@@ -365,23 +409,45 @@ export default function AccountForm() {
         </Card>
       ) : null}
       {type === 'investment' ? (
+        <InvestDetails
+          kind={investKind}
+          v={inv}
+          set={setI}
+          value={balance}
+          setValue={setBalance}
+          rate={interest}
+          setRate={setInterest}
+          maturityDate={maturityDate}
+          setMaturityDate={setMaturityDate}
+          maturityAmount={maturityAmount}
+          setMaturityAmount={setMaturityAmount}
+          monthly={sips.reduce((t, x) => t + (parseNum(x.amount) || 0), 0)}
+          accountId={existing?.id}
+          txns={store.transactions}
+          money={money}
+          main={cur}
+        />
+      ) : null}
+      {type === 'investment' && (kindForm.monthly || sips.length) ? (
         <Card style={{ gap: 10 }}>
-          <Text style={styles.itemTitle}>Monthly SIPs{sips.length ? ` · ${sips.length}` : ''}</Text>
-          <Text style={styles.hint}>Add one row per fund or plan. Each is recorded from your bank on its day every month.</Text>
+          <Text style={styles.itemTitle}>{kindForm.monthly ?? 'Monthly SIPs'}{sips.length > 1 ? ` · ${sips.length}` : ''}</Text>
+          <Text style={styles.hint}>{kindForm.monthlyHint ?? 'A reminder the day before; mark it done on the Actions tab.'}</Text>
           {sips.map((s, i) => (
             <View key={i} style={{ gap: 6, paddingTop: 8, borderTopWidth: 1, borderTopColor: colors.border }}>
               <Row>
-                <View style={{ flex: 1 }}><Field label={`SIP ${i + 1} – fund or plan`} value={s.name} onChangeText={(v) => setSip(i, { name: v })} placeholder="e.g. Nifty 50 index fund" /></View>
+                <View style={{ flex: 1 }}><Field label={investKind === 'mutual_fund' ? `SIP ${i + 1} – fund or plan` : 'Name'} value={s.name} onChangeText={(v) => setSip(i, { name: v })} placeholder={investKind === 'mutual_fund' ? 'e.g. Nifty 50 index fund' : name || 'e.g. Monthly deposit'} /></View>
                 <Icon name="close-circle" color={colors.danger} />
                 <Text style={{ color: colors.danger, fontWeight: '700' }} onPress={() => setSips((l) => l.filter((_, j) => j !== i))} accessibilityRole="button">Remove</Text>
               </Row>
               <Row style={{ alignItems: 'flex-start' }}>
                 <View style={{ flex: 1 }}><Field label="Amount each month" value={s.amount} onChangeText={(v) => setSip(i, { amount: v })} keyboardType="decimal-pad" placeholder="0" /></View>
-                <View style={{ flex: 1 }}><Field label="Debit day" value={s.day} onChangeText={(v) => setSip(i, { day: v })} keyboardType="number-pad" placeholder="1-31" /></View>
+                <View style={{ flex: 1 }}><Field label="Day of month" value={s.day} onChangeText={(v) => setSip(i, { day: v })} keyboardType="number-pad" placeholder="1-31" /></View>
               </Row>
             </View>
           ))}
-          <Button title={sips.length ? 'Add another SIP' : 'Add a SIP'} variant="secondary" icon="add" onPress={() => setSips((l) => [...l, { name: '', amount: '', day: '', last: undefined }])} />
+          {investKind === 'mutual_fund' || !sips.length ? (
+            <Button title={investKind !== 'mutual_fund' ? 'Add' : sips.length ? 'Add another SIP' : 'Add a SIP'} variant="secondary" icon="add" onPress={() => setSips((l) => [...l, { name: '', amount: '', day: '', last: undefined }])} />
+          ) : null}
         </Card>
       ) : null}
       {type === 'gold' ? (

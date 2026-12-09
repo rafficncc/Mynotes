@@ -5,6 +5,7 @@ import { instalmentDates, nextEmiDate, onCardBill } from './emi';
 import { formatMoney } from './money';
 import { monthlyPlans, planDue, type MonthlyPlan, type PlanRef } from './plans';
 import { policyBills, trackerDocuments } from './trackers';
+import { investReminders } from './invest';
 import { billOccurrences, billPaidRecently, billTypeInfo, firstOccurrenceFrom, nextBillDate } from './recurring';
 import type { AppData, Bill, DocumentType } from './types';
 
@@ -230,8 +231,9 @@ export function generateActions(data: AppData, on: Date = new Date()): ActionIte
     out.push({
       id: `doc-${doc.id}`,
       kind: 'document',
-      title: `Renew ${doc.name}${member ? ` (${member})` : ''}`,
-      subtitle: days < 0 ? `Expired ${-days} days ago` : `Expires in ${days} days`,
+      // Investment maturities read as "matures", not "renew"
+      title: doc.id.startsWith('account:') ? doc.name : `Renew ${doc.name}${member ? ` (${member})` : ''}`,
+      subtitle: doc.id.startsWith('account:') ? (days < 0 ? `Matured ${-days} days ago` : `Matures in ${days} days`) : days < 0 ? `Expired ${-days} days ago` : `Expires in ${days} days`,
       date: exp,
       remindOn,
       status: status(exp, on),
@@ -239,6 +241,14 @@ export function generateActions(data: AppData, on: Date = new Date()): ActionIte
       documentId: doc.id,
       route: doc.id.startsWith('policy:') ? '/policies' : doc.id.startsWith('account:') ? '/investments' : undefined,
     });
+  }
+
+  // Investments: update the value, vesting, interest payouts, yearly minimum (PPF / Sukanya Samriddhi)
+  for (const x of investReminders(data.accounts, data.transactions, on)) {
+    const remindOn = addDays(x.date, -x.remindDaysBefore);
+    if (!inScope(x.date, remindOn)) continue;
+    const days = diffDays(x.date, on);
+    out.push({ id: x.id, kind: 'document', title: x.title, subtitle: days < 0 ? `${-days} days ago` : days === 0 ? 'Today' : `In ${days} days`, date: x.date, remindOn, amount: x.amount, status: status(x.date, on), icon: 'trending-up-outline', accountId: x.accountId, route: `/account-form?id=${x.accountId}` });
   }
 
   // Warranties ending in the next 30 days (things bought, with a warranty date)
@@ -337,7 +347,17 @@ export function upcomingReminders(data: AppData, on: Date = new Date(), days = 9
     const exp = parseDate(doc.expiryDate);
     const remindOn = addDays(exp, -doc.remindDaysBefore);
     if (diffDays(remindOn, on) >= 0 && diffDays(remindOn, until) <= 0) {
-      out.push({ id: `doc-${doc.id}-r`, title: `${doc.name} expires in ${doc.remindDaysBefore} days`, body: `Expiry date ${doc.expiryDate}. Start the renewal now.`, date: remindOn });
+      out.push(
+        doc.id.startsWith('account:')
+          ? { id: `doc-${doc.id}-r`, title: `${doc.name} in ${doc.remindDaysBefore} days`, body: `Matures on ${doc.expiryDate}. Decide whether to renew or move the money.`, date: remindOn }
+          : { id: `doc-${doc.id}-r`, title: `${doc.name} expires in ${doc.remindDaysBefore} days`, body: `Expiry date ${doc.expiryDate}. Start the renewal now.`, date: remindOn },
+      );
+    }
+  }
+  for (const x of investReminders(data.accounts, data.transactions, on)) {
+    const remindOn = addDays(x.date, -x.remindDaysBefore);
+    if (diffDays(remindOn, on) >= 0 && diffDays(remindOn, until) <= 0) {
+      out.push({ id: x.id, title: x.title, body: `${x.remindDaysBefore ? `On ${toISODate(x.date)}` : 'Today'}${x.amount ? ` – ${money(x.amount)}` : ''}`, date: remindOn });
     }
   }
   for (const t of data.transactions) {

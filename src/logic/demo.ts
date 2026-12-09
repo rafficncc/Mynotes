@@ -114,7 +114,7 @@ export function buildDemoData(on: Date = new Date()): AppData {
     { id: 'hdfc', name: 'Rewards Card', type: 'credit_card', openingBalance: 0, creditLimit: 150000, billingDay: 5, dueDay: 25, rewardRate: 1.5, logo: { bank: 'hdfc' }, rewardPoints: 4200, pointValue: 0.25, cardNetwork: 'visa', cardFinish: 'black', createdAt: now },
     { id: 'sbi', name: 'Shopping Card', type: 'credit_card', openingBalance: 0, creditLimit: 60000, billingDay: 18, dueDay: 7, rewardRate: 1, logo: { bank: 'sbi' }, cardNetwork: 'mastercard', cardFinish: 'sapphire', createdAt: now },
     {
-      id: 'mf', name: 'Groww mutual funds', type: 'investment', investKind: 'mutual_fund', openingBalance: 240000, createdAt: now,
+      id: 'mf', name: 'Groww mutual funds', type: 'investment', investKind: 'mutual_fund', openingBalance: 240000, invested: 205000, platform: 'Groww', createdAt: now,
       // Several SIPs in one account; `last` is the latest debit already past, so only upcoming SIPs show on Actions.
       sips: [
         { name: 'Nifty 50 index fund', amount: 5000, day: 5 },
@@ -122,9 +122,9 @@ export function buildDemoData(on: Date = new Date()): AppData {
         { name: 'Small cap fund', amount: 2000, day: 20 },
       ].map((s) => ({ ...s, last: toISODate(clampedDate(on.getFullYear(), on.getMonth() - (on.getDate() >= s.day ? 0 : 1), s.day)) })),
     },
-    { id: 'stocks', name: 'Zerodha shares', type: 'investment', investKind: 'stocks', openingBalance: 185000, createdAt: now },
-    { id: 'ppf', name: 'PPF account', type: 'investment', investKind: 'ppf', openingBalance: 420000, interestRate: 7.1, createdAt: now },
-    { id: 'epf', name: 'EPF', type: 'investment', investKind: 'epf', openingBalance: 610000, createdAt: now },
+    { id: 'stocks', name: 'Zerodha shares', type: 'investment', investKind: 'stocks', openingBalance: 185000, invested: 160000, platform: 'Zerodha', ref4: '4412', updateEvery: 3, valueOn: ago(80), createdAt: now },
+    { id: 'ppf', name: 'PPF account', type: 'investment', investKind: 'ppf', openingBalance: 420000, interestRate: 7.1, openedOn: '2018-04-10', maturityDate: '2034-04-01', createdAt: now },
+    { id: 'epf', name: 'EPF', type: 'investment', investKind: 'epf', sub: 'epf', openingBalance: 610000, ref4: '8812', employeeShare: 3600, employerShare: 3600, updateEvery: 3, valueOn: ago(40), createdAt: now },
     { id: 'fd', name: 'Fixed deposit', type: 'deposit', openingBalance: 100000, interestRate: 7.25, maturityDate: toISODate(addDays(on, 12)), maturityAmount: 107500, createdAt: now },
     { id: 'gold', name: 'Gold jewellery', type: 'gold', openingBalance: 324000, goldGrams: 45, createdAt: now },
     { id: 'people', name: 'Lent & borrowed', type: 'people', openingBalance: 0, createdAt: now },
@@ -188,7 +188,7 @@ export function buildDemoData(on: Date = new Date()): AppData {
       { id: 'v8', section: 'cash', title: 'Cash at home', where: 'Small safe in the wardrobe (code with Priya)', value: 25000, detail: '' },
       { id: 'v9', section: 'deposit', linkedId: 'fd', title: 'Fixed deposit', nominee: 'Priya (wife)', where: 'Receipt in locker', detail: '' },
       { id: 'v10', section: 'mutual_fund', linkedId: 'mf', title: 'Mutual funds (SIP)', nominee: 'Priya (wife)', where: 'Kuvera app, statements by email', detail: '', extra: { platform: 'Kuvera' } },
-      { id: 'v11', section: 'stocks', title: 'Zerodha demat', holder: 'Me', nominee: 'Priya (wife)', where: 'Zerodha Kite app', value: 185000, detail: '', extra: { broker: 'Zerodha' } },
+      { id: 'v11', section: 'stocks', linkedId: 'stocks', title: 'Zerodha demat', holder: 'Me', nominee: 'Priya (wife)', where: 'Zerodha Kite app', detail: '', extra: { broker: 'Zerodha' } },
       { id: 'v12', section: 'foreign_stocks', title: 'US stocks & company RSUs', holder: 'Me', where: 'Employer stock plan portal; Vested app', value: 260000, detail: 'RSUs vest every March. HR can explain how to claim them.', extra: { broker: 'Vested + employer plan', country: 'USA' } },
       { id: 'v13', section: 'nps', title: 'NPS Tier 1', holder: 'Me', nominee: 'Aarav (son)', where: 'CRA app, PRAN card in blue file', value: 120000, detail: '', extra: { last4: '5566' } },
       { id: 'v14', section: 'bonds', title: 'Sovereign gold bonds', holder: 'Me', nominee: 'Priya (wife)', where: 'In the SBI demat; certificates in blue file', value: 70000, detail: 'Mature in 2029.' },
@@ -197,7 +197,7 @@ export function buildDemoData(on: Date = new Date()): AppData {
       { id: 'v17', section: 'property', title: 'Family land in Thrissur', holder: 'Me and Rajesh', where: 'Documents with Amma in Thrissur', value: 1500000, detail: '', extra: { address: 'Survey no. 112/3, Thrissur' } },
       { id: 'v18', section: 'vehicle', title: 'Swift', extra: { regNo: 'KA 05 MN 4412' }, where: 'RC and insurance in the car glove box', detail: '' },
       { id: 'v19', section: 'epf', title: 'EPF (previous job in India)', holder: 'Me', nominee: 'Priya (wife)', where: 'EPFO portal / UMANG app', value: 410000, detail: '', extra: { uan: '8812', employer: 'Infotech Ltd, Bengaluru' } },
-      { id: 'v20', section: 'ppf', title: 'PPF account', holder: 'Me', nominee: 'Aarav (son)', where: 'Post office passbook in blue file', value: 230000, detail: '', extra: { last4: '3344' } },
+      { id: 'v20', section: 'ppf', linkedId: 'ppf', title: 'PPF account', holder: 'Me', nominee: 'Aarav (son)', where: 'Post office passbook in blue file', detail: '', extra: { last4: '3344' } },
       { id: 'v21', section: 'gratuity', title: 'End-of-service gratuity', where: 'Employment contract in blue file', contact: 'HR: hr@company.ae, +971 4 xxx xx00', value: 95000, detail: 'About 3 weeks of basic salary per year worked.', extra: { employer: 'Gulf Tech LLC, Dubai' } },
       { id: 'v22', section: 'employer_benefit', title: 'Group life cover from employer', nominee: 'Priya (wife)', contact: 'HR, Gulf Tech LLC', value: 1200000, detail: '24 months of basic salary. Claim through HR.', extra: { employer: 'Gulf Tech LLC, Dubai' } },
       { id: 'v23', section: 'term', linkedId: 'pol-term', title: 'Term insurance (LIC)', where: 'Policy bond in locker; e-copy in Gmail', contact: 'LIC agent Mr Nair, +91 94xxx xxx88', detail: 'Claim needs death certificate, policy bond, nominee ID.' },
@@ -289,6 +289,9 @@ export function demoFor(on: Date, main = 'INR', home?: string, fx?: number): App
     creditLimit: a.creditLimit && nice(a.creditLimit * k(a.id)),
     maturityAmount: a.maturityAmount && nice(a.maturityAmount * k(a.id)),
     pointValue: a.pointValue && nice(a.pointValue * k(a.id)),
+    invested: a.invested && nice(a.invested * k(a.id)),
+    employeeShare: a.employeeShare && nice(a.employeeShare * k(a.id)),
+    employerShare: a.employerShare && nice(a.employerShare * k(a.id)),
     sips: a.sips?.map((x) => ({ ...x, amount: nice(x.amount * k(a.id)) })),
     property: a.property && { ...a.property, purchasePrice: a.property.purchasePrice && nice(a.property.purchasePrice * k(a.id)) },
   }));
@@ -328,7 +331,11 @@ export function demoFor(on: Date, main = 'INR', home?: string, fx?: number): App
     }),
     events: d.events.map((e) => ({ ...e, budget: e.budget && nice(e.budget * kM) })),
     policies: d.policies.map((p) => ({ ...p, sumAssured: p.sumAssured && nice(p.sumAssured * pol(p.id)), premium: nice(p.premium * pol(p.id)), currency: two && HOME_POLICIES.has(p.id) ? home : undefined })),
-    vault: d.vault.map((v) => ({ ...v, value: v.value && nice(v.value * (vaultHome(v) ? kH : kM)), currency: v.value && vaultHome(v) ? home : undefined })),
+    vault: d.vault.map((v) =>
+      two && v.id === 'v5'
+        ? { ...v, linkedId: 'nre', value: undefined, where: 'SBI YONO app; cheque book in blue file' }
+        : { ...v, value: v.value && nice(v.value * (vaultHome(v) ? kH : kM)), currency: v.value && vaultHome(v) ? home : undefined },
+    ),
     challenges: d.challenges.map((c) => ({ ...c, amount: c.amount && nice(c.amount * kM) })),
     settings: { ...d.settings, emergencyAuto: d.settings.emergencyAuto && { ...d.settings.emergencyAuto, amount: nice(d.settings.emergencyAuto.amount * kM) } },
   };
