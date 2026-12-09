@@ -86,3 +86,10 @@ export function estimatedRewards(card: Account, txns: Transaction[], since: stri
   const spend = txns.filter((t) => t.type === 'expense' && t.accountId === card.id && t.date >= since).reduce((s, t) => s + t.amount, 0);
   return Math.round((spend * card.rewardRate) / 100);
 }
+
+/** Premiums paid for a policy, newest first: linked by Pay premium / Mark done, or older ones by the premium's name. */
+export function policyPayments(txns: Transaction[], p: InsurancePolicy): Transaction[] {
+  const key = `policy:${p.id}`;
+  const name = `${p.name} premium`;
+  return txns.filter((t) => t.paidFor === key || (!t.paidFor && t.type === 'expense' && t.merchant === name)).sort((a, b) => b.date.localeCompare(a.date) || b.createdAt.localeCompare(a.createdAt));
+}

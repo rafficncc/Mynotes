@@ -109,6 +109,7 @@ function ReminderSync() {
 const screens: [string, string, boolean?][] = [
   ['accounts', t('Accounts')],
   ['account', t('Account')],
+  ['policy', t('Policy')],
   ['budgets', 'Budgets'],
   ['goals', t('Savings goals')],
   ['family', t('Family & allowances')],

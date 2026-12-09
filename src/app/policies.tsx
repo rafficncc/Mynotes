@@ -1,6 +1,6 @@
 import { parseNum } from '../logic/money';
 import { premiumOnly } from '../components/PremiumGate';
-import { router, useNavigation } from 'expo-router';
+import { router, useLocalSearchParams, useNavigation } from 'expo-router';
 import { useEffect, useState } from 'react';
 import { Text, View } from 'react-native';
 import { DateField } from '../components/DateField';
@@ -33,11 +33,16 @@ function Policies() {
   const { money } = useMoney();
   const cx = useCurrencies();
   const blank = { cur: cx.view, type: 'health' as PolicyType, name: '', insurer: '', policyNo: '', memberId: '', sumAssured: '', premium: '', frequency: 'yearly' as Frequency, nextDue: toISODate(new Date()), remindDaysBefore: 15, renewalDate: '', premiumsUntil: '', nominee: '' };
-  const [f, setF] = useState(blank);
-  const [editing, setEditing] = useState<string | null>(null);
+  const formOf = (p: InsurancePolicy) => ({ cur: cx.of(p), type: p.type, name: p.name, insurer: p.insurer ?? '', policyNo: p.policyNo ?? '', memberId: p.memberId ?? '', sumAssured: p.sumAssured ? String(p.sumAssured) : '', premium: String(p.premium), frequency: p.frequency, nextDue: p.nextDue, remindDaysBefore: p.remindDaysBefore, renewalDate: p.renewalDate ?? '', premiumsUntil: p.premiumsUntil ?? '', nominee: p.nominee ?? '' });
+  // Opened from a policy's own page (Edit): straight into its form, and back there when done
+  const { edit: editParam } = useLocalSearchParams<{ edit?: string }>();
+  const start = data.policies.find((p) => p.id === editParam);
+  const [f, setF] = useState(start ? formOf(start) : blank);
+  const [editing, setEditing] = useState<string | null>(start?.id ?? null);
   const [adding, setAdding] = useState(false);
   const formOpen = adding || !!editing;
   const close = () => {
+    if (start) return router.back();
     setEditing(null);
     setAdding(false);
     setF(blank);
@@ -46,10 +51,6 @@ function Policies() {
   useEffect(() => navigation.setOptions({ headerRight: formOpen ? undefined : () => <HeaderAdd label="Add a policy" onPress={() => setAdding(true)} /> }), [navigation, formOpen]);
   const set = (patch: Partial<typeof blank>) => setF((x) => ({ ...x, ...patch }));
 
-  const edit = (p: InsurancePolicy) => {
-    setEditing(p.id);
-    setF({ cur: cx.of(p), type: p.type, name: p.name, insurer: p.insurer ?? '', policyNo: p.policyNo ?? '', memberId: p.memberId ?? '', sumAssured: p.sumAssured ? String(p.sumAssured) : '', premium: String(p.premium), frequency: p.frequency, nextDue: p.nextDue, remindDaysBefore: p.remindDaysBefore, renewalDate: p.renewalDate ?? '', premiumsUntil: p.premiumsUntil ?? '', nominee: p.nominee ?? '' });
-  };
   const save = () => {
     // 0 = no premium to pay (employer cover, already fully paid)
     const premium = parseNum(f.premium) || 0;
@@ -136,7 +137,7 @@ function Policies() {
               onPress={() =>
                 ask('Delete this policy?', undefined, [
                   { text: 'Cancel', style: 'cancel' },
-                  { text: 'Delete', style: 'destructive', onPress: () => { deleteItem('policies', editing); close(); } },
+                  { text: 'Delete', style: 'destructive', onPress: () => { deleteItem('policies', editing); if (start) router.dismiss(2); else close(); } },
                 ])
               }
             />
@@ -174,7 +175,7 @@ function Policies() {
               subtitle={[p.insurer, p.policyNo, p.sumAssured ? `cover ${money(p.sumAssured)}` : null, p.nominee ? `nominee ${p.nominee}` : null, due ? `next premium ${formatDate(toISODate(due))}` : null].filter(Boolean).join(' · ')}
               right={due ? money(p.premium) : undefined}
               rightSub={due ? FREQUENCY_LABEL[p.frequency] : undefined}
-              onPress={() => edit(p)}
+              onPress={() => router.push(`/policy?id=${p.id}`)}
             />
             {status ? <Text style={[styles.hint, { color: due ? colors.muted : colors.success, fontWeight: '700' }]}>{status}</Text> : null}
             {due ? (

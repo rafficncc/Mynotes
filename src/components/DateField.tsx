@@ -26,28 +26,48 @@ export function Calendar({
   const cells: (number | null)[] = [...Array(first.getDay()).fill(null), ...Array.from({ length: total }, (_, i) => i + 1)];
   while (cells.length % 7) cells.push(null);
   const todayIso = toISODate(new Date());
+  // Tap the title to jump: days → months of that year → a page of 12 years
+  const [mode, setMode] = useState<'days' | 'months' | 'years'>('days');
   const shift = (n: number) => {
-    const d = clampedDate(view.y, view.m + n, 1);
+    const d = mode === 'days' ? clampedDate(view.y, view.m + n, 1) : new Date(view.y + n * (mode === 'years' ? 12 : 1), view.m, 1);
     setView({ y: d.getFullYear(), m: d.getMonth() });
   };
+  const from = view.y - 4;
+  const title = mode === 'days' ? first.toLocaleString('en', { month: 'long', year: 'numeric' }) : mode === 'months' ? `${view.y}` : `${from} – ${from + 11}`;
+  const unit = mode === 'days' ? 'month' : mode === 'months' ? 'year' : 'years';
+  const pick = (label: string, on: boolean, now: boolean, go: () => void) => (
+    <Pressable key={label} style={s.pickCell} onPress={go} accessibilityRole="button" accessibilityState={{ selected: on }}>
+      <View style={[s.pick, on && { backgroundColor: colors.primary }, !on && now && s.today]}>
+        <Text style={[s.dayText, on && { color: '#fff', fontWeight: '700' }]}>{label}</Text>
+      </View>
+    </Pressable>
+  );
+  const sel = value ? parseDate(value) : undefined;
+  const thisYear = new Date().getFullYear();
 
   return (
     <View style={{ gap: spacing.sm }}>
       <View style={s.header}>
-        <Pressable onPress={() => setView({ y: view.y - 1, m: view.m })} hitSlop={8} accessibilityLabel="Previous year">
-          <Icon name="play-back-outline" size={16} color={colors.muted} />
-        </Pressable>
-        <Pressable onPress={() => shift(-1)} hitSlop={8} accessibilityLabel="Previous month">
+        <Pressable onPress={() => shift(-1)} hitSlop={8} accessibilityLabel={`Previous ${unit}`}>
           <Icon name="chevron-back" />
         </Pressable>
-        <Text style={s.title}>{first.toLocaleString('en', { month: 'long', year: 'numeric' })}</Text>
-        <Pressable onPress={() => shift(1)} hitSlop={8} accessibilityLabel="Next month">
+        <Pressable onPress={() => setMode(mode === 'days' ? 'months' : mode === 'months' ? 'years' : 'days')} accessibilityRole="button" accessibilityLabel={mode === 'years' ? 'Back to days' : 'Choose month and year'} style={s.titleBtn}>
+          <Text style={{ fontSize: 16, fontWeight: '700', color: colors.text }} numberOfLines={1}>{title}</Text>
+          <Icon name={mode === 'years' ? 'chevron-up' : 'chevron-down'} size={16} color={colors.primary} />
+        </Pressable>
+        <Pressable onPress={() => shift(1)} hitSlop={8} accessibilityLabel={`Next ${unit}`}>
           <Icon name="chevron-forward" />
         </Pressable>
-        <Pressable onPress={() => setView({ y: view.y + 1, m: view.m })} hitSlop={8} accessibilityLabel="Next year">
-          <Icon name="play-forward-outline" size={16} color={colors.muted} />
-        </Pressable>
       </View>
+      {mode === 'months' ? (
+        <View style={s.grid}>
+          {Array.from({ length: 12 }, (_, m) => pick(new Date(2000, m, 1).toLocaleString('en', { month: 'short' }), sel?.getFullYear() === view.y && sel.getMonth() === m, thisYear === view.y && new Date().getMonth() === m, () => { setView({ y: view.y, m }); setMode('days'); }))}
+        </View>
+      ) : mode === 'years' ? (
+        <View style={s.grid}>
+          {Array.from({ length: 12 }, (_, i) => from + i).map((y) => pick(`${y}`, sel?.getFullYear() === y, y === thisYear, () => { setView({ y, m: view.m }); setMode('months'); }))}
+        </View>
+      ) : (
       <View style={s.grid}>
         {WEEK.map((w, i) => (
           <Text key={i} style={s.week}>{w}</Text>
@@ -67,6 +87,7 @@ export function Calendar({
           );
         })}
       </View>
+      )}
     </View>
   );
 }
@@ -135,6 +156,9 @@ export function DateField({
 const s = StyleSheet.create({
   header: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: 8 },
   title: { fontSize: 16, fontWeight: '700', color: colors.text, flex: 1, textAlign: 'center' },
+  titleBtn: { flex: 1, flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 4, paddingVertical: 6, borderRadius: 999, backgroundColor: colors.primarySoft },
+  pickCell: { width: `${100 / 3}%`, alignItems: 'center', paddingVertical: 6 },
+  pick: { width: '86%', height: 44, borderRadius: 22, alignItems: 'center', justifyContent: 'center' },
   grid: { flexDirection: 'row', flexWrap: 'wrap' },
   week: { width: `${100 / 7}%`, textAlign: 'center', fontSize: 12, color: colors.muted, paddingVertical: 4 },
   cell: { width: `${100 / 7}%`, alignItems: 'center', paddingVertical: 2, minHeight: 42 },
