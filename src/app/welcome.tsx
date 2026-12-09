@@ -49,10 +49,30 @@ export default function Welcome() {
     return q ? list.slice(0, 24) : list.slice(0, 12);
   }, [query]);
 
+  // Demo: first ask where they live (and about money back home), so the sample family matches them
+  const [demoAsk, setDemoAsk] = useState(false);
   const demo = () => {
     store.startDemo();
     router.replace('/');
   };
+  const home = store.settings.homeCurrency && store.settings.homeCurrency !== store.settings.currencyCode ? store.settings.homeCurrency : undefined;
+  const currencyChips = (
+    <>
+      <Text style={{ color: colors.text, fontWeight: '800' }}>Selected: {cur.symbol.trim()} {cur.name} ({cur.code})</Text>
+      <TextInput value={query} onChangeText={setQuery} placeholder="Search currency or country" placeholderTextColor={colors.muted} style={styles.input} />
+      <ChipRow>
+        {currencies.map((c) => (
+          <Chip
+            key={c.code}
+            label={c.symbol.trim() === c.code ? c.code : `${c.symbol.trim()} ${c.code}`}
+            selected={store.settings.currencyCode === c.code}
+            onPress={() => store.updateSettings({ currencyCode: c.code, currency: c.symbol, locale: c.locale })}
+          />
+        ))}
+      </ChipRow>
+      <HomeCurrencyPicker />
+    </>
+  );
   const saveName = () => {
     if (!first.trim()) return ask('What’s your first name?', 'We use it to greet you. It stays on this phone.');
     store.updateSettings({ firstName: first.trim(), lastName: last.trim() || undefined });
@@ -86,7 +106,28 @@ export default function Welcome() {
   return (
     <SafeAreaView style={{ flex: 1, backgroundColor: colors.bg }}>
       <Screen>
-        {step !== 'welcome' ? (
+        {demoAsk ? (
+          <>
+            <Pressable onPress={() => setDemoAsk(false)} hitSlop={10} accessibilityRole="button" accessibilityLabel={t('Back')}>
+              <Icon name="chevron-back" size={22} color={colors.text} />
+            </Pressable>
+            <Card style={{ gap: 12 }}>
+              {title('play', 'Show the demo for…', 'Where you live sets the main currency: salary and daily spending.')}
+              {currencyChips}
+              <View style={{ backgroundColor: colors.infoSoft, borderRadius: 12, padding: 12 }}>
+                <Text style={{ color: colors.text, fontSize: 13, lineHeight: 19 }}>
+                  <Text style={{ fontWeight: '800' }}>Your demo: </Text>
+                  {home
+                    ? `a family living with ${cur.code}, with savings, SIPs, a home loan and insurance in ${home}, sending money home every month.`
+                    : `a sample family whose salary, spending, loans and savings are all in ${cur.code}.`}
+                </Text>
+              </View>
+              <Button title="Show demo" icon="play" onPress={demo} />
+              <Text style={[styles.hint, { textAlign: 'center' }]}>Your answers are kept when you start for real.</Text>
+            </Card>
+          </>
+        ) : null}
+        {demoAsk ? null : step !== 'welcome' ? (
           <Row>
             <Pressable onPress={back} hitSlop={10} accessibilityRole="button" accessibilityLabel={t('Back')}>
               <Icon name="chevron-back" size={22} color={colors.text} />
@@ -96,7 +137,7 @@ export default function Welcome() {
           </Row>
         ) : null}
 
-        {step === 'welcome' ? (
+        {step === 'welcome' && !demoAsk ? (
           <>
             <Text style={styles.label}>Choose your language</Text>
             <ChipRow>
@@ -146,7 +187,7 @@ export default function Welcome() {
         </View>
 
             <Button title="Get started" icon="arrow-forward" onPress={next} />
-            <Button title={t('Explore with demo data')} variant="secondary" icon="play-outline" onPress={demo} />
+            <Button title={t('Explore with demo data')} variant="secondary" icon="play-outline" onPress={() => setDemoAsk(true)} />
             <Text style={[styles.hint, { textAlign: 'center' }]}>Used FamilyFin before? Finish setup, then restore your backup from Settings.</Text>
           </>
         ) : null}
@@ -165,19 +206,7 @@ export default function Welcome() {
         {step === 'currency' ? (
           <Card style={{ gap: 12 }}>
             {title('cash', 'Which currency do you earn and spend in?', 'Your everyday money: salary, spending and budgets. You can change it later in Settings.')}
-            <Text style={{ color: colors.text, fontWeight: '800' }}>Selected: {cur.symbol.trim()} {cur.name} ({cur.code})</Text>
-            <TextInput value={query} onChangeText={setQuery} placeholder="Search currency or country" placeholderTextColor={colors.muted} style={styles.input} />
-            <ChipRow>
-              {currencies.map((c) => (
-                <Chip
-                  key={c.code}
-                  label={c.symbol.trim() === c.code ? c.code : `${c.symbol.trim()} ${c.code}`}
-                  selected={store.settings.currencyCode === c.code}
-                  onPress={() => store.updateSettings({ currencyCode: c.code, currency: c.symbol, locale: c.locale })}
-                />
-              ))}
-            </ChipRow>
-            <HomeCurrencyPicker />
+            {currencyChips}
             <Button title={t('Next')} icon="arrow-forward" onPress={next} />
           </Card>
         ) : null}

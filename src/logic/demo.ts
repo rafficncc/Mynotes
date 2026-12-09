@@ -3,6 +3,7 @@ import { cardCycleInfo, dueDateFor } from './creditCard';
 import { addDays, clampedDate, diffDays, parseDate as parseISO, toISODate } from './dates';
 import { DEFAULT_CATEGORIES, DEFAULT_SETTINGS } from './defaults';
 import { dueCardEmiSpends } from './payments';
+import { emiAmount, loanFromStart } from './emi';
 import type { AppData, Transaction } from './types';
 
 /** Deterministic pseudo random so the demo looks the same each time. */
@@ -12,6 +13,22 @@ function rng(seed: number) {
     s = (s * 16807) % 2147483647;
     return (s - 1) / 2147483646;
   };
+}
+
+/** A disciplined family: every card bill is paid in full from the bank 2 days before it is due. */
+function payCardsInFull(accounts: AppData['accounts'], txns: Transaction[], emis: AppData['emis'], on: Date, add: (t: Omit<Transaction, 'id' | 'createdAt'>) => void) {
+  for (const card of accounts.filter((a) => a.type === 'credit_card')) {
+    for (let m = 4; m >= 0; m--) {
+      const statement = clampedDate(on.getFullYear(), on.getMonth() - m, card.billingDay!);
+      const payOn = addDays(dueDateFor(statement, card.dueDay!), -2);
+      if (diffDays(payOn, on) > 0) continue;
+      const bal = computeBalances(accounts, txns);
+      const info = cardCycleInfo(card, txns, bal[card.id] ?? 0, payOn, emis);
+      if (info.amountDue > 0) {
+        add({ type: 'transfer', amount: info.amountDue, date: toISODate(payOn), accountId: 'bank', toAccountId: card.id, note: `${card.name} bill` });
+      }
+    }
+  }
 }
 
 /** Builds ~4 months of realistic family data so new users can explore every feature. */
@@ -119,19 +136,7 @@ export function buildDemoData(on: Date = new Date()): AppData {
   emis.push({ id: 'emi-phone', name: 'Phone', kind: 'card_emi', accountId: 'sbi', principal: 30000, monthlyAmount: 2665, totalMonths: 12, startDate: toISODate(clampedDate(on.getFullYear(), on.getMonth() - 5, 20)), interestRate: 12, remindDaysBefore: 3, billedFrom: toISODate(addDays(on, -75)) });
   dueCardEmiSpends(emis, txns, on).forEach(add);
 
-  // A disciplined family: every card bill is paid in full from the bank 2 days before it is due.
-  for (const card of accounts.filter((a) => a.type === 'credit_card')) {
-    for (let m = 4; m >= 0; m--) {
-      const statement = clampedDate(on.getFullYear(), on.getMonth() - m, card.billingDay!);
-      const payOn = addDays(dueDateFor(statement, card.dueDay!), -2);
-      if (diffDays(payOn, on) > 0) continue;
-      const bal = computeBalances(accounts, txns);
-      const info = cardCycleInfo(card, txns, bal[card.id] ?? 0, payOn, emis);
-      if (info.amountDue > 0) {
-        add({ type: 'transfer', amount: info.amountDue, date: toISODate(payOn), accountId: 'bank', toAccountId: card.id, note: `${card.name} bill` });
-      }
-    }
-  }
+  payCardsInFull(accounts, txns, emis, on, add);
 
 
   return {
@@ -221,11 +226,120 @@ export function buildDemoData(on: Date = new Date()): AppData {
   };
 }
 
+/**
+ * [everyday-cost level vs the Indian demo, INR per unit]. Level turns the ₹85,000 salary into about AED 18,000;
+ * INR per unit gives the rough exchange rate for money sent home.
+ * shortcut: rough fixed figures for common currencies; others keep the Indian amounts. Add rows as users ask.
+ */
+const DEMO_LEVEL: Record<string, [number, number]> = {
+  INR: [1, 1], AED: [0.21, 22.6], SAR: [0.21, 22.1], QAR: [0.21, 22.8], OMR: [0.022, 216], KWD: [0.017, 270], BHD: [0.022, 220],
+  USD: [0.07, 83], GBP: [0.055, 105], EUR: [0.065, 90], CAD: [0.09, 61], AUD: [0.1, 55], NZD: [0.1, 50], SGD: [0.09, 62], MYR: [0.25, 18],
+  PKR: [2.2, 0.3], BDT: [1.1, 0.76], LKR: [2.9, 0.28], NPR: [1.6, 0.62], PHP: [0.55, 1.45], EGP: [1.5, 1.7], NGN: [15, 0.055], KES: [1.6, 0.64], IDR: [180, 0.0052],
+};
+/** Rough rate for the demo: 1 main = ? home (undefined when either currency is unknown). */
+export function demoRate(main: string, home: string): number | undefined {
+  const a = DEMO_LEVEL[main]?.[1];
+  const b = DEMO_LEVEL[home]?.[1];
+  return a && b ? Math.round((a / b) * 100) / 100 : undefined;
+}
+const nice = (v: number) => (Math.abs(v) >= 1000 ? Math.round(v / 10) * 10 : Math.abs(v) >= 10 ? Math.round(v) : Math.round(v * 100) / 100);
+// Everyday names that only make sense in India, for a family living elsewhere
+const ABROAD_NAMES: Record<string, string> = { 'Electricity board': 'Electricity & water', 'Kirana Corner': 'Corner grocery', 'Apollo Pharmacy': 'Pharmacy', 'Traffic challan': 'Traffic fine', 'UPI wallet': 'Digital wallet', 'Zerodha shares': 'Share trading account' };
+// Two countries: these sit on the home side (savings and loans back home), the rest is daily life where you live
+const HOME_SIDE = new Set(['mf', 'ppf', 'epf', 'flat', 'nre', 'hloan']);
+const HOME_POLICIES = new Set(['pol-term', 'pol-life']);
+const MAIN_VAULT = new Set(['v6', 'v21', 'v22', 'v27']);
+
+/**
+ * The demo for the user's currencies: Indian family as is; one other currency → same family at local amounts;
+ * two currencies → daily life in `main`, savings / SIPs / PPF / home loan / LIC in `home`, money sent home monthly.
+ */
+export function demoFor(on: Date, main = 'INR', home?: string, fx?: number): AppData {
+  const d = buildDemoData(on);
+  const two = !!home && home !== main;
+  if (main === 'INR' && !two) return d;
+  const kM = DEMO_LEVEL[main]?.[0] ?? 1;
+  const kH = two ? (DEMO_LEVEL[home!]?.[0] ?? 1) : kM;
+  const homeSide = (id?: string) => two && !!id && HOME_SIDE.has(id);
+  const k = (id?: string) => (homeSide(id) ? kH : kM);
+  const rename = (x?: string) => (x && main !== 'INR' ? ABROAD_NAMES[x] ?? x : x);
+  const now = toISODate(on);
+  let accounts = d.accounts;
+  let emis = d.emis;
+  let txns = d.transactions;
+  if (two) {
+    // Savings and a home loan back home; SIPs are paid from the account back home
+    const start = toISODate(clampedDate(on.getFullYear(), on.getMonth() - 37, 5));
+    const monthly = emiAmount(2500000, 8.5, 180);
+    const loan = loanFromStart(monthly, 8.5, 180, start, on);
+    accounts = [
+      ...accounts,
+      { id: 'nre', name: home === 'INR' ? 'NRE account' : 'Savings back home', type: 'bank', openingBalance: 380000, ...(home === 'INR' ? { logo: { bank: 'sbi' } } : {}), createdAt: now },
+      { id: 'hloan', name: 'Home loan', type: 'loan', openingBalance: -loan.owed, interestRate: 8.5, createdAt: now },
+    ];
+    emis = [...emis, { id: 'emi-home', name: 'Home loan', kind: 'loan_emi', accountId: 'hloan', principal: 2500000, monthlyAmount: monthly, totalMonths: 180, startDate: start, interestRate: 8.5, remindDaysBefore: 3, lastPaid: loan.lastPaid }];
+    txns = txns.map((t) => (t.merchant?.startsWith('SIP') ? { ...t, accountId: 'nre' } : t));
+  }
+  const cur = (id?: string) => (homeSide(id) ? home : undefined);
+  accounts = accounts.map((a) => ({
+    ...a,
+    name: rename(a.name)!,
+    currency: cur(a.id),
+    openingBalance: nice(a.openingBalance * k(a.id)),
+    creditLimit: a.creditLimit && nice(a.creditLimit * k(a.id)),
+    maturityAmount: a.maturityAmount && nice(a.maturityAmount * k(a.id)),
+    pointValue: a.pointValue && nice(a.pointValue * k(a.id)),
+    sips: a.sips?.map((x) => ({ ...x, amount: nice(x.amount * k(a.id)) })),
+    property: a.property && { ...a.property, purchasePrice: a.property.purchasePrice && nice(a.property.purchasePrice * k(a.id)) },
+  }));
+  emis = emis.map((e) => ({ ...e, principal: nice(e.principal * k(e.accountId)), monthlyAmount: nice(e.monthlyAmount * k(e.accountId)) }));
+  // Card bills are worked out again from the new amounts, so every card stays paid in full
+  const cards = new Set(accounts.filter((a) => a.type === 'credit_card').map((a) => a.id));
+  txns = txns
+    .filter((t) => !(t.type === 'transfer' && t.toAccountId && cards.has(t.toAccountId) && t.note?.endsWith(' bill')))
+    .map((t) => ({ ...t, amount: nice(t.amount * k(t.accountId)), merchant: rename(t.merchant) }));
+  let n = 0;
+  const add = (t: Omit<Transaction, 'id' | 'createdAt'>) => {
+    if (t.date <= now) txns.push({ ...t, id: `demo-x${n++}`, createdAt: t.date });
+  };
+  if (two) {
+    const rate = fx ?? demoRate(main, home!) ?? 1;
+    const sent = nice(15000 * kM);
+    for (let m = 3; m >= 0; m--) {
+      const got = Math.round(sent * rate);
+      const nre = accounts.find((a) => a.id === 'nre')!.name;
+      add({ type: 'transfer', amount: sent, toAmount: got, fx: { currency: home!, amount: got, rate }, date: toISODate(clampedDate(on.getFullYear(), on.getMonth() - m, 7)), accountId: 'bank', toAccountId: 'nre', categoryId: 'remittance', note: `To ${nre} at ${rate}` });
+    }
+  }
+  payCardsInFull(accounts, txns, emis, on, add);
+  const pol = (id: string) => (two && HOME_POLICIES.has(id) ? kH : kM);
+  const vaultHome = (v: AppData['vault'][number]) => two && !MAIN_VAULT.has(v.id);
+  return {
+    ...d,
+    accounts,
+    emis,
+    transactions: txns,
+    budgets: d.budgets.map((b) => ({ ...b, monthlyLimit: nice(b.monthlyLimit * kM) })),
+    goals: d.goals.map((g) => ({ ...g, target: nice(g.target * kM), saved: nice(g.saved * kM), autoAmount: g.autoAmount && nice(g.autoAmount * kM) })),
+    members: d.members.map((m) => ({ ...m, budget: m.budget && nice(m.budget * kM) })),
+    bills: d.bills.map((b) => {
+      const h = two && b.id === 'b6';
+      return { ...b, name: rename(b.name)!, amount: nice(b.amount * (h ? kH : kM)), currency: h ? home : undefined };
+    }),
+    events: d.events.map((e) => ({ ...e, budget: e.budget && nice(e.budget * kM) })),
+    policies: d.policies.map((p) => ({ ...p, sumAssured: p.sumAssured && nice(p.sumAssured * pol(p.id)), premium: nice(p.premium * pol(p.id)), currency: two && HOME_POLICIES.has(p.id) ? home : undefined })),
+    vault: d.vault.map((v) => ({ ...v, value: v.value && nice(v.value * (vaultHome(v) ? kH : kM)), currency: v.value && vaultHome(v) ? home : undefined })),
+    challenges: d.challenges.map((c) => ({ ...c, amount: c.amount && nice(c.amount * kM) })),
+    settings: { ...d.settings, emergencyAuto: d.settings.emergencyAuto && { ...d.settings.emergencyAuto, amount: nice(d.settings.emergencyAuto.amount * kM) } },
+  };
+}
+
 /** Sample data to explore, with the user's real data kept aside. Keeps who they are: Premium, app lock, theme. */
 export function startDemoData(real: AppData, on: Date = new Date()): AppData {
   const { demo: _wasDemo, ...backup } = real;
-  const sample = buildDemoData(on);
   const s = real.settings;
+  // The demo follows the user's currencies (set up, or picked on the demo page)
+  const sample = demoFor(on, s.currencyCode, s.homeCurrency, s.fxHome);
   return {
     ...sample,
     // No Google account in the demo: the daily Drive backup can never overwrite the real backup with sample data.
@@ -233,6 +347,12 @@ export function startDemoData(real: AppData, on: Date = new Date()): AppData {
     group: undefined,
     settings: {
       ...sample.settings,
+      currencyCode: s.currencyCode,
+      currency: s.currency,
+      locale: s.locale,
+      homeCurrency: s.homeCurrency,
+      fxHome: s.fxHome ?? (s.homeCurrency ? demoRate(s.currencyCode, s.homeCurrency) : undefined),
+      viewCurrency: undefined,
       premium: s.premium,
       premiumPlan: s.premiumPlan,
       trialEndsAt: s.trialEndsAt,
