@@ -169,7 +169,9 @@ export function generateActions(data: AppData, on: Date = new Date()): ActionIte
     let inCycle = clampedDate(start.getFullYear(), start.getMonth(), p.day);
     if (diffDays(inCycle, start) < 0) inCycle = clampedDate(start.getFullYear(), start.getMonth() + 1, p.day);
     const iso = toISODate(inCycle);
-    if (p.last && iso <= p.last && diffDays(inCycle, end) <= 0) {
+    // A plan set up after this month's day starts next month: nothing to show as done
+    const setUpOnly = !!p.since && !!p.last && p.last < p.since;
+    if (p.last && iso <= p.last && diffDays(inCycle, end) <= 0 && !setUpOnly) {
       const skipped = p.skipped === iso;
       return { ...common, id: `${p.id}-done-${iso}`, subtitle: skipped ? 'Skipped this month' : `${from} → ${name(p.toId) ?? 'set aside'}`, date: inCycle, remindOn: inCycle, amount: p.amount, status: 'done', handled: skipped ? 'skipped' : 'done' };
     }

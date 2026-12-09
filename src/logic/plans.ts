@@ -16,6 +16,8 @@ export interface MonthlyPlan {
   last?: string;
   /** `last` was skipped, not paid. */
   skipped?: string;
+  /** Set-up day: a `last` before it was never done (see TopUp.since). */
+  since?: string;
   fromId?: string;
   /** Missing for a goal kept in the same account: marking done only adds to the goal. */
   toId?: string;
@@ -33,7 +35,7 @@ export function monthlyPlans(data: AppData): MonthlyPlan[] {
   const full = target.target > 0 && target.amount >= target.target;
   for (const fund of data.accounts) {
     const t = !full && !fund.archived ? topUpOf(fund, data.settings) : undefined;
-    if (t) out.push({ id: `plan-ef-${fund.id}`, ref: { kind: 'emergency', fundId: fund.id }, title: 'Emergency fund top-up', amount: t.amount, day: t.day, last: t.last, skipped: t.skipped, fromId: t.fromId, toId: fund.id, note: 'Emergency fund top-up', icon: 'shield-checkmark-outline' });
+    if (t) out.push({ id: `plan-ef-${fund.id}`, ref: { kind: 'emergency', fundId: fund.id }, title: 'Emergency fund top-up', amount: t.amount, day: t.day, last: t.last, skipped: t.skipped, since: t.since, fromId: t.fromId, toId: fund.id, note: 'Emergency fund top-up', icon: 'shield-checkmark-outline' });
   }
   const from = defaultPayAccount(data.accounts);
   const live = (id?: string) => (data.accounts.some((a) => a.id === id && !a.archived) ? id : undefined);

@@ -35,6 +35,8 @@ export interface TopUp {
   fromId: string;
   last?: string;
   skipped?: string;
+  /** Day the plan was set up. A `last` before it only means "start next month", not a top-up done. */
+  since?: string;
 }
 
 export interface Account {

@@ -72,6 +72,14 @@ it('keeps one top-up plan per emergency fund (one for each currency)', () => {
   expect(monthlyPlans(two).filter((p) => p.ref.kind === 'emergency').map((p) => [p.toId, p.amount, p.day])).toEqual([['ef', 1500, 1], ['ef2', 5000, 5]]);
 });
 
+it('a plan set up after this month’s day shows nothing as done (starts next month)', () => {
+  const d = base();
+  const fresh = { ...d, settings: { ...d.settings, emergencyAuto: undefined }, accounts: d.accounts.map((a) => (a.id === 'ef' ? { ...a, topUp: { amount: 5000, day: 1, fromId: 'bank', last: '2026-12-01', since: '2026-12-05' } } : a)) };
+  expect(plans(fresh).filter((a) => a.title === 'Emergency fund top-up').map((a) => a.status)).not.toContain('done');
+  const marked = { ...fresh, accounts: fresh.accounts.map((a) => (a.id === 'ef' ? { ...a, topUp: { ...a.topUp!, last: '2026-12-01', since: '2026-11-20' } } : a)) };
+  expect(plans(marked).find((a) => a.title === 'Emergency fund top-up')?.status).toBe('done');
+});
+
 describe('goal savings reminders', () => {
   const data = (over: Partial<AppData['goals'][number]> = {}): AppData => ({ ...buildDemoData(on), settings: { ...buildDemoData(on).settings, emergencyAuto: undefined }, accounts: [{ id: 'bank', name: 'Bank', type: 'bank' as const, openingBalance: 0, createdAt: '' }, { id: 'rd', name: 'RD', type: 'bank' as const, openingBalance: 0, createdAt: '' }], goals: [{ id: 'g', name: 'Trip', target: 10000, saved: 2000, autoAmount: 1000, autoDay: 5, lastAuto: '2026-11-05', ...over }] });
   it('is a reminder that only adds to the goal when marked done', () => {

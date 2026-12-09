@@ -59,10 +59,10 @@ export default function Emergency() {
     const amt = parseNum(autoAmt);
     const day = Math.trunc(parseNum(autoDay));
     if (!amt || !(day >= 1 && day <= 31) || !into || !fromId) return ask('Enter the monthly amount and a day from 1 to 31');
-    // Start next month (or this month if the day is still ahead), so nothing is back-filled today.
+    // Start next month if the day has passed (on the day itself it is due today), so nothing is back-filled.
     const now = new Date();
-    const last = now.getDate() >= day ? toISODate(new Date(now.getFullYear(), now.getMonth(), day)) : undefined;
-    setPlan({ amount: amt, day, fromId, last });
+    const last = now.getDate() > day ? toISODate(new Date(now.getFullYear(), now.getMonth(), day)) : undefined;
+    setPlan({ amount: amt, day, fromId, last, since: toISODate(now) });
     toast(`Reminder set: ${money(amt)} on day ${day} every month (on the Actions tab)`);
     setAutoAmt('');
   };
