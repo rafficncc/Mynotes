@@ -1,3 +1,4 @@
+import { CurrencySwitch } from '../components/CurrencyBits';
 import { router, useNavigation } from 'expo-router';
 import { useEffect, useMemo, useState } from 'react';
 import { Card, Empty, ListItem, Row, Screen, SectionTitle, Stat, HeaderAdd, Button } from '../components/ui';
@@ -35,6 +36,7 @@ export default function People() {
 
   return (
     <Screen>
+      <CurrencySwitch />
       <Card gradient>
         <Row>
           <Stat light label="Others owe you" value={`+${money(owedToMe)}`} color={colors.success} />

@@ -1,3 +1,4 @@
+import { CurrencySwitch } from '../components/CurrencyBits';
 import { premiumOnly } from '../components/PremiumGate';
 import * as Sharing from 'expo-sharing';
 import { useRef, useState, type ComponentRef } from 'react';
@@ -58,6 +59,7 @@ function Year() {
 
   return (
     <Screen>
+      <CurrencySwitch />
       <ChipRow>
         {[now.getFullYear() - 1, now.getFullYear()].map((y) => (
           <Chip key={y} label={String(y)} selected={year === y} onPress={() => setYear(y)} />

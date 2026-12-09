@@ -1,3 +1,4 @@
+import { CurrencySwitch } from '../components/CurrencyBits';
 import { parseNum } from '../logic/money';
 import { router, useNavigation } from 'expo-router';
 import { useEffect, useMemo, useState } from 'react';
@@ -57,6 +58,7 @@ export default function Split() {
 
   return (
     <Screen>
+      <CurrencySwitch />
       <View style={{ borderRadius: 20, overflow: 'hidden' }}>
         <GradientBg id="splitbg" colors={['#0B5450', '#14918B']} />
         <View pointerEvents="none" style={{ position: 'absolute', width: 200, height: 200, borderRadius: 100, backgroundColor: '#ffffff10', top: -80, right: -60 }} />

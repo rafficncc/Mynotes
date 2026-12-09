@@ -1,3 +1,4 @@
+import { CurrencySwitch } from '../components/CurrencyBits';
 import { parseNum } from '../logic/money';
 import { router } from 'expo-router';
 import { useState } from 'react';
@@ -66,6 +67,7 @@ export default function Emergency() {
 
   return (
     <Screen>
+      <CurrencySwitch />
       <View style={{ borderRadius: 20, overflow: 'hidden' }}>
         <GradientBg id="efbg" colors={TEAL} />
         <View pointerEvents="none" style={{ position: 'absolute', width: 200, height: 200, borderRadius: 100, backgroundColor: '#ffffff10', top: -80, right: -60 }} />

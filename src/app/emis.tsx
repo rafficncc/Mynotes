@@ -1,3 +1,4 @@
+import { CurrencySwitch } from '../components/CurrencyBits';
 import { parseNum } from '../logic/money';
 import { ask } from '../components/Dialog';
 import { router, useLocalSearchParams, useNavigation } from 'expo-router';
@@ -229,6 +230,7 @@ export default function Emis() {
 
   return (
     <Screen>
+      <CurrencySwitch />
       <Card gradient>
         <Text style={{ color: '#ffffffcc' }}>EMIs every month</Text>
         <Text style={{ color: '#fff', fontSize: 28, fontWeight: '800' }}>{money(monthlyTotal)}</Text>

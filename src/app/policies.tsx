@@ -11,7 +11,7 @@ import { FREQUENCY_LABEL, nextBillDate } from '../logic/recurring';
 import { policyBills } from '../logic/trackers';
 import type { Frequency, InsurancePolicy, PolicyType } from '../logic/types';
 import { useAppData, useCurrencies, useMoney } from '../store/hooks';
-import { CurrencyPick } from '../components/CurrencyBits';
+import { CurrencyPick, CurrencySwitch } from '../components/CurrencyBits';
 import { storeCur } from '../logic/currencyView';
 import { useStore } from '../store/useStore';
 import { colors } from '../theme';
@@ -150,6 +150,7 @@ function Policies() {
 
   return (
     <Screen>
+      <CurrencySwitch />
       <Card gradient>
         <Row>
           <Stat light label="Policies" value={`${data.policies.length}`} />

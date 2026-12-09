@@ -1,3 +1,4 @@
+import { CurrencySwitch } from '../components/CurrencyBits';
 import { useMemo, useState } from 'react';
 import { Text } from 'react-native';
 import { Card, Chip, ChipRow, Icon, Row, Screen, SectionTitle, styles } from '../components/ui';
@@ -35,6 +36,7 @@ export default function Simulator() {
 
   return (
     <Screen>
+      <CurrencySwitch />
       <Card gradient>
         <Text style={{ color: '#ffffffcc' }}>You would save</Text>
         <Text style={{ color: '#fff', fontSize: 30, fontWeight: '800' }}>{money(monthly)}/month</Text>

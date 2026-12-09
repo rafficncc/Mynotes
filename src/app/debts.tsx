@@ -1,3 +1,4 @@
+import { CurrencySwitch } from '../components/CurrencyBits';
 import { parseNum } from '../logic/money';
 import { router } from 'expo-router';
 import { useMemo, useState } from 'react';
@@ -29,12 +30,13 @@ function Debts() {
   const total = debts.reduce((s, d) => s + d.balance, 0);
   const monthly = debts.reduce((s, d) => s + d.minPayment, 0) + extraAmt;
 
-  if (!debts.length) return <Screen><Empty icon="happy-outline" title="No debts. Well done!" text="Credit card balances, loans and money you borrowed from people will appear here." /></Screen>;
+  if (!debts.length) return <Screen><CurrencySwitch /><Empty icon="happy-outline" title="No debts. Well done!" text="Credit card balances, loans and money you borrowed from people will appear here." /></Screen>;
 
   const start = debts.reduce((s2, d) => s2 + d.minPayment, 0) + extraAmt;
 
   return (
     <Screen>
+      <CurrencySwitch />
       {/* Where the journey ends */}
       <Card gradient>
         <Text style={{ color: '#ffffffb3', fontSize: 13 }}>Your debt-free journey</Text>

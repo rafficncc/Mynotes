@@ -8,7 +8,7 @@ import { Button, Card, Chip, ChipRow, Empty, Field, ProgressBar, Row, Screen, Se
 import { diffDays, formatDate, parseDate, toISODate } from '../logic/dates';
 import { toast } from '../components/Toast';
 import { notifyBalance, useAppData, useCurrencies, useMoney } from '../store/hooks';
-import { CurrencyPick } from '../components/CurrencyBits';
+import { CurrencyPick, CurrencySwitch } from '../components/CurrencyBits';
 import { storeCur } from '../logic/currencyView';
 import { useStore } from '../store/useStore';
 import { colors } from '../theme';
@@ -93,6 +93,7 @@ export default function Goals() {
 
   return (
     <Screen>
+      <CurrencySwitch />
       {data.goals.length ? (
         <Card gradient>
           <Row>

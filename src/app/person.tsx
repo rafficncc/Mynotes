@@ -1,3 +1,4 @@
+import { CurrencySwitch } from '../components/CurrencyBits';
 import { useLocalSearchParams, useNavigation } from 'expo-router';
 import { useEffect, useMemo, useState } from 'react';
 import { Text } from 'react-native';
@@ -31,6 +32,7 @@ export default function Person() {
 
   return (
     <Screen>
+      <CurrencySwitch />
       <Card>
         <Text style={[styles.statValue, { color: balance > 0 ? colors.success : balance < 0 ? colors.danger : colors.text }]}>
           {balance === 0 ? 'All settled' : `${balance > 0 ? `${name} owes you` : `You owe ${name}`} ${money(Math.abs(balance))}`}

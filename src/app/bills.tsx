@@ -12,7 +12,7 @@ import { canPayFrom } from '../logic/balances';
 import { toast } from '../components/Toast';
 import type { Bill, BillType, Frequency } from '../logic/types';
 import { useAllData, useAppData, useCurrencies, useMoney } from '../store/hooks';
-import { CurrencyPick } from '../components/CurrencyBits';
+import { CurrencyPick, CurrencySwitch } from '../components/CurrencyBits';
 import { storeCur } from '../logic/currencyView';
 import { useStore } from '../store/useStore';
 import { FreeSlotsUsed, freeLimitReached } from '../components/PremiumGate';
@@ -255,6 +255,7 @@ export default function Bills() {
 
   return (
     <Screen>
+      <CurrencySwitch />
       {bills.length ? (
         <Card gradient>
           <Row>

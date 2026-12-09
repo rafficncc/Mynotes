@@ -1,3 +1,4 @@
+import { CurrencySwitch } from '../components/CurrencyBits';
 import { parseNum } from '../logic/money';
 import { router } from 'expo-router';
 import { useState } from 'react';
@@ -8,7 +9,7 @@ import { toast } from '../components/Toast';
 import { Button, Card, Field, Icon, Row, Screen, styles } from '../components/ui';
 import { affordability, type Affordability } from '../logic/coach';
 import { addMonths, toISODate } from '../logic/dates';
-import { useAppData, useMoney } from '../store/hooks';
+import { useAppData, useCurrencies, useMoney } from '../store/hooks';
 import { useStore } from '../store/useStore';
 import { colors } from '../theme';
 
@@ -21,12 +22,15 @@ function Afford() {
   const { money } = useMoney();
   const [item, setItem] = useState('');
   const [price, setPrice] = useState('');
-  const [result, setResult] = useState<Affordability | null>(null);
+  const { view } = useCurrencies();
+  // Checked against the side being viewed; switching currency clears the verdict
+  const [checked, setChecked] = useState<string | null>(null);
   const p = parseNum(price) || 0;
+  const result: Affordability | null = checked === view && p > 0 ? affordability(data, p) : null;
   const name = item.trim() || 'it';
   const ready = result?.months ? addMonths(new Date(), result.months, 1).toLocaleDateString('en', { month: 'short', year: 'numeric' }) : '';
 
-  const check = () => setResult(p > 0 ? affordability(data, p) : null);
+  const check = () => setChecked(view);
   const makeGoal = () => {
     addGoal({ name: item.trim() || 'Big purchase', target: p, saved: 0, deadline: result?.months ? toISODate(addMonths(new Date(), result.months, 1)) : undefined });
     toast(`Goal “${item.trim() || 'Big purchase'}” created`);
@@ -35,6 +39,7 @@ function Afford() {
 
   return (
     <Screen>
+      <CurrencySwitch />
       <View style={{ borderRadius: 20, overflow: 'hidden' }}>
         <GradientBg id="affordbg" />
         <View pointerEvents="none" style={{ position: 'absolute', width: 200, height: 200, borderRadius: 100, backgroundColor: '#ffffff10', top: -80, right: -60 }} />
@@ -46,7 +51,7 @@ function Afford() {
 
       <Card style={{ gap: 10 }}>
         <Field label="What do you want to buy?" value={item} onChangeText={setItem} placeholder="e.g. New phone, sofa, holiday" />
-        <Field label="Price" value={price} onChangeText={(v) => { setPrice(v); setResult(null); }} keyboardType="decimal-pad" placeholder="0" />
+        <Field label="Price" value={price} onChangeText={(v) => { setPrice(v); setChecked(null); }} keyboardType="decimal-pad" placeholder="0" />
         <Button title="Check" icon="sparkles-outline" onPress={check} />
       </Card>
 

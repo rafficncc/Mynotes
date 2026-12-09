@@ -1,3 +1,4 @@
+import { CurrencySwitch } from '../components/CurrencyBits';
 import { router } from 'expo-router';
 import { useMemo, useState } from 'react';
 import { ScrollView, Text, useWindowDimensions, View } from 'react-native';
@@ -47,6 +48,7 @@ export default function Week() {
 
   return (
     <View style={{ flex: 1, backgroundColor: colors.bg, paddingVertical: 16, gap: 14 }}>
+      <View style={{ paddingHorizontal: 16 }}><CurrencySwitch /></View>
       <ScrollView
         horizontal
         style={{ flexGrow: 0 }}

@@ -1,3 +1,4 @@
+import { CurrencySwitch } from '../components/CurrencyBits';
 import { parseNum } from '../logic/money';
 import { useState, type ReactNode } from 'react';
 import { Text, View } from 'react-native';
@@ -48,7 +49,9 @@ export default function Prepay() {
   const [charges, setCharges] = useState('');
   const [chargeIn, setChargeIn] = useState<'amount' | 'percent'>('amount');
   const [date, setDate] = useState(toISODate(on));
-  const [fromId, setFromId] = useState(defaultPayAccount(data.accounts) ?? '');
+  const [pickedFrom, setFromId] = useState('');
+  // Follows the currency switch: a pick from the other side falls back to this side's main account
+  const fromId = data.accounts.some((a) => a.id === pickedFrom) ? pickedFrom : (defaultPayAccount(data.accounts) ?? '');
   const [choice, setChoice] = useState<'shorter' | 'lower'>('shorter');
 
   const pick = (k: string) => {
@@ -87,10 +90,11 @@ export default function Prepay() {
     setCharges('');
   };
 
-  if (!loans.length) return <Screen><Empty icon="document-text-outline" title="No loans yet" text="Add your loan under More → Accounts (and its EMI under More → EMIs) to plan a part payment." /></Screen>;
+  if (!loans.length) return <Screen><CurrencySwitch /><Empty icon="document-text-outline" title="No loans yet" text="Add your loan under More → Accounts (and its EMI under More → EMIs) to plan a part payment." /></Screen>;
 
   return (
     <Screen>
+      <CurrencySwitch />
       <Text style={styles.hint}>A part payment (prepayment) is extra money paid towards a loan on top of the EMI. It cuts the interest you pay.</Text>
 
       <Step n={1} title="Select the loan">
