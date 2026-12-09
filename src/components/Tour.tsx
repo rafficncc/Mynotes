@@ -64,7 +64,7 @@ export function Tour() {
   const switchTop = insets.top + 38;
 
   return (
-    <Modal transparent visible animationType="fade" onRequestClose={end}>
+    <Modal transparent visible animationType="fade" statusBarTranslucent navigationBarTranslucent onRequestClose={end}>
       <View style={{ flex: 1, backgroundColor: '#000000a6' }}>
         <View
           style={
