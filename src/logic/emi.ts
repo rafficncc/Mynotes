@@ -101,3 +101,29 @@ export function nextEmiDate(plan: EmiPlan, from: Date): Date | null {
   }
   return dates.find((d) => diffDays(d, from) >= 0) ?? null;
 }
+
+/** EMIs of `monthly` needed to clear `owed` at `annualRatePct`; Infinity when the EMI doesn't cover the interest. */
+export function monthsToClear(owed: number, monthly: number, annualRatePct: number): number {
+  if (owed <= 0) return 0;
+  const r = annualRatePct / 12 / 100;
+  if (r === 0) return Math.ceil(owed / monthly);
+  if (owed * r >= monthly) return Infinity;
+  return Math.ceil(-Math.log(1 - (owed * r) / monthly) / Math.log(1 + r) - 1e-9);
+}
+
+/** A loan entered from its agreement: EMIs dated before `on` count as paid; what's owed and left follows. */
+export function loanFromStart(monthly: number, annualRatePct: number, months: number, firstEmi: string, on: Date) {
+  const dates = instalmentDates({ startDate: firstEmi, totalMonths: months } as EmiPlan);
+  const done = dates.filter((d) => diffDays(d, on) < 0).length;
+  const left = months - done;
+  const owed = loanOutstanding(monthly, annualRatePct, left);
+  return {
+    done,
+    left,
+    owed,
+    interestLeft: Math.max(0, Math.round(monthly * left - owed)),
+    next: dates[done] ?? null,
+    end: dates[months - 1] ?? null,
+    lastPaid: done ? toISODate(dates[done - 1]) : undefined,
+  };
+}

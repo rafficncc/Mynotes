@@ -5,12 +5,12 @@ import { router, useLocalSearchParams } from 'expo-router';
 import { useState } from 'react';
 import { Switch, Text, View } from 'react-native';
 import { Pressable } from '../components/Tap';
-import { Button, Card, Chip, ChipRow, Field, Icon, Row, Screen, styles } from '../components/ui';
+import { Button, Card, Chip, ChipRow, Field, Icon, ProgressBar, Row, Screen, styles } from '../components/ui';
 import { ACCOUNT_GROUP_OF, ACCOUNT_GROUPS, ACCOUNT_TYPE_ICON, ACCOUNT_TYPE_LABEL, INVEST_OPTIONS, investOption, isLiability } from '../logic/balances';
 import { accountLimitReached, FREE_PER_CATEGORY, limitLabel } from '../logic/region';
 import { interestFreeDays } from '../logic/creditCard';
 import { addDays, addMonths, clampedDate, formatDate, parseDate, toISODate } from '../logic/dates';
-import { emiAmount, emiStatus, loanEmiOf, loanOutstanding } from '../logic/emi';
+import { emiAmount, emiStatus, loanEmiOf, loanFromStart, loanOutstanding, monthsToClear } from '../logic/emi';
 import { useBalances, useCurrencies } from '../store/hooks';
 import { CurrencyPick } from '../components/CurrencyBits';
 import { storeCur } from '../logic/currencyView';
@@ -65,6 +65,11 @@ export default function AccountForm() {
   const [emiLeft, setEmiLeft] = useState(emiInit ? String(emiInit.remaining) : '');
   const [emiNext, setEmiNext] = useState(emiInit?.next ? toISODate(emiInit.next) : toISODate(addMonths(new Date(), 1)));
   const [emiTouched, setEmiTouched] = useState(false);
+  // Loans can be entered as "what's left today" or from the agreement ("how it started")
+  const [loanMode, setLoanMode] = useState<'left' | 'start'>('left');
+  const [loanAmt, setLoanAmt] = useState(linkedEmi?.principal ? String(linkedEmi.principal) : '');
+  const [firstEmi, setFirstEmi] = useState(linkedEmi?.startDate ?? toISODate(new Date()));
+  const [tenure, setTenure] = useState(linkedEmi ? String(linkedEmi.totalMonths) : '');
   const touch = <T,>(set: (v: T) => void) => (v: T) => { setEmiTouched(true); set(v); };
   const [maturityDate, setMaturityDate] = useState(existing?.maturityDate ?? '');
   const [maturityAmount, setMaturityAmount] = useState(existing?.maturityAmount ? String(existing.maturityAmount) : '');
@@ -129,7 +134,22 @@ export default function AccountForm() {
     preview = `Buying on the day after your bill (e.g. ${best.toLocaleDateString('en', { day: 'numeric', month: 'short' })}) gives ${interestFreeDays(best, bd, dd)} interest-free days. Buying on the bill day gives only ${interestFreeDays(clampedDate(now.getFullYear(), now.getMonth(), bd), bd, dd)}.`;
   }
 
+  const startMode = type === 'loan' && emiOn && loanMode === 'start';
+  const started = (() => {
+    const p = parseNum(loanAmt) || 0;
+    const n = Math.trunc(parseNum(tenure)) || 0;
+    const rate = parseNum(interest) || 0;
+    const auto = p > 0 && n > 0 ? emiAmount(p, rate, n) : 0;
+    const monthly = parseNum(emiAmt) || auto;
+    return { p, n, rate, auto, monthly, s: n > 0 && monthly > 0 ? loanFromStart(monthly, rate, n, firstEmi, new Date()) : undefined };
+  })();
   const loanEmi = (() => {
+    if (startMode) {
+      const { rate, auto, monthly, s } = started;
+      const left = s?.left ?? 0;
+      const out = s?.owed ?? 0;
+      return { out, outAuto: out, rate, left, auto, monthly, total: monthly * left, interest: s?.interestLeft ?? 0 };
+    }
     const typed = parseNum(balance) || 0;
     const rate = parseNum(interest) || 0;
     const left = Math.trunc(parseNum(emiLeft)) || 0;
@@ -139,6 +159,15 @@ export default function AccountForm() {
     const outAuto = !typed && monthly > 0 && left > 0 ? loanOutstanding(monthly, rate, left) : 0;
     const out = typed || outAuto;
     return { out, outAuto, rate, left, auto, monthly, total: monthly * left, interest: Math.max(0, monthly * left - out) };
+  })();
+  // "What's left today": typed amount, EMI and EMIs left must agree at the rate given
+  const mismatch = (() => {
+    const typed = parseNum(balance) || 0;
+    const monthly = parseNum(emiAmt) || 0;
+    if (type !== 'loan' || !emiOn || startMode || !typed || !monthly || !loanEmi.left || !loanEmi.rate) return undefined;
+    const owe = loanOutstanding(monthly, loanEmi.rate, loanEmi.left);
+    if (Math.abs(owe - typed) <= typed * 0.03) return undefined;
+    return { owe, months: monthsToClear(typed, monthly, loanEmi.rate) };
   })();
   const save = () => {
     if (!name.trim()) return ask('Give the account a name');
@@ -150,7 +179,8 @@ export default function AccountForm() {
       );
     }
     if (isCard && (!bd || !dd)) return ask('Billing date needed', 'Enter the day of month your card statement is generated and the day the payment is due (1–31). You can find both on your card statement.');
-    const amt = parseNum(balance) || (type === 'loan' && emiOn ? loanEmi.outAuto : 0);
+    if (startMode && (!started.p || !started.n)) return ask('Loan details needed', 'Enter the loan amount and its tenure in months, from your loan agreement.');
+    const amt = startMode ? loanEmi.out : parseNum(balance) || (type === 'loan' && emiOn ? loanEmi.outAuto : 0);
     const payload = {
       name: name.trim(),
       type,
@@ -200,10 +230,16 @@ export default function AccountForm() {
         name: name.trim(),
         kind: 'loan_emi',
         accountId: id,
-        principal: amt,
         monthlyAmount: loanEmi.monthly,
-        totalMonths: loanEmi.left,
-        startDate: emiNext,
+        // From the agreement: the full schedule, with EMIs before today marked paid (a later marked payment is kept)
+        ...(startMode
+          ? {
+              principal: started.p,
+              totalMonths: started.n,
+              startDate: firstEmi,
+              lastPaid: [linkedEmi?.lastPaid, started.s?.lastPaid].filter(Boolean).sort().pop(),
+            }
+          : { principal: amt, totalMonths: loanEmi.left, startDate: emiNext }),
         interestRate: loanEmi.rate || undefined,
         remindDaysBefore: linkedEmi?.remindDaysBefore ?? 3,
         // New loan EMIs default to auto-debit from the main bank (a reminder; marked paid by hand)
@@ -309,7 +345,7 @@ export default function AccountForm() {
         </>
       ) : null}
 
-      {!(type === 'debit_card' && linkedBankId) ? (
+      {!(type === 'debit_card' && linkedBankId) && !startMode ? (
         <Field
           label={(isCard ? 'Current outstanding amount' : type === 'loan' ? 'Outstanding loan amount' : type === 'property' ? 'Current market value' : type === 'investment' ? 'Current value' : 'Current balance') + (cx.two ? ` (${cur})` : '')}
           value={balance}
@@ -366,6 +402,35 @@ export default function AccountForm() {
             {linkedEmi ? null : <Switch value={emiOn} onValueChange={setEmiOn} trackColor={{ true: colors.primary }} accessibilityLabel="EMI for this loan" />}
           </Row>
           {emiOn ? (
+            <ChipRow>
+              <Chip label="What’s left today" selected={loanMode === 'left'} onPress={() => touch(setLoanMode)('left')} />
+              <Chip label="How it started" selected={loanMode === 'start'} onPress={() => touch(setLoanMode)('start')} />
+            </ChipRow>
+          ) : null}
+          {startMode ? (
+            <>
+              <Text style={styles.hint}>From your loan agreement – the app works out the rest.</Text>
+              <Row style={{ alignItems: 'flex-start' }}>
+                <View style={{ flex: 1 }}><Field label={`Loan amount${cx.two ? ` (${cur})` : ''}`} value={loanAmt} onChangeText={touch(setLoanAmt)} keyboardType="decimal-pad" placeholder="e.g. 400000" /></View>
+                <View style={{ flex: 1 }}><Field label="Tenure (months)" value={tenure} onChangeText={touch(setTenure)} keyboardType="number-pad" placeholder="e.g. 48" /></View>
+              </Row>
+              <DateField label="First EMI date" value={firstEmi} onChange={touch(setFirstEmi)} quick={false} />
+              <Field label="Monthly EMI" value={emiAmt} onChangeText={touch(setEmiAmt)} keyboardType="decimal-pad" placeholder={started.auto ? String(Math.round(started.auto)) : 'e.g. 12500'} hint={!emiAmt && started.auto ? `Worked out: ${money(started.auto)} – type yours if different` : undefined} />
+              {started.s ? (
+                <View style={{ gap: 6, padding: 12, borderRadius: 12, backgroundColor: colors.successSoft }}>
+                  <Text style={[styles.itemTitle, { color: colors.success }]}>
+                    {started.s.done} of {started.n} paid · {money(started.s.owed)} left
+                  </Text>
+                  <ProgressBar value={started.s.done / started.n} color={colors.success} />
+                  <Text style={[styles.hint, { color: colors.success }]}>
+                    {started.s.left
+                      ? `${started.s.left} EMIs left · next ${formatDate(toISODate(started.s.next!))} · ends ${formatDate(toISODate(started.s.end!))}\nInterest still to pay: ${money(started.s.interestLeft)}`
+                      : 'All EMIs are paid – this loan is closed.'}
+                  </Text>
+                </View>
+              ) : null}
+            </>
+          ) : emiOn ? (
             <>
               <Row style={{ alignItems: 'flex-start' }}>
                 <View style={{ flex: 1 }}>
@@ -378,12 +443,28 @@ export default function AccountForm() {
               <DateField label="Next EMI date" value={emiNext} onChange={touch(setEmiNext)} quick={false} />
               {loanEmi.monthly > 0 && loanEmi.left > 0 ? (
                 <Text style={[styles.hint, { color: colors.success, fontWeight: '700' }]}>
-                  Ends {formatDate(toISODate(addMonths(parseDate(emiNext), loanEmi.left - 1)))} · {money(loanEmi.total)} to pay{loanEmi.out ? ` · ${money(loanEmi.interest)} interest` : ''}
+                  Ends {formatDate(toISODate(addMonths(parseDate(emiNext), loanEmi.left - 1)))} · {money(loanEmi.total)} to pay{loanEmi.out && !mismatch ? ` · ${money(loanEmi.interest)} interest` : ''}
                   {loanEmi.outAuto ? `\nStill owed now: ${money(loanEmi.outAuto)} (worked out, as the amount is empty)` : ''}
                 </Text>
               ) : (
                 <Text style={styles.hint}>Paying an EMI records the interest as an expense and the rest reduces this loan.</Text>
               )}
+              {mismatch ? (
+                <View style={{ gap: 8, padding: 12, borderRadius: 12, borderWidth: 1, borderColor: colors.warning, backgroundColor: colors.warningSoft }}>
+                  <Text style={[styles.hint, { color: colors.text }]}>
+                    <Text style={{ fontWeight: '800' }}>These don’t add up. </Text>
+                    {mismatch.months === Infinity
+                      ? `At ${loanEmi.rate}%, ${money(loanEmi.monthly)} a month doesn’t even cover the interest on ${money(parseNum(balance))}.`
+                      : `At ${loanEmi.rate}%, ${money(loanEmi.monthly)} a month clears ${money(parseNum(balance))} in ${mismatch.months} months, not ${loanEmi.left}.`}
+                    {` Or, with ${loanEmi.left} left, you owe about ${money(mismatch.owe)}. Check your bank app for one of them.`}
+                  </Text>
+                  <Row style={{ gap: 8, flexWrap: 'wrap' }}>
+                    {mismatch.months !== Infinity ? <Chip label={`Use ${mismatch.months} months`} onPress={() => touch(setEmiLeft)(String(mismatch.months))} /> : null}
+                    <Chip label={`Use ${money(mismatch.owe)}`} onPress={() => setBalance(String(mismatch.owe))} />
+                  </Row>
+                  <Text style={styles.hint}>Save still works – you decide.</Text>
+                </View>
+              ) : null}
             </>
           ) : null}
         </Card>
