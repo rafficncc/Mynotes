@@ -94,7 +94,7 @@ function Investments() {
                 const sips = [...(a.sipAmount && a.sipDay ? [{ name: a.name, amount: a.sipAmount, day: a.sipDay }] : []), ...(a.sips ?? [])];
                 return (
                   <View key={a.id}>
-                    <ListItem icon={o.icon} title={a.name} subtitle={detail(a)} right={money(balances[a.id] ?? 0)} onPress={() => router.push(`/account-form?id=${a.id}`)} />
+                    <ListItem icon={o.icon} title={a.name} subtitle={detail(a)} right={money(balances[a.id] ?? 0)} onPress={() => router.push(`/account?id=${a.id}`)} />
                     {sips.map((s, i) => (
                       <Row key={i} style={{ marginLeft: 50, paddingVertical: 3 }}>
                         <View style={{ width: 6, height: 6, borderRadius: 3, backgroundColor: colors.primary }} />
@@ -116,7 +116,7 @@ function Investments() {
         );
       })}
 
-      <Text style={[styles.hint, { textAlign: 'center' }]}>Update each value now and then by tapping it.</Text>
+      <Text style={[styles.hint, { textAlign: 'center' }]}>Tap one to see every entry; use Edit there to update its value.</Text>
       <Button title="Add an investment" icon="add" onPress={() => router.push('/account-form?type=investment')} />
     </Screen>
   );

@@ -4,7 +4,7 @@ import { Text, View } from 'react-native';
 import { GradientBg } from '../components/GradientBg';
 import { Pressable } from '../components/Tap';
 import { Card, Empty, Icon, ListItem, Row, Screen, Stat, styles } from '../components/ui';
-import { ACCOUNT_TYPE_LABEL, isLiability } from '../logic/balances';
+import { ACCOUNT_TYPE_LABEL, investOption, isLiability } from '../logic/balances';
 import { curOf } from '../logic/currencyView';
 import { formatDate } from '../logic/dates';
 import { accountStatement, monthSummary } from '../logic/statement';
@@ -47,6 +47,7 @@ export default function AccountStatement() {
 
   const money = (n: number) => fmt(n, curOf(acc, data.settings));
   const owes = isLiability(acc.type);
+  const invest = acc.type === 'investment' || acc.type === 'deposit' || acc.type === 'gold';
   // Cards and loans: what is owed after each entry
   const show = (bal: number) => (owes ? money(Math.max(0, -bal)) : money(bal));
   const lines = accountStatement(data.accounts, data.transactions, acc.id);
@@ -62,10 +63,11 @@ export default function AccountStatement() {
         <GradientBg id="accbg" colors={acc.emergency ? ['#0B5450', '#14918B'] : undefined} />
         <View style={{ padding: 16, gap: 2 }}>
           <Text style={{ color: '#ffffffb3', fontSize: 12 }}>
-            {owes ? 'Outstanding' : 'Balance today'} · {acc.emergency ? '🛟 Emergency fund' : ACCOUNT_TYPE_LABEL[acc.type]}
+            {owes ? 'Outstanding' : invest ? 'Value today' : 'Balance today'} · {acc.emergency ? '🛟 Emergency fund' : acc.type === 'investment' ? investOption(acc)?.label ?? ACCOUNT_TYPE_LABEL.investment : ACCOUNT_TYPE_LABEL[acc.type]}
           </Text>
           <Text style={{ color: '#fff', fontSize: 26, fontWeight: '900' }}>{show(now)}</Text>
           {acc.type === 'credit_card' && acc.creditLimit ? <Text style={{ color: '#ffffffcc', fontSize: 12 }}>{money(Math.max(0, acc.creditLimit + Math.min(0, now)))} available of {money(acc.creditLimit)}</Text> : null}
+          {invest ? <Text style={{ color: '#ffffffcc', fontSize: 12 }}>Update the value with Edit when it changes</Text> : null}
           {acc.emergency ? <Text style={{ color: '#ffffffcc', fontSize: 12 }}>Kept untouched · not in spendable money</Text> : null}
         </View>
       </View>
@@ -82,12 +84,12 @@ export default function AccountStatement() {
 
       <Card style={{ gap: 10 }}>
         <Row>
-          <Stat label={owes ? 'Owed at start' : 'Opening'} value={show(m.open)} />
-          <Stat label={owes ? 'Owed at end' : ym === thisMonth ? 'Closing (today)' : 'Closing'} value={show(m.close)} />
+          <Stat label={owes ? 'Owed at start' : invest ? 'Value at start' : 'Opening'} value={show(m.open)} />
+          <Stat label={owes ? 'Owed at end' : invest ? (ym === thisMonth ? 'Value now' : 'Value at end') : ym === thisMonth ? 'Closing (today)' : 'Closing'} value={show(m.close)} />
         </Row>
         <Row>
-          <Stat label="Money in" value={`+${money(m.moneyIn)}`} color={colors.success} />
-          <Stat label="Money out" value={`−${money(-m.moneyOut)}`} color={colors.danger} />
+          <Stat label={invest ? 'Put in' : 'Money in'} value={`+${money(m.moneyIn)}`} color={colors.success} />
+          <Stat label={invest ? 'Taken out' : 'Money out'} value={`−${money(-m.moneyOut)}`} color={colors.danger} />
         </Row>
       </Card>
 
@@ -108,7 +110,7 @@ export default function AccountStatement() {
                   subtitle={[t.type === 'transfer' ? t.note : c?.name, t.type !== 'transfer' && t.note && t.note !== title ? t.note : ''].filter(Boolean).join(' · ') || undefined}
                   right={`${l.delta >= 0 ? '+' : '−'}${money(Math.abs(l.delta))}`}
                   rightColor={l.delta >= 0 ? colors.success : colors.danger}
-                  rightSub={`${owes ? 'owed' : 'bal'} ${show(l.after)}`}
+                  rightSub={`${owes ? 'owed' : invest ? 'value' : 'bal'} ${show(l.after)}`}
                   onPress={() => router.push(`/add?id=${t.id}`)}
                 />
               </View>
@@ -120,7 +122,7 @@ export default function AccountStatement() {
           <Text style={[styles.hint, { textAlign: 'center' }]}>No entries in {MONTH(ym)}.</Text>
         </Card>
       )}
-      <Text style={[styles.hint, { textAlign: 'center' }]}>Tap an entry to edit it. Match it line by line with your bank app.</Text>
+      <Text style={[styles.hint, { textAlign: 'center' }]}>{invest ? 'Tap an entry to edit it. Value changes from Edit move all figures, not one entry.' : 'Tap an entry to edit it. Match it line by line with your bank app.'}</Text>
     </Screen>
   );
 }
