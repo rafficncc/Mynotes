@@ -48,8 +48,9 @@ describe('monthly plans (reminders, never recorded by themselves)', () => {
 
   it('done or skipped clears this month and the missed ones before it', () => {
     const d = base();
-    const r = planHandled(d, { kind: 'emergency' }, '2026-12-01');
-    expect(r.settings?.emergencyAuto?.last).toBe('2026-12-01');
+    // The older plan in settings moves onto the fund account
+    const r = planHandled(d, { kind: 'emergency', fundId: 'ef' }, '2026-12-01');
+    expect([r.account?.id, r.account?.patch.topUp?.last, 'emergencyAuto' in (r.settings ?? {}), r.settings?.emergencyAuto]).toEqual(['ef', '2026-12-01', true, undefined]);
     const s = planHandled(d, { kind: 'sip', fundId: 'mf', index: 1 }, '2026-12-25', true);
     expect(s.account?.patch.sips?.map((x) => [x.last, x.skipped])).toEqual([['2026-11-10', undefined], ['2026-12-25', '2026-12-25']]);
     expect(toISODate(planDue(1, '2026-12-01', on).date)).toBe('2027-01-01');
@@ -63,6 +64,12 @@ describe('monthly plans (reminders, never recorded by themselves)', () => {
     const rich = { ...d, transactions: spent, accounts: d.accounts.map((a) => (a.id === 'ef' ? { ...a, openingBalance: 130000 } : a)) };
     expect(plans(rich).map((a) => a.title)).not.toContain('Emergency fund top-up');
   });
+});
+
+it('keeps one top-up plan per emergency fund (one for each currency)', () => {
+  const d = base();
+  const two = { ...d, settings: { ...d.settings, emergencyAuto: undefined }, accounts: [...d.accounts.map((a) => (a.id === 'ef' ? { ...a, topUp: { amount: 1500, day: 1, fromId: 'bank', last: '2026-11-01' } } : a)), { id: 'ef2', name: 'SBI emergency', type: 'bank' as const, openingBalance: 0, emergency: true, currency: 'INR', topUp: { amount: 5000, day: 5, fromId: 'bank', last: '2026-11-05' }, createdAt: '' }] };
+  expect(monthlyPlans(two).filter((p) => p.ref.kind === 'emergency').map((p) => [p.toId, p.amount, p.day])).toEqual([['ef', 1500, 1], ['ef2', 5000, 5]]);
 });
 
 describe('goal savings reminders', () => {

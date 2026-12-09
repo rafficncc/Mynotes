@@ -12,9 +12,11 @@ import { Button, Card, Chip, ChipRow, Field, ListItem, Row, Screen, SectionTitle
 import { ACCOUNT_TYPE_ICON, canPayFrom } from '../logic/balances';
 import { toISODate } from '../logic/dates';
 import { safetyNet } from '../logic/insights';
+import { topUpOf } from '../logic/plans';
 import { notifyBalance, useAppData, useBalances, useMoney } from '../store/hooks';
 import { useStore } from '../store/useStore';
 import { colors } from '../theme';
+import type { Account } from '../logic/types';
 
 const TEAL: [string, string] = ['#0B5450', '#14918B'];
 
@@ -28,13 +30,18 @@ export default function Emergency() {
   const payers = data.accounts.filter((a) => !a.archived && canPayFrom(a) && a.type !== 'credit_card' && !(a.type === 'debit_card' && a.linkedBankId));
   const candidates = data.accounts.filter((a) => !a.archived && !a.emergency && ['bank', 'cash', 'wallet', 'deposit'].includes(a.type));
   const net = safetyNet(data).emergency;
-  const auto = data.settings.emergencyAuto;
   const [amount, setAmount] = useState('');
   const [fromId, setFromId] = useState(payers.find((a) => a.type === 'bank')?.id ?? payers[0]?.id ?? '');
   const [toId, setToId] = useState(funds[0]?.id ?? '');
   const [autoAmt, setAutoAmt] = useState('');
   const [autoDay, setAutoDay] = useState('1');
   const into = funds.find((f) => f.id === toId) ?? funds[0];
+  // One plan per fund, so the UAE and India funds each keep their own
+  const auto = into && topUpOf(into, data.settings);
+  const setPlan = (topUp?: Account['topUp']) => {
+    updateAccount(into!.id, { topUp });
+    if (data.settings.emergencyAuto?.toId === into!.id) updateSettings({ emergencyAuto: undefined });
+  };
   const left = Math.max(0, net.target - net.amount);
   const history = data.transactions
     .filter((t) => funds.some((f) => f.id === t.accountId || f.id === t.toAccountId))
@@ -55,7 +62,7 @@ export default function Emergency() {
     // Start next month (or this month if the day is still ahead), so nothing is back-filled today.
     const now = new Date();
     const last = now.getDate() >= day ? toISODate(new Date(now.getFullYear(), now.getMonth(), day)) : undefined;
-    updateSettings({ emergencyAuto: { amount: amt, day, fromId, toId: into.id, last } });
+    setPlan({ amount: amt, day, fromId, last });
     toast(`Reminder set: ${money(amt)} on day ${day} every month (on the Actions tab)`);
     setAutoAmt('');
   };
@@ -77,8 +84,14 @@ export default function Emergency() {
             <View style={{ flex: 1, gap: 2 }}>
               <Text style={{ color: '#ffffffb3', fontSize: 13 }}>Emergency fund</Text>
               <Text style={{ color: '#fff', fontSize: 26, fontWeight: '900' }}>{money(net.amount)}</Text>
-              <Text style={{ color: '#ffffffd9', fontSize: 13 }}>Target {money(net.target)} · {net.goal} months</Text>
-              <Text style={{ color: left ? '#FFD978' : '#7EE3B5', fontSize: 14, fontWeight: '800' }}>{left ? `${net.months.toFixed(1)} months covered · ${money(left)} to go` : 'Target reached. Well done!'}</Text>
+              {net.target ? (
+                <>
+                  <Text style={{ color: '#ffffffd9', fontSize: 13 }}>Target {money(net.target)} · {net.goal} months</Text>
+                  <Text style={{ color: left ? '#FFD978' : '#7EE3B5', fontSize: 14, fontWeight: '800' }}>{left ? `${net.months.toFixed(1)} months covered · ${money(left)} to go` : 'Target reached. Well done!'}</Text>
+                </>
+              ) : (
+                <Text style={{ color: '#ffffffd9', fontSize: 13 }}>The {net.goal}-month target appears once you record spending in this currency.</Text>
+              )}
             </View>
           </Row>
           {left && net.target ? <Text style={{ color: '#ffffffd9', fontSize: 12 }}>💡 Add {money(Math.ceil(left / 12 / 100) * 100)} a month to reach it in a year.</Text> : null}
@@ -136,7 +149,7 @@ export default function Emergency() {
             <Button title="Top up now" icon="arrow-down-circle-outline" onPress={topUp} />
           </Card>
 
-          <SectionTitle title="Monthly top-up plan" />
+          <SectionTitle title={funds.length > 1 ? `Monthly top-up plan · ${into.name}` : 'Monthly top-up plan'} />
           <Card style={{ gap: 10 }}>
             {auto ? (
               <>
@@ -144,8 +157,8 @@ export default function Emergency() {
                   <Stat label="Every month" value={money(auto.amount)} color={colors.success} />
                   <Stat label="On day" value={String(auto.day)} />
                 </Row>
-                <Text style={styles.hint}>From {data.accounts.find((a) => a.id === auto.fromId)?.name ?? 'your bank'} into {data.accounts.find((a) => a.id === auto.toId)?.name ?? 'the fund'}. A reminder comes on the Actions tab each month: mark it done once you’ve moved the money, or skip that month. Nothing is recorded by itself.</Text>
-                <Button title="Stop the monthly plan" variant="secondary" onPress={() => updateSettings({ emergencyAuto: undefined })} />
+                <Text style={styles.hint}>From {data.accounts.find((a) => a.id === auto.fromId)?.name ?? 'your bank'} into {into.name}. A reminder comes on the Actions tab each month: mark it done once you’ve moved the money, or skip that month. Nothing is recorded by itself.</Text>
+                <Button title="Stop the monthly plan" variant="secondary" onPress={() => setPlan(undefined)} />
               </>
             ) : (
               <>

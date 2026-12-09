@@ -1,10 +1,10 @@
 import { addMonths, clampedDate, parseDate, toISODate } from './dates';
 import { defaultPayAccount, monthlyDueDates } from './payments';
 import { safetyNet } from './safetyNet';
-import type { Account, AppData, Goal, Settings } from './types';
+import type { Account, AppData, Goal, Settings, TopUp } from './types';
 
 /** Monthly transfers you plan to make yourself: emergency fund top-ups, SIPs and goal savings. Nothing is recorded until you mark it done. */
-export type PlanRef = { kind: 'emergency' } | { kind: 'sip'; fundId: string; index: number } | { kind: 'goal'; goalId: string };
+export type PlanRef = { kind: 'emergency'; fundId: string } | { kind: 'sip'; fundId: string; index: number } | { kind: 'goal'; goalId: string };
 
 export interface MonthlyPlan {
   id: string;
@@ -23,14 +23,17 @@ export interface MonthlyPlan {
   icon: string;
 }
 
+/** A fund's monthly top-up. Older data kept a single plan in settings. */
+export const topUpOf = (a: Account, s: Settings): TopUp | undefined => a.topUp ?? (s.emergencyAuto?.toId === a.id ? s.emergencyAuto : undefined);
+
 export function monthlyPlans(data: AppData): MonthlyPlan[] {
   const out: MonthlyPlan[] = [];
-  const auto = data.settings.emergencyAuto;
-  const fund = data.accounts.find((a) => a.id === auto?.toId && !a.archived);
   const target = safetyNet(data).emergency;
   // Stops once the target is reached; starts again if the fund drops below it.
-  if (auto && fund && !(target.target > 0 && target.amount >= target.target)) {
-    out.push({ id: 'plan-ef', ref: { kind: 'emergency' }, title: 'Emergency fund top-up', amount: auto.amount, day: auto.day, last: auto.last, skipped: auto.skipped, fromId: auto.fromId, toId: fund.id, note: 'Emergency fund top-up', icon: 'shield-checkmark-outline' });
+  const full = target.target > 0 && target.amount >= target.target;
+  for (const fund of data.accounts) {
+    const t = !full && !fund.archived ? topUpOf(fund, data.settings) : undefined;
+    if (t) out.push({ id: `plan-ef-${fund.id}`, ref: { kind: 'emergency', fundId: fund.id }, title: 'Emergency fund top-up', amount: t.amount, day: t.day, last: t.last, skipped: t.skipped, fromId: t.fromId, toId: fund.id, note: 'Emergency fund top-up', icon: 'shield-checkmark-outline' });
   }
   const from = defaultPayAccount(data.accounts);
   const live = (id?: string) => (data.accounts.some((a) => a.id === id && !a.archived) ? id : undefined);
@@ -71,7 +74,13 @@ export function planHandled(data: AppData, ref: PlanRef, dueIso: string, skip = 
     const g = data.goals.find((x) => x.id === ref.goalId);
     return g ? { goal: { id: g.id, patch: { lastAuto: dueIso, autoSkipped: skip ? dueIso : undefined, ...(skip ? {} : { saved: Math.min(g.target, g.saved + amount) }) } } } : {};
   }
-  if (ref.kind === 'emergency') return data.settings.emergencyAuto ? { settings: { emergencyAuto: { ...data.settings.emergencyAuto, last: dueIso, skipped: skip ? dueIso : undefined } } } : {};
+  if (ref.kind === 'emergency') {
+    const f = data.accounts.find((a) => a.id === ref.fundId);
+    const t = f && topUpOf(f, data.settings);
+    if (!f || !t) return {};
+    const topUp = { amount: t.amount, day: t.day, fromId: t.fromId, last: dueIso, skipped: skip ? dueIso : undefined };
+    return { account: { id: f.id, patch: { topUp } }, ...(f.topUp ? {} : { settings: { emergencyAuto: undefined } }) };
+  }
   const fund = data.accounts.find((a) => a.id === ref.fundId);
   if (!fund) return {};
   // shortcut: the older single SIP can't remember a skip (shows as done); it becomes a SIP list when the account is edited.

@@ -29,6 +29,14 @@ export interface Sip {
 
 export type AccountGroup = 'savings' | 'investment' | 'credit' | 'loan' | 'real_estate' | 'other';
 
+export interface TopUp {
+  amount: number;
+  day: number;
+  fromId: string;
+  last?: string;
+  skipped?: string;
+}
+
 export interface Account {
   id: string;
   name: string;
@@ -102,6 +110,8 @@ export interface Account {
   goldGrams?: number;
   /** Set aside as the family emergency fund: kept out of spendable money and payment choices. */
   emergency?: boolean;
+  /** Emergency fund: its own monthly top-up reminder (one per fund, so each currency has its own). */
+  topUp?: TopUp;
   /** Credit cards: reward points balance and value of one point */
   rewardPoints?: number;
   pointValue?: number;
@@ -478,7 +488,7 @@ export interface Settings {
   vaultCopies?: { at: string; with: string }[];
   /** Emergency fund target in months of expenses (default 6). */
   emergencyMonths?: number;
-  /** Automatic monthly top-up of the emergency fund. */
+  /** Older single top-up plan; moves onto the fund account (`topUp`) the first time it is used. */
   /** Premium: back up to Google Drive once a day automatically */
   autoBackup?: boolean;
   firstName?: string;
@@ -501,7 +511,7 @@ export interface Settings {
   trialEndsAt?: string;
   /** Monthly summary notification at the start of each cycle (on unless turned off) */
   monthlySummary?: boolean;
-  emergencyAuto?: { amount: number; day: number; fromId: string; toId: string; last?: string; skipped?: string };
+  emergencyAuto?: TopUp & { toId: string };
   /** Hour of day (0–23) for bill and document reminders. Default 9. */
   reminderHour?: number;
   /** Free-plan monthly counters for scans and voice entries. */

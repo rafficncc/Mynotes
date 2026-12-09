@@ -110,7 +110,7 @@ export function buildDemoData(on: Date = new Date()): AppData {
     { id: 'bank', name: 'Salary account', type: 'bank', openingBalance: 60000, logo: { bank: 'hdfc' }, createdAt: now },
     { id: 'debit', name: 'Salary debit card', type: 'debit_card', openingBalance: 0, linkedBankId: 'bank', logo: { bank: 'hdfc' }, createdAt: now },
     { id: 'upi', name: 'UPI wallet', type: 'wallet', openingBalance: 15000, logo: { bank: 'phonepe' }, createdAt: now },
-    { id: 'efund', name: 'Emergency fund – savings', type: 'bank', openingBalance: 180000, emergency: true, logo: { bank: 'sbi' }, createdAt: now },
+    { id: 'efund', name: 'Emergency fund – savings', type: 'bank', openingBalance: 180000, emergency: true, topUp: { amount: 5000, day: 1, fromId: 'bank', last: toISODate(clampedDate(on.getFullYear(), on.getMonth() - 2, 1)) }, logo: { bank: 'sbi' }, createdAt: now },
     { id: 'hdfc', name: 'Rewards Card', type: 'credit_card', openingBalance: 0, creditLimit: 150000, billingDay: 5, dueDay: 25, rewardRate: 1.5, logo: { bank: 'hdfc' }, rewardPoints: 4200, pointValue: 0.25, cardNetwork: 'visa', cardFinish: 'black', createdAt: now },
     { id: 'sbi', name: 'Shopping Card', type: 'credit_card', openingBalance: 0, creditLimit: 60000, billingDay: 18, dueDay: 7, rewardRate: 1, logo: { bank: 'sbi' }, cardNetwork: 'mastercard', cardFinish: 'sapphire', createdAt: now },
     {
@@ -222,7 +222,7 @@ export function buildDemoData(on: Date = new Date()): AppData {
       { id: 'd4', type: 'aadhaar', name: 'Aadhaar', memberId: 'kid1', remindDaysBefore: 30, notes: 'Biometric update due at age 15' },
     ],
     // Web preview only (set in the preview build script): explore the demo with Premium on.
-    settings: { ...DEFAULT_SETTINGS, premium: process.env.EXPO_PUBLIC_PREVIEW_PREMIUM === '1', onboarded: true, currentMemberId: 'me', vaultNA: ['crypto', 'pension', 'accident'], vaultShared: { at: addDays(on, -215).toISOString(), with: 'Priya (wife)' }, emergencyAuto: { amount: 5000, day: 1, fromId: 'bank', toId: 'efund', last: toISODate(clampedDate(on.getFullYear(), on.getMonth() - 2, 1)) } },
+    settings: { ...DEFAULT_SETTINGS, premium: process.env.EXPO_PUBLIC_PREVIEW_PREMIUM === '1', onboarded: true, currentMemberId: 'me', vaultNA: ['crypto', 'pension', 'accident'], vaultShared: { at: addDays(on, -215).toISOString(), with: 'Priya (wife)' } },
   };
 }
 
@@ -246,7 +246,7 @@ const nice = (v: number) => (Math.abs(v) >= 1000 ? Math.round(v / 10) * 10 : Mat
 // Everyday names that only make sense in India, for a family living elsewhere
 const ABROAD_NAMES: Record<string, string> = { 'Electricity board': 'Electricity & water', 'Kirana Corner': 'Corner grocery', 'Apollo Pharmacy': 'Pharmacy', 'Traffic challan': 'Traffic fine', 'UPI wallet': 'Digital wallet', 'Zerodha shares': 'Share trading account' };
 // Two countries: these sit on the home side (savings and loans back home), the rest is daily life where you live
-const HOME_SIDE = new Set(['mf', 'ppf', 'epf', 'flat', 'nre', 'hloan']);
+const HOME_SIDE = new Set(['mf', 'ppf', 'epf', 'flat', 'nre', 'hloan', 'efund2']);
 const HOME_POLICIES = new Set(['pol-term', 'pol-life']);
 const MAIN_VAULT = new Set(['v6', 'v21', 'v22', 'v27']);
 
@@ -275,6 +275,7 @@ export function demoFor(on: Date, main = 'INR', home?: string, fx?: number): App
     accounts = [
       ...accounts,
       { id: 'nre', name: home === 'INR' ? 'NRE account' : 'Savings back home', type: 'bank', openingBalance: 380000, ...(home === 'INR' ? { logo: { bank: 'sbi' } } : {}), createdAt: now },
+      { id: 'efund2', name: home === 'INR' ? 'SBI savings – emergency' : 'Emergency fund back home', type: 'bank', openingBalance: 150000, emergency: true, topUp: { amount: 5000, day: 5, fromId: 'nre', last: toISODate(clampedDate(on.getFullYear(), on.getMonth() - 1, 5)) }, ...(home === 'INR' ? { logo: { bank: 'sbi' } } : {}), createdAt: now },
       { id: 'hloan', name: 'Home loan', type: 'loan', openingBalance: -loan.owed, interestRate: 8.5, createdAt: now },
     ];
     emis = [...emis, { id: 'emi-home', name: 'Home loan', kind: 'loan_emi', accountId: 'hloan', principal: 2500000, monthlyAmount: monthly, totalMonths: 180, startDate: start, interestRate: 8.5, remindDaysBefore: 3, lastPaid: loan.lastPaid }];
@@ -292,6 +293,7 @@ export function demoFor(on: Date, main = 'INR', home?: string, fx?: number): App
     invested: a.invested && nice(a.invested * k(a.id)),
     employeeShare: a.employeeShare && nice(a.employeeShare * k(a.id)),
     employerShare: a.employerShare && nice(a.employerShare * k(a.id)),
+    topUp: a.topUp && { ...a.topUp, amount: nice(a.topUp.amount * k(a.id)) },
     sips: a.sips?.map((x) => ({ ...x, amount: nice(x.amount * k(a.id)) })),
     property: a.property && { ...a.property, purchasePrice: a.property.purchasePrice && nice(a.property.purchasePrice * k(a.id)) },
   }));
@@ -337,7 +339,6 @@ export function demoFor(on: Date, main = 'INR', home?: string, fx?: number): App
         : { ...v, value: v.value && nice(v.value * (vaultHome(v) ? kH : kM)), currency: v.value && vaultHome(v) ? home : undefined },
     ),
     challenges: d.challenges.map((c) => ({ ...c, amount: c.amount && nice(c.amount * kM) })),
-    settings: { ...d.settings, emergencyAuto: d.settings.emergencyAuto && { ...d.settings.emergencyAuto, amount: nice(d.settings.emergencyAuto.amount * kM) } },
   };
 }
 
