@@ -260,6 +260,8 @@ export default function AddTransaction() {
       note: note.trim() || undefined,
       item: type === 'expense' ? item.trim() || undefined : undefined,
       quantity: existing?.quantity,
+      // Paid from Actions (Pay & record): linked so Undo there can remove it
+      ...(!existing && (policy || bill || emi) ? { paidFor: policy ? `policy:${policy.id}` : bill ? bill.id : `emi:${emi!.id}`, prevPaid: (policy ?? bill ?? emi)!.lastPaid ?? '' } : {}),
     };
     const txnId = existing ? existing.id : store.addTransaction(payload);
     if (existing) store.updateTransaction(existing.id, payload);

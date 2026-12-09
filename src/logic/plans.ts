@@ -59,13 +59,23 @@ export function planDue(day: number, last: string | undefined, on: Date): { date
   return { date: last ? addMonths(parseDate(last), 1, day) : clampedDate(on.getFullYear(), on.getMonth(), day), missed: 0 };
 }
 
-/** Puts a SIP month back to due (Undo after Mark done or Skip). The caller removes any transfer recorded for it. */
-export function planUndo(data: AppData, ref: PlanRef, dueIso: string): { account?: { id: string; patch: Partial<Account> } } {
-  if (ref.kind !== 'sip') return {};
-  const fund = data.accounts.find((a) => a.id === ref.fundId);
-  if (!fund) return {};
+/** Puts a plan's month back to due (Undo after Mark done or Skip). The caller removes any transfer recorded for it.
+ * `added`: what Mark done added to a goal's saved amount (0 for a skip). */
+export function planUndo(data: AppData, ref: PlanRef, dueIso: string, added = 0): { settings?: Partial<Settings>; account?: { id: string; patch: Partial<Account> }; goal?: { id: string; patch: Partial<Goal> } } {
   const due = parseDate(dueIso);
   const prev = toISODate(addMonths(due, -1, due.getDate()));
+  if (ref.kind === 'goal') {
+    const g = data.goals.find((x) => x.id === ref.goalId);
+    return g ? { goal: { id: g.id, patch: { lastAuto: prev, autoSkipped: undefined, saved: Math.max(0, g.saved - added) } } } : {};
+  }
+  if (ref.kind === 'emergency') {
+    const f = data.accounts.find((a) => a.id === ref.fundId);
+    const t = f && topUpOf(f, data.settings);
+    if (!f || !t) return {};
+    return { account: { id: f.id, patch: { topUp: { amount: t.amount, day: t.day, fromId: t.fromId, last: prev } } }, ...(f.topUp ? {} : { settings: { emergencyAuto: undefined } }) };
+  }
+  const fund = data.accounts.find((a) => a.id === ref.fundId);
+  if (!fund) return {};
   if (ref.index < 0) return { account: { id: fund.id, patch: { sipLast: prev } } };
   return { account: { id: fund.id, patch: { sips: (fund.sips ?? []).map((s, i) => (i === ref.index ? { ...s, last: prev, skipped: undefined } : s)) } } };
 }

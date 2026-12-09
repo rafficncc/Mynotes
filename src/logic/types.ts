@@ -133,6 +133,10 @@ export interface Transaction {
   id: string;
   /** Recorded by "Mark done" on a monthly plan: `<plan id>@<due date>`, so Undo can remove it. */
   planKey?: string;
+  /** Recorded for a bill (its id, `policy:<id>`) or `emi:<id>` from Actions or Pay & record, so Undo finds it. */
+  paidFor?: string;
+  /** That bill's or EMI's "last paid" before this payment ('' = never), restored by Undo. */
+  prevPaid?: string;
   type: TxnType;
   amount: number;
   /** Local date, YYYY-MM-DD */

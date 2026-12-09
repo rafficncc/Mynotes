@@ -19,6 +19,7 @@ import { colors, isDark } from '../../theme';
 import { CountUp, Pop, smoothLayout } from '../../components/Motion';
 import { PlanConfirm } from '../../components/PlanConfirm';
 import { planHandled, planUndo } from '../../logic/plans';
+import { lastPaidBefore, paidKey, paidTxns } from '../../logic/undo';
 
 const SECTIONS: { key: ActionStatus; title: string; color: string; bg: string }[] = [
   { key: 'overdue', title: t('Overdue'), color: colors.danger, bg: colors.dangerSoft },
@@ -106,19 +107,46 @@ export default function Actions() {
       else toast(`${money(amount)} added to the goal`);
     });
   };
-  // Undo a SIP marked done or skipped: back to due, and the transfer Mark done recorded is removed.
-  const undoPlan = (a: ActionItem) => {
-    const key = `${a.plan!.id}@${toISODate(a.date)}`;
-    const recorded = data.transactions.filter((x) => x.planKey === key);
-    ask(`Undo ${a.title.replace(/^SIP · /, '')} for ${formatShortDate(a.date)}?`, recorded.length ? `The ${money(recorded.reduce((s, x) => s + x.amount, 0))} transfer recorded for it is removed, and it shows as due again.` : 'It shows as due again. Nothing was recorded for it.', [
+  // Undo anything marked done (or skipped): what it recorded goes to the Recycle bin and it shows as due again.
+  const undoDone = (a: ActionItem) => {
+    const recorded = paidTxns(data, a);
+    const total = recorded.reduce((s, x) => s + x.amount, 0);
+    const main = recorded.find((x) => !x.interestOf);
+    const from = main && data.accounts.find((x) => x.id === main.accountId)?.name;
+    const skipped = a.handled === 'skipped';
+    const name = a.title.replace(/^SIP · /, '');
+    const goalOnly = a.plan?.ref.kind === 'goal' && !a.plan.toId;
+    const body = skipped
+      ? 'It shows as due again.'
+      : recorded.length
+        ? `The ${money(total)} payment${from ? ` from ${from}` : ''} goes to the Recycle bin (you can restore it for 30 days). ${name} shows as due again.`
+        : goalOnly
+          ? `${money(a.amount ?? 0)} comes off the goal’s saved amount and it shows as due again.`
+          : a.plan
+            ? 'It shows as due again. Nothing was recorded for it.'
+            : `${name} shows as due again. This was marked before payments were linked, so if you recorded a ${money(a.amount ?? 0)} payment on ${formatShortDate(a.date)}, delete it in Transactions.`;
+    ask(`Undo ${name} ${skipped ? 'skipped' : a.kind === 'plan' ? 'done' : 'paid'} on ${formatShortDate(a.date)}?`, body, [
       { text: 'Cancel', style: 'cancel' },
       {
         text: 'Undo',
+        style: 'destructive',
         onPress: () => {
           smoothLayout();
           recorded.forEach((x) => deleteTransaction(x.id));
-          const r = planUndo(data, a.plan!.ref, toISODate(a.date));
-          if (r.account) updateAccount(r.account.id, r.account.patch);
+          if (a.plan) {
+            const r = planUndo(data, a.plan.ref, toISODate(a.date), skipped ? 0 : main?.amount ?? a.amount ?? 0);
+            if (r.goal) updateGoal(r.goal.id, r.goal.patch);
+            if (r.settings) updateSettings(r.settings);
+            if (r.account) updateAccount(r.account.id, r.account.patch);
+            return;
+          }
+          const lastPaid = lastPaidBefore(a, recorded);
+          const policy = a.billId?.startsWith('policy:') ? data.policies.find((x) => x.id === a.billId!.slice(7)) : undefined;
+          const bill = data.bills.find((x) => x.id === a.billId);
+          const emi = data.emis.find((x) => x.id === a.emiId);
+          if (policy) saveItem('policies', { ...policy, lastPaid });
+          else if (bill) saveBill({ ...bill, lastPaid });
+          else if (emi) saveEmi({ ...emi, lastPaid });
         },
       },
     ]);
@@ -133,6 +161,7 @@ export default function Actions() {
     let txn: Parameters<typeof addTransaction>[0] | null = null;
     let interest = 0;
     let name = '';
+    let prevPaid: string | undefined;
     let markPaid = () => {};
     if (a.kind === 'bill' && a.billId?.startsWith('policy:')) {
       const p = data.policies.find((x) => x.id === a.billId!.slice(7));
@@ -140,18 +169,21 @@ export default function Actions() {
       markPaid = () => saveItem('policies', { ...p, lastPaid: today });
       name = `${p.name} premium`;
       txn = premiumPayment(p, data.accounts, today);
+      prevPaid = p.lastPaid;
     } else if (a.kind === 'bill' && a.billId) {
       const b = data.bills.find((x) => x.id === a.billId);
       if (!b) return;
       markPaid = () => saveBill({ ...b, lastPaid: today });
       name = b.name;
       txn = billPayment(b, data.accounts, today);
+      prevPaid = b.lastPaid;
     } else if (a.kind === 'emi' && a.emiId) {
       const e = data.emis.find((x) => x.id === a.emiId);
       if (!e) return;
       markPaid = () => saveEmi({ ...e, lastPaid: today });
       name = `${e.name} EMI`;
       txn = emiPayment(e, data.accounts, today);
+      prevPaid = e.lastPaid;
       // Loan EMI: only the principal reduces the loan; the interest part is an expense.
       if (txn?.type === 'transfer') interest = emiInterest(e, data.accounts, balances, txn.amount);
     }
@@ -168,7 +200,7 @@ export default function Actions() {
       celebrate(a.id, () => {
         markPaid();
         // One EMI entry: the interest is kept inside it as a linked expense
-        recordEmiPayment(addTransaction, { ...txn!, accountId }, interest, name);
+        recordEmiPayment(addTransaction, { ...txn!, accountId, paidFor: paidKey(a), prevPaid: prevPaid ?? '' }, interest, name);
         notifyBalance(accountId, `${name} paid`);
       });
     if (charged) return record(txn.accountId);
@@ -331,7 +363,7 @@ export default function Actions() {
                           <View style={{ height: 5, width: `${Math.round((kids.filter((k) => k.handled).length / kids.length) * 100)}%`, backgroundColor: colors.success }} />
                         </View>
                       ) : null}
-                      {open[a.id] ? kids.map((k) => <PlanChildRow key={k.id} item={k} money={money} paying={paying === k.id} onDone={() => setConfirming(k)} onSkip={() => skipPlan(k)} onUndo={() => undoPlan(k)} />) : null}
+                      {open[a.id] ? kids.map((k) => <PlanChildRow key={k.id} item={k} money={money} paying={paying === k.id} onDone={() => setConfirming(k)} onSkip={() => skipPlan(k)} onUndo={() => undoDone(k)} />) : null}
                       {open[a.id] && a.auto ? (
                         <View style={{ flexDirection: 'row', gap: 6, alignItems: 'center', backgroundColor: colors.primarySoft, borderRadius: 12, paddingVertical: 7, paddingHorizontal: 10 }}>
                           <Icon name="repeat" size={15} color={colors.primary} />
@@ -351,10 +383,22 @@ export default function Actions() {
                       </Text>
                     </View>
                   ) : null}
-                  {!kids && done && a.plan?.ref.kind === 'sip' ? (
-                    <Pressable onPress={() => undoPlan(a)} hitSlop={8} accessibilityRole="button" style={{ alignSelf: 'flex-start' }}>
-                      <Text style={{ color: colors.primary, fontWeight: '700', fontSize: 13, textDecorationLine: 'underline' }}>Undo</Text>
-                    </Pressable>
+                  {!kids && done && (a.kind === 'plan' || a.kind === 'bill' || a.kind === 'emi') ? (
+                    <Row style={{ gap: 8 }}>
+                      <Pressable onPress={() => undoDone(a)} accessibilityRole="button" accessibilityLabel={`Undo ${a.title}`} style={{ flex: 1, flexDirection: 'row', gap: 6, alignItems: 'center', justifyContent: 'center', backgroundColor: colors.warningSoft, borderRadius: 12, paddingVertical: 7 }}>
+                        <Icon name="arrow-undo-outline" size={15} color={colors.warning} />
+                        <Text style={{ color: colors.warning, fontWeight: '800', fontSize: 13 }}>{t('Undo')}</Text>
+                      </Pressable>
+                      {(() => {
+                        const paid = a.handled === 'skipped' ? undefined : paidTxns(data, a).find((x) => !x.interestOf);
+                        return paid ? (
+                          <Pressable onPress={() => router.push(`/add?id=${paid.id}`)} accessibilityRole="button" accessibilityLabel={`Edit payment for ${a.title}`} style={{ flex: 1, flexDirection: 'row', gap: 6, alignItems: 'center', justifyContent: 'center', backgroundColor: colors.primarySoft, borderRadius: 12, paddingVertical: 7 }}>
+                            <Icon name="create-outline" size={15} color={colors.primary} />
+                            <Text style={{ color: colors.primary, fontWeight: '800', fontSize: 13 }}>{t('Edit payment')}</Text>
+                          </Pressable>
+                        ) : null;
+                      })()}
+                    </Row>
                   ) : null}
                   {kids ? null : !done && a.kind === 'plan' ? (
                     <Row style={{ gap: 8 }}>
