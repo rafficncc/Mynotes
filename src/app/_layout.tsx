@@ -13,7 +13,7 @@ import { BadgeCelebration } from '../components/BadgeCelebration';
 import { dueCardEmiSpends } from '../logic/payments';
 import { deletePhoto } from '../services/billPhotos';
 import { syncReminders } from '../services/notifications';
-import { useAppData, useMoney } from '../store/hooks';
+import { useAllData, useCurrencies } from '../store/hooks';
 import { useHydrated } from '../store/useHydrated';
 import { useStore } from '../store/useStore';
 import { REVIEW_MIN_TXNS } from '../logic/reviewAsk';
@@ -82,8 +82,8 @@ function ReviewTrigger() {
 }
 
 function ReminderSync() {
-  const data = useAppData();
-  const { money } = useMoney();
+  const data = useAllData();
+  const { fmt } = useCurrencies();
   const hydrated = useHydrated();
   const timer = useRef<ReturnType<typeof setTimeout> | null>(null);
   useEffect(() => {
@@ -97,12 +97,12 @@ function ReminderSync() {
     // During a demo the real reminders stay as they were; sample bills never notify.
     if (data.demo) return;
     timer.current = setTimeout(() => {
-      syncReminders(data, money).catch(() => undefined);
+      syncReminders(data, fmt).catch(() => undefined);
     }, 1500);
     return () => {
       if (timer.current) clearTimeout(timer.current);
     };
-  }, [hydrated, data.bills, data.emis, data.documents, data.accounts, data.transactions, data.settings.notificationsEnabled, data.settings.weeklySummary, data.settings.dailyReminder, data.settings.dailyReminderHour, data.settings.reminderHour, data.policies, data.vehicles, data.demo]); // eslint-disable-line react-hooks/exhaustive-deps
+  }, [hydrated, data.bills, data.emis, data.documents, data.accounts, data.transactions, data.settings.notificationsEnabled, data.settings.weeklySummary, data.settings.dailyReminder, data.settings.dailyReminderHour, data.settings.reminderHour, data.settings.homeCurrency, data.policies, data.vehicles, data.demo]); // eslint-disable-line react-hooks/exhaustive-deps
   return null;
 }
 

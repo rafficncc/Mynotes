@@ -2,6 +2,7 @@ import { computeBalances } from './balances';
 import { formatMoney } from './money';
 import { personBalances } from './money2';
 import { currencyInfo } from './region';
+import { curOf, viewCodes, viewFor } from './currencyView';
 import type { AppData, VaultEntry } from './types';
 
 type Extra = { key: string; label: string; placeholder?: string };
@@ -80,6 +81,8 @@ export interface AutoItem {
   value?: number;
   nominee?: string;
   extra?: Record<string, string>;
+  /** Two-currency users: set when the item is in the home-country currency */
+  currency?: string;
 }
 
 const POLICY_SECTION: Record<string, string> = { term: 'term', life: 'life', health: 'health', vehicle: 'accident', home: 'accident', travel: 'accident', other: 'accident' };
@@ -87,19 +90,24 @@ const POLICY_SECTION: Record<string, string> = { term: 'term', life: 'life', hea
 export function autoItems(data: AppData): AutoItem[] {
   const bal = computeBalances(data.accounts, data.transactions);
   const out: AutoItem[] = [];
+  const cur = (x: { currency?: string }) => (curOf(x, data.settings) === data.settings.currencyCode ? undefined : curOf(x, data.settings));
   const bySection: Record<string, string> = { bank: 'bank', wallet: 'bank', cash: 'cash', deposit: 'deposit', investment: 'mutual_fund', gold: 'gold', property: 'property', credit_card: 'credit_card', loan: 'loan' };
   for (const a of data.accounts) {
     const section = bySection[a.type];
     if (!section || a.archived) continue;
     const owed = a.type === 'credit_card' || a.type === 'loan';
     const extra: Record<string, string> | undefined = a.goldGrams ? { grams: String(a.goldGrams) } : a.property?.address ? { address: a.property.address } : undefined;
-    out.push({ linkedId: a.id, section, title: a.name, value: Math.round(owed ? Math.max(0, -(bal[a.id] ?? 0)) : bal[a.id] ?? 0), extra });
+    out.push({ linkedId: a.id, section, title: a.name, value: Math.round(owed ? Math.max(0, -(bal[a.id] ?? 0)) : bal[a.id] ?? 0), extra, currency: cur(a) });
   }
-  for (const p of data.policies) out.push({ linkedId: p.id, section: POLICY_SECTION[p.type] ?? 'accident', title: `${p.name}${p.insurer ? ` (${p.insurer})` : ''}`, value: p.sumAssured, nominee: p.nominee, extra: p.policyNo ? { policyNo: p.policyNo } : undefined });
+  for (const p of data.policies) out.push({ linkedId: p.id, section: POLICY_SECTION[p.type] ?? 'accident', title: `${p.name}${p.insurer ? ` (${p.insurer})` : ''}`, value: p.sumAssured, nominee: p.nominee, extra: p.policyNo ? { policyNo: p.policyNo } : undefined, currency: cur(p) });
   for (const v of data.vehicles) out.push({ linkedId: v.id, section: 'vehicle', title: v.name, extra: v.regNo ? { regNo: v.regNo } : undefined });
   for (const d of data.documents) out.push({ linkedId: d.id, section: 'id_docs', title: d.name });
-  for (const p of personBalances(data.transactions)) {
-    if (p.balance) out.push({ linkedId: `person:${p.person}`, section: p.balance > 0 ? 'lent' : 'borrowed', title: p.person, value: Math.abs(p.balance) });
+  // Money lent or borrowed, per currency (the main one keeps its old link id)
+  for (const code of viewCodes(data.settings)) {
+    const home = code !== data.settings.currencyCode;
+    for (const p of personBalances(viewFor(data, code).transactions)) {
+      if (p.balance) out.push({ linkedId: `person:${p.person}${home ? `@${code}` : ''}`, section: p.balance > 0 ? 'lent' : 'borrowed', title: p.person, value: Math.abs(p.balance), currency: home ? code : undefined });
+    }
   }
   return out;
 }
@@ -129,7 +137,7 @@ export function vaultRows(data: AppData): VaultRow[] {
   const linked = new Map(data.vault.filter((e) => e.linkedId).map((e) => [e.linkedId!, e]));
   const rows: VaultRow[] = autoItems(data).map((a) => {
     const e = linked.get(a.linkedId);
-    return { key: a.linkedId, section: a.section, title: a.title, auto: a, entry: e, nominee: e?.nominee || a.nominee, value: e?.value ?? a.value, extra: { ...a.extra, ...e?.extra } };
+    return { key: a.linkedId, section: a.section, title: a.title, auto: a, entry: e, nominee: e?.nominee || a.nominee, value: e?.value ?? a.value, currency: a.currency, extra: { ...a.extra, ...e?.extra } };
   });
   const autoIds = new Set(rows.map((r) => r.key));
   const cats = allCategories(data);

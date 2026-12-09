@@ -7,6 +7,7 @@ import { Pressable } from '../components/Tap';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { PlanPicker } from '../components/PlanPicker';
 import { SetupSteps } from '../components/SetupSteps';
+import { HomeCurrencyPicker } from '../components/CurrencyBits';
 import { Button, Card, Chip, ChipRow, Field, Icon, ProgressBar, Row, Screen, styles } from '../components/ui';
 import { GradientBg } from '../components/GradientBg';
 import { CURRENCIES, currencyInfo } from '../logic/region';
@@ -163,7 +164,7 @@ export default function Welcome() {
 
         {step === 'currency' ? (
           <Card style={{ gap: 12 }}>
-            {title('cash', 'Your home currency', 'All amounts are shown in this currency. You can change it later in Settings.')}
+            {title('cash', 'Which currency do you earn and spend in?', 'Your everyday money: salary, spending and budgets. You can change it later in Settings.')}
             <Text style={{ color: colors.text, fontWeight: '800' }}>Selected: {cur.symbol.trim()} {cur.name} ({cur.code})</Text>
             <TextInput value={query} onChangeText={setQuery} placeholder="Search currency or country" placeholderTextColor={colors.muted} style={styles.input} />
             <ChipRow>
@@ -176,6 +177,7 @@ export default function Welcome() {
                 />
               ))}
             </ChipRow>
+            <HomeCurrencyPicker />
             <Button title={t('Next')} icon="arrow-forward" onPress={next} />
           </Card>
         ) : null}

@@ -14,7 +14,7 @@ import { GradientBg } from '../components/GradientBg';
 import { toast } from '../components/Toast';
 import { policyBills } from '../logic/trackers';
 import { lastRate, personBalances, sharedBill, splitBills, splitEqually } from '../logic/money2';
-import { currencyCodes } from '../logic/region';
+import { currencyCodes, currencyInfo } from '../logic/region';
 import { deletePhoto, keepPhoto } from '../services/billPhotos';
 import { pickImage } from '../services/scanReceipt';
 import { Button, Card, Chip, ChipRow, Field, Icon, Row, Screen, styles } from '../components/ui';
@@ -28,7 +28,8 @@ import { inMonth } from '../logic/analytics';
 import { matchAccount } from '../logic/receipt';
 import { takeScanDraft } from '../store/scanDraft';
 import type { Account, TxnType } from '../logic/types';
-import { notifyBalance, useBalances, useCycle, useMoney } from '../store/hooks';
+import { notifyBalance, useBalances, useCurrencies, useCycle } from '../store/hooks';
+import { viewFor } from '../logic/currencyView';
 import { selectData, useStore } from '../store/useStore';
 import { moneyOnHold } from '../logic/hold';
 import { colors, isDark } from '../theme';
@@ -53,7 +54,7 @@ export default function AddTransaction() {
   const store = useStore();
   const insets = useSafeAreaInsets();
   const balances = useBalances();
-  const { money } = useMoney();
+  const cx = useCurrencies();
   const existing = params.id ? store.transactions.find((t) => t.id === params.id) : undefined;
   const policy = params.policyId ? store.policies.find((p) => p.id === params.policyId) : undefined;
   // An insurance premium is paid like a bill.
@@ -68,7 +69,10 @@ export default function AddTransaction() {
   // The internal "Lent & borrowed" account is managed from the People screen, not picked here.
   const accounts = store.accounts.filter((a) => a.id === existing?.accountId || a.id === existing?.toAccountId || (a.type !== 'people' && !a.archived));
 
-  const bank = accounts.find((a) => a.type === 'bank')?.id;
+  // Two-currency users: a bill, EMI or policy in ₹ is paid from a ₹ account; anything else starts in the currency being viewed.
+  const emiAcc = emi?.accountId ? store.accounts.find((a) => a.id === emi.accountId) : undefined;
+  const itemCur = policy ? cx.of(policy) : bill ? cx.of(bill) : emi ? cx.of(emiAcc ?? emi) : cx.view;
+  const bank = (accounts.find((a) => a.type === 'bank' && cx.of(a) === itemCur) ?? accounts.find((a) => a.type === 'bank'))?.id;
   const [type, setType] = useState<TxnType>(existing?.type ?? (emi ? (emiIsTransfer ? 'transfer' : 'expense') : params.type ?? 'expense'));
   const [amount, setAmount] = useState(
     existing ? String(existing.splitTotal ?? existing.amount + (existingInterest?.amount ?? 0)) : params.amount ?? (receipt?.total ? String(receipt.total) : bill ? String(bill.amount) : emi ? String(emi.monthlyAmount) : ''),
@@ -81,11 +85,18 @@ export default function AddTransaction() {
       (emi && !emiIsTransfer ? emi.accountId : undefined) ??
       matchAccount(receipt?.payment, accounts) ??
       // Otherwise the account used most recently
-      [...store.transactions].sort((a, b) => b.date.localeCompare(a.date) || b.createdAt.localeCompare(a.createdAt)).find((t) => t.type === (params.type ?? 'expense') && accounts.some((a) => a.id === t.accountId && canPayFrom(a)))?.accountId ??
+      [...store.transactions].sort((a, b) => b.date.localeCompare(a.date) || b.createdAt.localeCompare(a.createdAt)).find((t) => t.type === (params.type ?? 'expense') && accounts.some((a) => a.id === t.accountId && canPayFrom(a) && cx.of(a) === itemCur))?.accountId ??
+      accounts.find((a) => cx.of(a) === itemCur)?.id ??
       accounts[0]?.id ??
       '',
   );
   const [toAccountId, setToAccountId] = useState(existing?.toAccountId ?? params.to ?? (emiIsTransfer ? emi!.accountId! : ''));
+  // Amounts are in the paying account's currency; a transfer into the other currency also records what arrived.
+  const cur = cx.of(store.accounts.find((a) => a.id === accountId));
+  const toCur = cx.of(store.accounts.find((a) => a.id === toAccountId));
+  const [arrived, setArrived] = useState(existing?.toAmount !== undefined ? String(existing.toAmount) : '');
+  const money = (n: number) => cx.fmt(n, cur);
+  const curInfo = currencyInfo(cur);
   const [categoryId, setCategoryId] = useState(existing?.categoryId ?? bill?.categoryId ?? (emi ? 'emi' : params.categoryId ?? receipt?.categoryId ?? ''));
   const [merchant, setMerchant] = useState(existing?.merchant ?? bill?.name ?? (emi && !emiIsTransfer ? `${emi.name} EMI` : params.merchant ?? receipt?.merchant ?? ''));
   const [memberId, setMemberId] = useState(existing ? existing.memberId ?? '' : store.settings.currentMemberId ?? '');
@@ -208,6 +219,7 @@ export default function AddTransaction() {
     if (amt > 99_999_999_999) return ask('That amount looks too large', 'Please check the number you entered.');
     if (!accountId) return ask('Choose an account');
     if (type === 'transfer' && (!toAccountId || toAccountId === accountId)) return ask('Choose a different destination account');
+    if (type === 'transfer' && toCur !== cur && !(parseNum(arrived) > 0)) return ask(`How much arrived in ${toCur}?`, `Enter the ${toCur} amount that reached the account – the real rate your bank gave.`);
     if (!date) return ask('Pick a date');
     // Splitting a bill: my share is the expense; each other share is money they owe me (or I owe the one who paid).
     const split = type === 'expense' && splitWith.length > 0;
@@ -241,6 +253,7 @@ export default function AddTransaction() {
       date,
       accountId,
       toAccountId: type === 'transfer' ? toAccountId : undefined,
+      toAmount: type === 'transfer' && toCur !== cur ? parseNum(arrived) : undefined,
       categoryId: type === 'transfer' ? undefined : categoryId || (type === 'income' ? 'other_income' : 'other'),
       merchant: type === 'transfer' ? undefined : merchant.trim() || undefined,
       memberId: memberId || undefined,
@@ -351,10 +364,12 @@ export default function AddTransaction() {
 
   // Expenses and income use spendable accounts; transfers can also move money into investments, loans, etc.
   // Money on hold: warn before a new expense eats into what's kept aside for bills.
-  const hold = useMemo(() => moneyOnHold(selectData(store)), [store]);
+  // Budgets, money on hold and challenges only look at money in the paying account's currency
+  const curData = viewFor(selectData(store), cur);
+  const hold = moneyOnHold(curData);
   const holdWarn = type === 'expense' && !existing && !bill && !emi && !policy && amt > 0 && hold.onHold > 0 && amt > hold.safe ? { safe: hold.safe, short: Math.min(amt - Math.max(0, hold.safe), hold.onHold), items: hold.items } : null;
-  const risk = useMemo(() => (type === 'expense' && categoryId && !existing ? challengeAtRisk(store, { date, categoryId, memberId: memberId || undefined }, new Date()) : null), [type, categoryId, existing, store, date, memberId]);
-  const impact = type === 'expense' && categoryId && amt > 0 ? categoryImpact(inMonth(store.transactions, cycle.key, cycle.startDay).filter((x) => x.id !== existing?.id), store.budgets, categoryId, amt) : null;
+  const risk = type === 'expense' && categoryId && !existing ? challengeAtRisk(curData, { date, categoryId, memberId: memberId || undefined }, new Date()) : null;
+  const impact = type === 'expense' && categoryId && amt > 0 ? categoryImpact(inMonth(curData.transactions, cycle.key, cycle.startDay).filter((x) => x.id !== existing?.id), curData.budgets, categoryId, amt) : null;
   const choosable = (selected: string, exclude?: string) => accounts.filter((a) => a.id !== exclude && (type === 'transfer' || canPayFrom(a) || a.id === selected));
   const accName = (id: string) => accounts.find((a) => a.id === id);
   const cat = store.categories.find((c) => c.id === categoryId);
@@ -439,9 +454,9 @@ export default function AddTransaction() {
               ) : null}
               <Text style={{ color: '#ffffffb3', fontSize: 13, fontWeight: '500' }}>{type === 'income' ? 'How much came in?' : type === 'transfer' ? 'How much are you moving?' : 'How much did you spend?'}</Text>
               <View style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 6, alignSelf: 'stretch' }}>
-                <Text style={{ color: '#ffffffb3', fontSize: 20, fontWeight: '600', marginTop: 6 }}>{store.settings.currency}</Text>
+                <Text style={{ color: '#ffffffb3', fontSize: 20, fontWeight: '600', marginTop: 6 }}>{cur === cx.main ? store.settings.currency : curInfo.symbol}</Text>
                 {fxOn ? (
-                  <Text style={{ color: '#fff', fontSize: 44, fontWeight: '700', letterSpacing: -1 }}>{amt ? amt.toLocaleString(store.settings.locale) : '0'}</Text>
+                  <Text style={{ color: '#fff', fontSize: 44, fontWeight: '700', letterSpacing: -1 }}>{amt ? amt.toLocaleString(cur === cx.main ? store.settings.locale : curInfo.locale) : '0'}</Text>
                 ) : (
                   <TextInput
                     value={amount}
@@ -457,9 +472,9 @@ export default function AddTransaction() {
                 )}
               </View>
               {type !== 'transfer' ? (
-                <Pressable onPress={() => setFxOn((v) => !v)} hitSlop={8} accessibilityRole="button" accessibilityLabel={fxOn ? `Back to ${store.settings.currencyCode}` : t('Paid in another currency')} style={{ flexDirection: 'row', gap: 4, alignItems: 'center', marginTop: 4 }}>
+                <Pressable onPress={() => setFxOn((v) => !v)} hitSlop={8} accessibilityRole="button" accessibilityLabel={fxOn ? `Back to ${cur}` : t('Paid in another currency')} style={{ flexDirection: 'row', gap: 4, alignItems: 'center', marginTop: 4 }}>
                   <Icon name="swap-horizontal" size={13} color="#ffffffb3" />
-                  <Text style={{ color: '#ffffffb3', fontSize: 12, fontWeight: '500' }}>{fxOn ? `Paid in ${fxCurrency} · back to ${store.settings.currencyCode}` : 'Paid in another currency?'}</Text>
+                  <Text style={{ color: '#ffffffb3', fontSize: 12, fontWeight: '500' }}>{fxOn ? `Paid in ${fxCurrency} · back to ${cur}` : 'Paid in another currency?'}</Text>
                 </Pressable>
               ) : null}
             </View>
@@ -485,13 +500,13 @@ export default function AddTransaction() {
         {fxOn ? (
           <Card style={{ padding: 12 }}>
             <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={{ gap: 6 }}>
-              {FX_CHOICES.filter((c) => c !== store.settings.currencyCode).map((c) => (
+              {FX_CHOICES.filter((c) => c !== cur).map((c) => (
                 <Chip key={c} label={c} selected={fxCurrency === c} onPress={() => { setFxCurrency(c); setFxRate(lastRate(store.transactions, c)?.toString() ?? ''); }} />
               ))}
             </ScrollView>
             <Row style={{ alignItems: 'flex-start' }}>
               <View style={{ flex: 1 }}><Field label={`Amount in ${fxCurrency}`} value={fxAmount} onChangeText={setFxAmount} keyboardType="decimal-pad" placeholder="0" /></View>
-              <View style={{ flex: 1 }}><Field label={`1 ${fxCurrency} = ? ${store.settings.currencyCode}`} value={fxRate} onChangeText={setFxRate} keyboardType="decimal-pad" placeholder="rate" /></View>
+              <View style={{ flex: 1 }}><Field label={`1 ${fxCurrency} = ? ${cur}`} value={fxRate} onChangeText={setFxRate} keyboardType="decimal-pad" placeholder="rate" /></View>
             </Row>
           </Card>
         ) : null}
@@ -588,6 +603,16 @@ export default function AddTransaction() {
           ) : null}
           <FormRow label={type === 'transfer' ? 'From' : type === 'income' ? 'Into' : 'Paid with'} value={accName(accountId)?.name ?? 'Choose'} icon={ACCOUNT_TYPE_ICON[accName(accountId)?.type ?? 'bank']} color="#2F6FC4" account={accName(accountId)} onPress={() => setSheet('account')} />
           {type === 'transfer' ? <FormRow label={t('To')} value={accName(toAccountId)?.name ?? 'Choose'} icon={ACCOUNT_TYPE_ICON[accName(toAccountId)?.type ?? 'bank']} color="#6E48C2" account={accName(toAccountId)} onPress={() => setSheet('to')} /> : null}
+          {type === 'transfer' && toAccountId && toCur !== cur ? (
+            <Field
+              label={`Arrived in ${accName(toAccountId)?.name ?? 'the account'} (${toCur})`}
+              value={arrived}
+              onChangeText={setArrived}
+              keyboardType="decimal-pad"
+              placeholder="0"
+              hint={amt > 0 && parseNum(arrived) > 0 ? parseNum(arrived) >= amt ? `Rate: 1 ${cur} = ${(parseNum(arrived) / amt).toFixed(2)} ${toCur}` : `Rate: 1 ${toCur} = ${(amt / parseNum(arrived)).toFixed(2)} ${cur}` : `${money(amt || 0)} leaves in ${cur}. Enter what reached the account.`}
+            />
+          ) : null}
           {store.members.length > 1 ? <FormRow label="For" value={member?.name ?? t('Whole family')} icon="person-outline" color="#14918B" onPress={() => setSheet('member')} /> : null}
           <DateField
             label="When"
@@ -817,7 +842,7 @@ export default function AddTransaction() {
         title={sheet === 'to' ? t('To') : type === 'transfer' ? 'From' : type === 'income' ? 'Into' : 'Paid with'}
         onClose={() => setSheet(null)}
         items={[
-          ...choosable(sheet === 'to' ? toAccountId : accountId, sheet === 'to' ? accountId : undefined).map((a) => ({ key: a.id, label: a.name, icon: ACCOUNT_TYPE_ICON[a.type], sub: money(balances[a.id] ?? 0) })),
+          ...choosable(sheet === 'to' ? toAccountId : accountId, sheet === 'to' ? accountId : undefined).map((a) => ({ key: a.id, label: a.name, icon: ACCOUNT_TYPE_ICON[a.type], sub: cx.fmt(balances[a.id] ?? 0, cx.of(a)) })),
           { key: NEW_ACCOUNT, label: t('Add new account'), icon: 'add-circle', dashed: true },
         ]}
         selected={sheet === 'to' ? toAccountId : accountId}

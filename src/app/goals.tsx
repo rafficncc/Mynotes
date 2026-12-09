@@ -7,7 +7,9 @@ import { Text, View } from 'react-native';
 import { Button, Card, Chip, ChipRow, Empty, Field, ProgressBar, Row, Screen, SectionTitle, Stat, styles, HeaderAdd } from '../components/ui';
 import { diffDays, formatDate, parseDate, toISODate } from '../logic/dates';
 import { toast } from '../components/Toast';
-import { notifyBalance, useAppData, useMoney } from '../store/hooks';
+import { notifyBalance, useAppData, useCurrencies, useMoney } from '../store/hooks';
+import { CurrencyPick } from '../components/CurrencyBits';
+import { storeCur } from '../logic/currencyView';
 import { useStore } from '../store/useStore';
 import { colors } from '../theme';
 
@@ -22,6 +24,8 @@ export default function Goals() {
   useEffect(() => navigation.setOptions({ headerRight: formOpen ? undefined : () => <HeaderAdd label="Add a goal" onPress={() => setAdding(true)} /> }), [navigation, formOpen]);
   const close = () => setAdding(false);
   const [target, setTarget] = useState('');
+  const cx = useCurrencies();
+  const [cur, setCur] = useState(cx.view);
   const [deadline, setDeadline] = useState('');
   const [autoFor, setAutoFor] = useState<string | null>(null);
   const [autoAmount, setAutoAmount] = useState('');
@@ -60,7 +64,7 @@ export default function Goals() {
   const add = () => {
     const t = parseNum(target);
     if (!name.trim() || !t) return ask('Enter a goal name and target amount');
-    addGoal({ name: name.trim(), target: t, saved: 0, deadline: deadline || undefined });
+    addGoal({ name: name.trim(), currency: storeCur(cur, cx.settings), target: t, saved: 0, deadline: deadline || undefined });
     setName('');
     setTarget('');
     setDeadline('');
@@ -75,6 +79,7 @@ export default function Goals() {
         <SectionTitle title="New goal" />
         <Card>
           <Field label="Goal" value={name} onChangeText={setName} placeholder="e.g. Kids school fees, Goa trip" />
+          <CurrencyPick label="Saved in" value={cur} onChange={setCur} />
           <Row style={{ alignItems: 'flex-start' }}>
             <View style={{ flex: 1 }}><Field label="Target amount" value={target} onChangeText={setTarget} keyboardType="decimal-pad" placeholder="50000" /></View>
           </Row>

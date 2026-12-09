@@ -11,7 +11,9 @@ import { normalize } from '../logic/text';
 import { canPayFrom } from '../logic/balances';
 import { toast } from '../components/Toast';
 import type { Bill, BillType, Frequency } from '../logic/types';
-import { useAppData, useMoney } from '../store/hooks';
+import { useAllData, useAppData, useCurrencies, useMoney } from '../store/hooks';
+import { CurrencyPick } from '../components/CurrencyBits';
+import { storeCur } from '../logic/currencyView';
 import { useStore } from '../store/useStore';
 import { FreeSlotsUsed, freeLimitReached } from '../components/PremiumGate';
 import { activeBills, FREE_BILLS } from '../logic/premium';
@@ -66,8 +68,11 @@ export default function Bills() {
   const [remindEvery, setRemindEvery] = useState(0);
   const [reference, setReference] = useState('');
   const [payWith, setPayWith] = useState('');
+  const cx = useCurrencies();
+  const all = useAllData();
+  const [cur, setCur] = useState(cx.view);
   const [holdOn, setHoldOn] = useState(true);
-  const payAccounts = data.accounts.filter((a) => !a.archived && !a.emergency && (canPayFrom(a) || a.type === 'credit_card') && !(a.type === 'debit_card' && a.linkedBankId));
+  const payAccounts = all.accounts.filter((a) => cx.of(a) === cur && !a.archived && !a.emergency && (canPayFrom(a) || a.type === 'credit_card') && !(a.type === 'debit_card' && a.linkedBankId));
 
   const bills = useMemo(
     () =>
@@ -112,6 +117,7 @@ export default function Bills() {
     setRemindEvery(b.remindEvery ?? 0);
     setReference(b.reference ?? '');
     setPayWith(b.accountId ?? '');
+    setCur(cx.of(b));
     setHoldOn(b.hold !== false);
   };
   const reset = () => {
@@ -121,6 +127,7 @@ export default function Bills() {
     setAmount('');
     setReference('');
     setPayWith('');
+    setCur(cx.view);
     setHoldOn(true);
     setRemindEvery(0);
   };
@@ -135,6 +142,7 @@ export default function Bills() {
     saveBill({
       id: editing ?? undefined,
       name: name.trim() || t.label,
+      currency: storeCur(cur, cx.settings),
       type,
       amount: amt,
       frequency,
@@ -173,6 +181,7 @@ export default function Bills() {
             ))}
           </ChipRow>
           <Field label="Name" value={name} onChangeText={setName} placeholder={billTypeInfo(type).label} hint="Use the same name as the shop/merchant when you log the payment – it'll be ticked off automatically." />
+          <CurrencyPick label="Where is this bill paid?" value={cur} onChange={(c) => { setCur(c); setPayWith(''); }} />
           <Row style={{ alignItems: 'flex-start' }}>
             <View style={{ flex: 1 }}><Field label="Amount" value={amount} onChangeText={setAmount} keyboardType="decimal-pad" placeholder="0" /></View>
             <View style={{ flex: 1 }}><Field label={type === 'mobile' ? 'Mobile number' : type === 'fine' ? 'Challan / reason' : 'Reference (optional)'} value={reference} onChangeText={setReference} placeholder={type === 'mobile' ? '98xxxxxx21' : 'Account / consumer no.'} /></View>

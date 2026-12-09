@@ -11,7 +11,9 @@ import { accountLimitReached, FREE_PER_CATEGORY, limitLabel } from '../logic/reg
 import { interestFreeDays } from '../logic/creditCard';
 import { addDays, addMonths, clampedDate, formatDate, parseDate, toISODate } from '../logic/dates';
 import { emiAmount, emiStatus, loanEmiOf, loanOutstanding } from '../logic/emi';
-import { useBalances, useMoney } from '../store/hooks';
+import { useBalances, useCurrencies } from '../store/hooks';
+import { CurrencyPick } from '../components/CurrencyBits';
+import { storeCur } from '../logic/currencyView';
 import type { Account, AccountType, CardFinish, CardNetwork, InvestKind } from '../logic/types';
 import { CardFace, cardLook, FINISH_KEYS, FINISHES, NETWORKS } from '../components/CardArt';
 import { GradientBg } from '../components/GradientBg';
@@ -52,7 +54,10 @@ export default function AccountForm() {
   const [interest, setInterest] = useState(existing?.interestRate ? String(existing.interestRate) : '');
   const [remindCard, setRemindCard] = useState(existing?.remindDaysBefore ?? 5);
   // Loans: the EMI is created (or updated) together with the loan, linked by accountId.
-  const { money } = useMoney();
+  // Two-currency users: which currency this account is in (new ones start in the currency being viewed)
+  const cx = useCurrencies();
+  const [cur, setCur] = useState(existing ? cx.of(existing) : cx.view);
+  const money = (n: number) => cx.fmt(n, cur);
   const linkedEmi = loanEmiOf(store.emis, existing?.id);
   const [emiInit] = useState(() => (linkedEmi ? emiStatus(linkedEmi, new Date()) : undefined));
   const [emiOn, setEmiOn] = useState(!existing || !!linkedEmi);
@@ -113,7 +118,7 @@ export default function AccountForm() {
   const [linkedBankId, setLinkedBankId] = useState(existing?.linkedBankId ?? '');
   const [emergency, setEmergency] = useState(existing?.emergency ?? params.emergency === '1');
   const canBeEmergency = ['bank', 'cash', 'wallet', 'deposit'].includes(type);
-  const banks = store.accounts.filter((a) => a.type === 'bank' && !a.archived);
+  const banks = store.accounts.filter((a) => a.type === 'bank' && !a.archived && cx.of(a) === cur);
 
   const bd = validDay(billingDay);
   const dd = validDay(dueDay);
@@ -149,6 +154,7 @@ export default function AccountForm() {
     const payload = {
       name: name.trim(),
       type,
+      currency: storeCur(cur, cx.settings),
       openingBalance: (owed ? -Math.abs(amt) : amt) - moved,
       interestRate: type === 'loan' || type === 'deposit' || isCard ? parseNum(interest) || undefined : undefined,
       maturityDate: type === 'deposit' ? maturityDate || undefined : undefined,
@@ -245,6 +251,7 @@ export default function AccountForm() {
         </>
       ) : null}
       <Field label="Name" value={name} onChangeText={setName} placeholder={isCard ? 'e.g. HDFC Millennia' : group === 'investment' ? 'e.g. Groww, Zerodha, HDFC MF' : 'e.g. SBI Savings'} />
+      <CurrencyPick label="Where is this account?" value={cur} onChange={setCur} />
 
       {showLogo ? (
         <Card style={{ gap: 12 }}>
@@ -304,7 +311,7 @@ export default function AccountForm() {
 
       {!(type === 'debit_card' && linkedBankId) ? (
         <Field
-          label={isCard ? 'Current outstanding amount' : type === 'loan' ? 'Outstanding loan amount' : type === 'property' ? 'Current market value' : type === 'investment' ? 'Current value' : 'Current balance'}
+          label={(isCard ? 'Current outstanding amount' : type === 'loan' ? 'Outstanding loan amount' : type === 'property' ? 'Current market value' : type === 'investment' ? 'Current value' : 'Current balance') + (cx.two ? ` (${cur})` : '')}
           value={balance}
           onChangeText={setBalance}
           keyboardType="numbers-and-punctuation"

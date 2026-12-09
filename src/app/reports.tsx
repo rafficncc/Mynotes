@@ -1,4 +1,5 @@
 import { premiumOnly } from '../components/PremiumGate';
+import { CurrencySwitch } from '../components/CurrencyBits';
 import { router } from 'expo-router';
 import * as Print from 'expo-print';
 import * as Sharing from 'expo-sharing';
@@ -77,6 +78,7 @@ function Reports() {
 
   return (
     <Screen>
+      <CurrencySwitch />
       <ChipRow>
         {TABS.map(([k, l, icon]) => (
           <Chip key={k} label={l} icon={icon} selected={tab === k} onPress={() => setTab(k)} />

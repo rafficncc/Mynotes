@@ -11,7 +11,7 @@ import { FREE_PER_CATEGORY, LIMIT_CATEGORIES, limitUsage, premiumPrice } from '.
 import { activeBills, activeDocuments, FREE_BILLS, FREE_DOCUMENTS, FREE_MONTHLY } from '../logic/premium';
 import { PlanPicker } from '../components/PlanPicker';
 import { savingsThisYear } from '../logic/savings';
-import { useAppData, useMoney } from '../store/hooks';
+import { useCurrencies, useMainData } from '../store/hooks';
 import { useStore } from '../store/useStore';
 import { toISODate } from '../logic/dates';
 import { colors } from '../theme';
@@ -42,8 +42,9 @@ export default function Premium() {
   const updateSettings = useStore((s) => s.updateSettings);
   const [taps, setTaps] = useState(0);
   const [devCode, setDevCode] = useState('');
-  const data = useAppData();
-  const { money } = useMoney();
+  const data = useMainData();
+  const { fmt, main } = useCurrencies();
+  const money = (n: number) => fmt(n, main);
   const saved = savingsThisYear(data, new Date()).total;
 
   // Only the SHA-256 of the code ships in the app, so the code can't be read from it.

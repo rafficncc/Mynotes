@@ -7,10 +7,17 @@ import { colors } from '../theme';
 import { Text, View } from 'react-native';
 import { Pressable } from './Tap';
 import { Icon } from './ui';
+import { useStore } from '../store/useStore';
+import { curOf } from '../logic/currencyView';
 
 /** One transaction in a list: money in is "+" and green, money out is "−" and red, moves between your own accounts are blue. */
 export function TxnRow({ t, accounts, categories, members, money, detailed, hideDate, big, split, interest, tag, onTag }: { t: Transaction; accounts: Account[]; categories: Category[]; members?: Member[]; money: (n: number) => string; detailed?: boolean; hideDate?: boolean; big?: boolean; split?: SplitBill; interest?: number; tag?: TxnTag; onTag?: (tag: TxnTag) => void }) {
-  const acc = (id?: string) => accounts.find((a) => a.id === id);
+  // Names from every account: a transfer between currencies shows in both, with the amount on this side
+  const allAccounts = useStore((s) => s.accounts);
+  const settings = useStore((s) => s.settings);
+  const acc = (id?: string) => allAccounts.find((a) => a.id === id) ?? accounts.find((a) => a.id === id);
+  const crossIn = t.toAmount !== undefined && !accounts.some((a) => a.id === t.accountId);
+  const shown = crossIn ? t.toAmount! : t.amount;
   const c = categories.find((x) => x.id === t.categoryId);
   const sign = txnSign(t);
   const from = acc(t.accountId);
@@ -47,13 +54,14 @@ export function TxnRow({ t, accounts, categories, members, money, detailed, hide
     ...(t.photoUri ? [['📷 Bill', colors.info] as [string, string]] : []),
     ...(t.emiPlanId ? [['💳 EMI', colors.accent] as [string, string]] : []),
     ...(t.fx ? [[`🌍 ${t.fx.currency}`, colors.info] as [string, string]] : []),
+    ...(t.toAmount !== undefined ? [[crossIn ? `🌍 from ${t.amount.toLocaleString()} ${curOf(acc(t.accountId), settings)}` : `🌍 arrived ${t.toAmount.toLocaleString()} ${curOf(acc(t.toAccountId), settings)}`, colors.info] as [string, string]] : []),
     ...(t.warrantyUntil ? [['🛡 Warranty', colors.success] as [string, string]] : []),
   ];
   return (
     <Pressable
       onPress={() => router.push(t.splitId ? `/split-bill?id=${t.splitId}` : `/add?id=${t.interestOf ?? t.id}`)}
       accessibilityRole="button"
-      accessibilityLabel={split ? `${title}, split bill ${money(split.total)}, your share ${money(split.mine)}` : `${title}, ${sign < 0 ? 'minus' : sign > 0 ? 'plus' : ''} ${money(t.amount)}`}
+      accessibilityLabel={split ? `${title}, split bill ${money(split.total)}, your share ${money(split.mine)}` : `${title}, ${sign < 0 ? 'minus' : sign > 0 ? 'plus' : ''} ${money(shown)}`}
       style={({ pressed }) => ({ flexDirection: 'row', alignItems: 'center', gap: 12, paddingVertical: 10, opacity: pressed ? 0.6 : 1 })}
     >
       {/* Soft tint of the category colour: calm, still easy to scan */}
@@ -109,7 +117,7 @@ export function TxnRow({ t, accounts, categories, members, money, detailed, hide
       ) : (
         <Text style={{ fontSize: 15, fontWeight: '700', color: amountColor }}>
           {sign < 0 ? '−' : sign > 0 ? '+' : ''}
-          {money(t.amount)}
+          {money(shown)}
         </Text>
       )}
     </Pressable>

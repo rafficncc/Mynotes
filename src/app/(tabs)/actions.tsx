@@ -1,4 +1,5 @@
 import { router, type Href } from 'expo-router';
+import { CurrencySwitch } from '../../components/CurrencyBits';
 import { t } from '../../i18n';
 import { useMemo, useState } from 'react';
 import { ScrollView, Text, View } from 'react-native';
@@ -181,6 +182,7 @@ export default function Actions() {
   return (
     <View style={{ flex: 1 }}>
     <Screen>
+      <CurrencySwitch />
       <TipCard
         id="actions"
         title="How the Actions tab works"

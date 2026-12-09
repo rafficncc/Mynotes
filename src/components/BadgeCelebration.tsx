@@ -3,13 +3,13 @@ import { useEffect, useMemo } from 'react';
 import { Modal, Text, View } from 'react-native';
 import { Button, Icon } from './ui';
 import { badges } from '../logic/motivation';
-import { useAppData } from '../store/hooks';
+import { useMainData } from '../store/hooks';
 import { useStore } from '../store/useStore';
 import { colors, radius, spacing } from '../theme';
 
 /** Shows each newly earned badge once. Badges earned before this existed are marked seen without a pop-up. */
 export function BadgeCelebration() {
-  const data = useAppData();
+  const data = useMainData();
   const updateSettings = useStore((s) => s.updateSettings);
   const earned = useMemo(() => badges(data, new Date()).filter((b) => b.earned), [data]);
   const seen = data.settings.badgesSeen;

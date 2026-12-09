@@ -4,7 +4,8 @@ import { useEffect, useRef } from 'react';
 import * as Notifications from 'expo-notifications';
 import { AndroidImportance } from 'expo-notifications';
 import { Platform } from 'react-native';
-import { upcomingReminders } from '../logic/actions';
+import { upcomingReminders, type ScheduledReminder } from '../logic/actions';
+import { twoCurrency, viewFor } from '../logic/currencyView';
 import { weeklySummary } from '../logic/reports';
 import { dailyNudges } from '../logic/dailyNudge';
 import { currentCycleKey, cycleBounds, shiftMonthKey } from '../logic/dates';
@@ -38,7 +39,10 @@ export async function requestReminderPermission(): Promise<boolean> {
  * Replaces all scheduled reminders with fresh ones for the next 90 days
  * (bills, EMIs, card dues, document expiries) at the chosen reminder hour (9 AM by default).
  */
-export async function syncReminders(data: AppData, money: (n: number) => string): Promise<number> {
+/** `data` is everything stored (all currencies); `fmt` formats an amount in a given currency. */
+export async function syncReminders(data: AppData, fmt: (n: number, code: string) => string): Promise<number> {
+  const codes = twoCurrency(data.settings) ? [data.settings.currencyCode, data.settings.homeCurrency!] : [data.settings.currencyCode];
+  const money = (n: number) => fmt(n, data.settings.currencyCode);
   if (!notificationsSupported) return 0;
   ensureHandler();
   await Notifications.cancelAllScheduledNotificationsAsync();
@@ -59,7 +63,10 @@ export async function syncReminders(data: AppData, money: (n: number) => string)
     // start a fresh list for today
   }
   let count = 0;
-  for (const r of upcomingReminders(data, new Date(), 90, money)) {
+  // Each currency's bills and EMIs with its own symbol; reminders not tied to money (documents…) appear once.
+  const all = new Map<string, ScheduledReminder>();
+  for (const code of codes) for (const r of upcomingReminders(viewFor(data, code), new Date(), 90, (n) => fmt(n, code))) if (!all.has(r.id)) all.set(r.id, r);
+  for (const r of [...all.values()].sort((a, b) => a.date.getTime() - b.date.getTime())) {
     const at = new Date(r.date);
     at.setHours(data.settings.reminderHour ?? DEFAULT_REMINDER_HOUR, 0, 0, 0);
     if (at.getTime() <= now) {
@@ -89,7 +96,7 @@ export async function syncReminders(data: AppData, money: (n: number) => string)
     sunday.setDate(sunday.getDate() + ((7 - sunday.getDay()) % 7));
     sunday.setHours(19, 0, 0, 0);
     if (sunday.getTime() <= now) sunday.setDate(sunday.getDate() + 7);
-    const w = weeklySummary(data.transactions, sunday);
+    const w = weeklySummary(viewFor(data, data.settings.currencyCode).transactions, sunday);
     const trend = w.pct === null ? '' : w.pct <= 0 ? ` – ${-w.pct}% less than last week 👏` : ` – ${w.pct}% more than last week`;
     await Notifications.scheduleNotificationAsync({
       content: { title: 'Your week in FamilyFin', body: `You spent ${money(w.spent)} this week${trend}.`, data: { route: '/reports' } },

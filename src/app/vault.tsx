@@ -16,7 +16,7 @@ import { allCategories, allGroups, looksSecret, readiness, vaultHtml, vaultMoney
 import { shareLockedPdf, shareSampleVault } from '../services/vaultPdf';
 import { confirmOwner } from '../services/appLock';
 import { passwordProblem, passwordStrength, suggestPassword } from '../logic/vaultPassword';
-import { useAppData, useMoney } from '../store/hooks';
+import { useAllData, useCurrencies } from '../store/hooks';
 import { useStore } from '../store/useStore';
 import { colors } from '../theme';
 
@@ -27,9 +27,11 @@ const currencyChoices = currencyCodes(TOP);
 const emptyDraft = (section: string): Draft => ({ section, title: '', holder: '', nominee: '', where: '', contact: '', value: '', currency: '', detail: '', extra: {} });
 
 function Vault() {
-  const data = useAppData();
+  // Everything for the family, in every currency (each value in its own currency)
+  const data = useAllData();
+  const cx = useCurrencies();
   const { saveItem, deleteItem, updateSettings } = useStore();
-  const { money } = useMoney();
+  const money = (n: number) => cx.fmt(n, cx.main);
   const home = data.settings.currencyCode;
   // The vault asks for the PIN again every time it is opened.
   const [unlocked, setUnlocked] = useState(!data.settings.lockEnabled);

@@ -9,7 +9,8 @@ import { formatMoney, parseNum } from '../logic/money';
 import { lastRate, remittanceStats } from '../logic/money2';
 import { currencyCodes, currencyInfo } from '../logic/region';
 import { canPayFrom, ledgerAccountId } from '../logic/balances';
-import { notifyBalance, useAppData, useBalances, useMoney } from '../store/hooks';
+import { notifyBalance, useAllData, useBalances, useCurrencies } from '../store/hooks';
+import { viewFor } from '../logic/currencyView';
 import { useStore } from '../store/useStore';
 import { colors } from '../theme';
 
@@ -17,12 +18,18 @@ import { colors } from '../theme';
 const HOME_CURRENCIES = currencyCodes(['INR', 'PKR', 'BDT', 'LKR', 'NPR', 'PHP', 'EGP', 'KES', 'NGN', 'IDR', 'USD', 'GBP', 'EUR']);
 
 function Remittance() {
-  const data = useAppData();
+  // Always sent from the main currency, whichever currency the app is showing
+  const all = useAllData();
+  const cx = useCurrencies();
+  const data = useMemo(() => viewFor(all, cx.main), [all, cx.main]);
+  const money = (n: number) => cx.fmt(n, cx.main);
+  // Two-currency users can send to their own account back home (e.g. NRE): a transfer, not spending
+  const ownAccounts = cx.two ? all.accounts.filter((a) => !a.archived && cx.of(a) === cx.home && canPayFrom(a)) : [];
+  const [ownId, setOwnId] = useState('');
   const addTransaction = useStore((s) => s.addTransaction);
-  const { money } = useMoney();
   const balances = useBalances();
   const family = data.settings.currencyCode;
-  const [to, setTo] = useState(family === 'INR' ? HOME_CURRENCIES[1] : 'INR');
+  const [to, setTo] = useState(cx.home ?? (family === 'INR' ? HOME_CURRENCIES[1] : 'INR'));
   const [allCur, setAllCur] = useState(false);
   const [sent, setSent] = useState('');
   const [fee, setFee] = useState('');
@@ -33,7 +40,7 @@ function Remittance() {
   const [open, setOpen] = useState(false);
 
   const list = useMemo(
-    () => data.transactions.filter((t) => t.type === 'expense' && t.categoryId === 'remittance' && t.fx).sort((a, b) => b.date.localeCompare(a.date)),
+    () => data.transactions.filter((t) => t.type !== 'income' && t.categoryId === 'remittance' && t.fx).sort((a, b) => b.date.localeCompare(a.date)),
     [data.transactions],
   );
   const year = new Date().getFullYear().toString();
@@ -47,6 +54,15 @@ function Remittance() {
   const save = () => {
     if (!s || !r) return ask('Enter the amount sent and the exchange rate');
     const f = parseNum(fee) || 0;
+    const own = ownAccounts.find((a) => a.id === ownId);
+    if (own) {
+      addTransaction({ type: 'transfer', categoryId: 'remittance', amount: s + f, fee: f || undefined, fx: { currency: to, amount: received, rate: r }, accountId, toAccountId: own.id, toAmount: received, date, note: `To ${own.name} at ${r}` });
+      setSent('');
+      setFee('');
+      setOpen(false);
+      notifyBalance(own.id, `${fmtTo(received)} arrived`);
+      return;
+    }
     addTransaction({
       type: 'expense',
       categoryId: 'remittance',
@@ -108,14 +124,22 @@ function Remittance() {
 
             {received > 0 ? (
               <View style={{ backgroundColor: colors.successSoft, borderRadius: 14, padding: 12, gap: 2 }}>
-                <Text style={{ color: colors.muted, fontSize: 12 }}>Your family receives</Text>
+                <Text style={{ color: colors.muted, fontSize: 12 }}>{ownId ? 'Arrives in your account' : 'Your family receives'}</Text>
                 <Text style={{ color: colors.success, fontSize: 24, fontWeight: '900' }}>{fmtTo(received)}</Text>
                 <Text style={{ color: colors.muted, fontSize: 12 }}>You pay {money(s + (parseNum(fee) || 0))} including the fee</Text>
               </View>
             ) : null}
 
             <Step n={3} title="Who and from where?">
-              <Field label="Sent to" value={recipient} onChangeText={setRecipient} placeholder="e.g. Amma" />
+              {ownAccounts.length ? (
+                <ChipRow>
+                  <Chip label="To family" icon="people-outline" selected={!ownId} onPress={() => setOwnId('')} />
+                  {ownAccounts.map((a) => (
+                    <Chip key={a.id} label={`My ${a.name}`} icon="business-outline" selected={ownId === a.id} onPress={() => { setOwnId(a.id); setTo(cx.home!); setRate(lastRate(all.transactions, cx.home!)?.toString() ?? rate); }} />
+                  ))}
+                </ChipRow>
+              ) : null}
+              {ownId ? <Text style={styles.hint}>Saved as a transfer between your own accounts, not as spending.</Text> : <Field label="Sent to" value={recipient} onChangeText={setRecipient} placeholder="e.g. Amma" />}
               <Text style={styles.label}>Paid from</Text>
               <ChipRow>
                 {data.accounts.filter((a) => !a.archived && canPayFrom(a)).map((a) => (

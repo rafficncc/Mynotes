@@ -61,7 +61,8 @@ export interface RemittanceStats {
 
 /** Remittances are expenses in the "remittance" category whose fx holds the amount received at home. */
 export function remittanceStats(txns: Transaction[]): RemittanceStats {
-  const list = txns.filter((t) => t.type === 'expense' && t.categoryId === 'remittance' && t.fx);
+  // Money sent to family (expense) and to your own account back home (transfer)
+  const list = txns.filter((t) => t.type !== 'income' && t.categoryId === 'remittance' && t.fx);
   const sent = list.reduce((s, t) => s + t.amount, 0);
   const fees = list.reduce((s, t) => s + (t.fee ?? 0), 0);
   const received = list.reduce((s, t) => s + t.fx!.amount, 0);

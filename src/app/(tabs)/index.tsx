@@ -22,7 +22,9 @@ import { weekStory } from '../../logic/coach';
 import { daysUntil, moneyOnHold } from '../../logic/hold';
 import { dismissNudge, upgradeNudge } from '../../logic/nudges';
 import { DemoBanner } from '../../components/DemoBanner';
-import { useAppData, useBalances, useCycle, useMoney } from '../../store/hooks';
+import { useAllData, useAppData, useBalances, useCurrencies, useCycle, useMoney } from '../../store/hooks';
+import { CurrencySwitch } from '../../components/CurrencyBits';
+import { placeLabel, viewFor } from '../../logic/currencyView';
 import { useStore } from '../../store/useStore';
 import { colors, isDark } from '../../theme';
 
@@ -56,6 +58,11 @@ export default function Home() {
   const updateSettings = useStore((s) => s.updateSettings);
   const balances = useBalances();
   const { money, compact } = useMoney();
+  const cx = useCurrencies();
+  const all = useAllData();
+  // Life cover is kept per currency too: the other side's cover is shown under this one
+  const coverCode = cx.two ? (cx.view === cx.main ? cx.home! : cx.main) : null;
+  const otherCover = coverCode ? safetyNet(viewFor(all, coverCode), new Date()).protection.cover : 0;
   const { width } = useWindowDimensions();
   const insets = useSafeAreaInsets();
   const chartW = Math.min(width, 760) - 64;
@@ -213,10 +220,18 @@ export default function Home() {
       trend: [],
       meter: {
         share: view.safety.protection.target ? view.safety.protection.cover / view.safety.protection.target : 0,
-        note: view.safety.protection.cover ? `${view.safety.protection.times.toFixed(1)}× income (aim 10×)` : 'No life or term cover yet',
+        note: [
+          view.safety.protection.cover ? (view.safety.protection.target ? `${view.safety.protection.times.toFixed(1)}× income (aim 10×)` : 'No income here to compare') : 'No life or term cover yet',
+          otherCover ? `${placeLabel(coverCode!)}: ${cx.fmt(otherCover, coverCode!)}` : '',
+        ].filter(Boolean).join(' · '),
       },
     },
   ];
+  // Two-currency users: the other currency's net worth, never added in (an optional rough total uses the rate from Settings)
+  const otherCode = cx.two ? (cx.view === cx.main ? cx.home! : cx.main) : null;
+  const otherNet = otherCode ? computeNetWorth(viewFor(all, otherCode).accounts, balances, personBalances(viewFor(all, otherCode).transactions)).net : 0;
+  const fx = all.settings.fxHome;
+  const combined = otherCode && fx ? (cx.view === cx.main ? view.net.net + otherNet / fx : otherNet + view.net.net / fx) : null;
   const hour = on.getHours();
   const me = data.members.find((m) => m.id === data.settings.currentMemberId)?.name ?? data.settings.firstName;
   const greeting = `${hour < 12 ? 'Good morning' : hour < 17 ? 'Good afternoon' : 'Good evening'}${me && me !== 'Me' ? `, ${me}` : ''} 👋`;
@@ -227,6 +242,7 @@ export default function Home() {
       <ScrollView style={{ flex: 1, backgroundColor: L.page }} contentContainerStyle={{ padding: 12, paddingTop: insets.top + 10, paddingBottom: 90, gap: 7, width: '100%', maxWidth: 760, alignSelf: 'center' }}>
         <Stagger>
           <Text style={{ fontSize: 20, fontWeight: '900', color: colors.text }}>{greeting}</Text>
+          <CurrencySwitch />
 
           {/* Net worth: number on the left, trend on the right */}
           <Pressable onPress={() => router.push('/accounts')} accessibilityRole="button" accessibilityLabel="Net worth. Open all account balances" style={{ borderRadius: 18, overflow: 'hidden' }}>
@@ -256,6 +272,12 @@ export default function Home() {
                 <Text style={{ color: '#ffffffdd', fontSize: 11 }}>
                   <Text style={{ color: '#7EE3B5' }}>●</Text> Own {compact(view.net.assets)} <Text style={{ color: '#FF9E8A' }}>●</Text> Owe {compact(view.net.liabilities)}
                 </Text>
+                {otherCode ? (
+                  <Text style={{ color: '#ffffffdd', fontSize: 11 }}>
+                    {placeLabel(otherCode)}: <Text style={{ fontWeight: '800' }}>{cx.fmt(otherNet, otherCode)}</Text>
+                    {combined !== null ? ` · ≈ ${cx.fmt(combined, cx.main)} combined` : ''}
+                  </Text>
+                ) : null}
               </View>
               <AreaChart values={view.history.map((h) => h.net)} width={110} height={58} light lineColor={GOLD_LIGHT} />
             </Row>

@@ -4,7 +4,7 @@ import { Text, View } from 'react-native';
 import { GradientBg } from './GradientBg';
 import { FREE_BILLS, FREE_DOCUMENTS, FREE_MONTHLY, countUse, usesLeft, type UseKind } from '../logic/premium';
 import { savingsThisYear } from '../logic/savings';
-import { useAppData, useMoney } from '../store/hooks';
+import { useCurrencies, useMainData } from '../store/hooks';
 import { useStore } from '../store/useStore';
 import { colors } from '../theme';
 import { ask } from './Dialog';
@@ -28,8 +28,9 @@ export function PremiumBadge({ id = 'pbadge' }: { id?: string }) {
 export function premiumOnly<P extends object>(Screen_: ComponentType<P>, title: string, text: string, sample?: { label: string; open: (money: (n: number) => string) => void }) {
   return function PremiumOnly(props: P) {
     const premium = useStore((s) => s.settings.premium);
-    const data = useAppData();
-    const { money } = useMoney();
+    const data = useMainData();
+    const { fmt, main } = useCurrencies();
+  const money = (n: number) => fmt(n, main);
     if (premium) return <Screen_ {...props} />;
     const saved = savingsThisYear(data, new Date()).total;
     return (

@@ -1,4 +1,5 @@
 import { router, useLocalSearchParams } from 'expo-router';
+import { CurrencySwitch } from '../../components/CurrencyBits';
 import { useMemo, useState, type ReactNode } from 'react';
 import { ScrollView, Text, useWindowDimensions, View } from 'react-native';
 import { Pressable } from '../../components/Tap';
@@ -129,6 +130,7 @@ export default function Insights() {
 
   return (
     <Screen>
+      <CurrencySwitch />
       {/* Financial health: gauge beside the factor bars, in the app's hero colours */}
       <View style={{ borderRadius: 20, overflow: 'hidden' }}>
         <GradientBg id="healthbg" />

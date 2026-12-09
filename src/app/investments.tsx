@@ -1,4 +1,5 @@
 import { parseNum } from '../logic/money';
+import { CurrencySwitch } from '../components/CurrencyBits';
 import { premiumOnly } from '../components/PremiumGate';
 import { router } from 'expo-router';
 import { useState } from 'react';
@@ -51,6 +52,7 @@ function Investments() {
 
   return (
     <Screen>
+      <CurrencySwitch />
       <Card gradient>
         <Text style={{ color: '#ffffffb3', fontSize: 13 }}>Total invested value</Text>
         <Text style={{ color: '#fff', fontSize: 28, fontWeight: '900' }}>{money(total)}</Text>

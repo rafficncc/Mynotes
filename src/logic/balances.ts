@@ -22,7 +22,7 @@ export function computeBalances(accounts: Account[], txns: Transaction[]): Recor
     else if (t.type === 'income') add(t.accountId, t.amount);
     else if (t.type === 'transfer' && t.toAccountId) {
       add(t.accountId, -t.amount);
-      add(t.toAccountId, t.amount);
+      add(t.toAccountId, t.toAmount ?? t.amount);
     }
   }
   return bal;

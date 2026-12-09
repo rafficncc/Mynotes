@@ -33,6 +33,8 @@ export interface Account {
   id: string;
   name: string;
   type: AccountType;
+  /** Two-currency users: the account's currency when it is the home-country one. Unset = main currency. */
+  currency?: string;
   /** Starting balance. For credit cards this is negative when there is already an outstanding amount. */
   openingBalance: number;
   createdAt: string;
@@ -96,6 +98,8 @@ export interface Transaction {
   accountId: string;
   /** Destination account for transfers (e.g. paying a credit card bill from a bank). */
   toAccountId?: string;
+  /** Transfer between currencies: what arrived, in the destination account's currency (`amount` is what left). */
+  toAmount?: number;
   categoryId?: string;
   merchant?: string;
   memberId?: string;
@@ -154,6 +158,8 @@ export interface Budget {
 export interface Goal {
   id: string;
   name: string;
+  /** Home-country currency goal (unset = main currency) */
+  currency?: string;
   target: number;
   saved: number;
   deadline?: string;
@@ -196,6 +202,8 @@ export type Frequency = 'monthly' | 'bimonthly' | 'quarterly' | 'half_yearly' | 
 export interface Bill {
   id: string;
   name: string;
+  /** Home-country currency bill (unset = main currency) */
+  currency?: string;
   type: BillType;
   amount: number;
   frequency: Frequency;
@@ -221,6 +229,8 @@ export type EmiKind = 'card_emi' | 'loan_emi' | 'other';
 export interface EmiPlan {
   id: string;
   name: string;
+  /** Only for EMIs not tied to an account: home-country currency (unset = main). Otherwise the account's currency applies. */
+  currency?: string;
   kind: EmiKind;
   /** Card, loan or bank account the EMI is charged to / paid from. */
   accountId?: string;
@@ -280,6 +290,8 @@ export type PolicyType = 'life' | 'term' | 'health' | 'vehicle' | 'home' | 'trav
 
 export interface InsurancePolicy {
   id: string;
+  /** Home-country currency policy (unset = main currency) */
+  currency?: string;
   type: PolicyType;
   name: string;
   insurer?: string;
@@ -395,6 +407,12 @@ export interface Settings {
   badgesSeen?: string[];
   /** ISO currency code, e.g. INR, AED, USD */
   currencyCode: string;
+  /** Money also kept in another country: that country's currency (unset = one currency only). */
+  homeCurrency?: string;
+  /** Which currency the app is showing (main or home); unset = main */
+  viewCurrency?: string;
+  /** Rough rate for the "≈ combined" net worth line: 1 main = fxHome home-currency units. */
+  fxHome?: number;
   /** Display symbol */
   currency: string;
   locale: string;

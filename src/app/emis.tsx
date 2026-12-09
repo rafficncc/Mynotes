@@ -12,7 +12,8 @@ import { defaultPayAccount } from '../logic/payments';
 import { accountLimitReached } from '../logic/region';
 import { colors } from '../theme';
 import type { EmiKind, EmiPlan } from '../logic/types';
-import { useAppData, useMoney } from '../store/hooks';
+import { useAppData, useCurrencies, useMoney } from '../store/hooks';
+import { storeCur } from '../logic/currencyView';
 import { useStore } from '../store/useStore';
 
 const KINDS: EmiKind[] = ['card_emi', 'loan_emi', 'other'];
@@ -21,6 +22,9 @@ export default function Emis() {
   const data = useAppData();
   const { saveEmi, deleteEmi, addAccount } = useStore();
   const { money } = useMoney();
+  // New EMIs and loans belong to the currency being viewed (switch at the top of Home to add ₹ ones)
+  const cx = useCurrencies();
+  const viewCur = storeCur(cx.view, cx.settings);
   const on = new Date();
 
   const [editing, setEditing] = useState<string | null>(null);
@@ -99,11 +103,12 @@ export default function Emis() {
     const existing = data.emis.find((e) => e.id === editing);
     const loanId =
       offerLoan && createLoan && !loanBlocked && newLoanOwed > 0
-        ? addAccount({ name: name.trim(), type: 'loan', openingBalance: -newLoanOwed, interestRate: parseNum(rate) || undefined })
+        ? addAccount({ name: name.trim(), type: 'loan', currency: viewCur, openingBalance: -newLoanOwed, interestRate: parseNum(rate) || undefined })
         : undefined;
     saveEmi({
       id: editing ?? undefined,
       name: name.trim(),
+      currency: existing ? existing.currency : viewCur,
       kind,
       accountId: loanId ?? (accountId || undefined),
       transactionId: existing?.transactionId,

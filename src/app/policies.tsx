@@ -10,7 +10,9 @@ import { formatDate, toISODate } from '../logic/dates';
 import { FREQUENCY_LABEL, nextBillDate } from '../logic/recurring';
 import { policyBills } from '../logic/trackers';
 import type { Frequency, InsurancePolicy, PolicyType } from '../logic/types';
-import { useAppData, useMoney } from '../store/hooks';
+import { useAppData, useCurrencies, useMoney } from '../store/hooks';
+import { CurrencyPick } from '../components/CurrencyBits';
+import { storeCur } from '../logic/currencyView';
 import { useStore } from '../store/useStore';
 import { colors } from '../theme';
 
@@ -29,7 +31,8 @@ function Policies() {
   const data = useAppData();
   const { saveItem, deleteItem } = useStore();
   const { money } = useMoney();
-  const blank = { type: 'health' as PolicyType, name: '', insurer: '', policyNo: '', memberId: '', sumAssured: '', premium: '', frequency: 'yearly' as Frequency, nextDue: toISODate(new Date()), remindDaysBefore: 15, renewalDate: '', premiumsUntil: '', nominee: '' };
+  const cx = useCurrencies();
+  const blank = { cur: cx.view, type: 'health' as PolicyType, name: '', insurer: '', policyNo: '', memberId: '', sumAssured: '', premium: '', frequency: 'yearly' as Frequency, nextDue: toISODate(new Date()), remindDaysBefore: 15, renewalDate: '', premiumsUntil: '', nominee: '' };
   const [f, setF] = useState(blank);
   const [editing, setEditing] = useState<string | null>(null);
   const [adding, setAdding] = useState(false);
@@ -45,7 +48,7 @@ function Policies() {
 
   const edit = (p: InsurancePolicy) => {
     setEditing(p.id);
-    setF({ type: p.type, name: p.name, insurer: p.insurer ?? '', policyNo: p.policyNo ?? '', memberId: p.memberId ?? '', sumAssured: p.sumAssured ? String(p.sumAssured) : '', premium: String(p.premium), frequency: p.frequency, nextDue: p.nextDue, remindDaysBefore: p.remindDaysBefore, renewalDate: p.renewalDate ?? '', premiumsUntil: p.premiumsUntil ?? '', nominee: p.nominee ?? '' });
+    setF({ cur: cx.of(p), type: p.type, name: p.name, insurer: p.insurer ?? '', policyNo: p.policyNo ?? '', memberId: p.memberId ?? '', sumAssured: p.sumAssured ? String(p.sumAssured) : '', premium: String(p.premium), frequency: p.frequency, nextDue: p.nextDue, remindDaysBefore: p.remindDaysBefore, renewalDate: p.renewalDate ?? '', premiumsUntil: p.premiumsUntil ?? '', nominee: p.nominee ?? '' });
   };
   const save = () => {
     // 0 = no premium to pay (employer cover, already fully paid)
@@ -55,6 +58,7 @@ function Policies() {
     const old = data.policies.find((p) => p.id === editing);
     saveItem('policies', {
       id: editing ?? undefined,
+      currency: storeCur(f.cur, cx.settings),
       type: f.type,
       name: f.name.trim(),
       insurer: f.insurer.trim() || undefined,
@@ -88,6 +92,7 @@ function Policies() {
             ))}
           </ChipRow>
           <Field label="Policy name" value={f.name} onChangeText={(v) => set({ name: v })} placeholder="e.g. Family floater health" />
+          <CurrencyPick label="Where is this policy?" value={f.cur} onChange={(c) => set({ cur: c })} />
           <Row style={{ alignItems: 'flex-start' }}>
             <View style={{ flex: 1 }}><Field label="Insurer" value={f.insurer} onChangeText={(v) => set({ insurer: v })} placeholder="Company" /></View>
             <View style={{ flex: 1 }}><Field label="Policy no." value={f.policyNo} onChangeText={(v) => set({ policyNo: v })} /></View>

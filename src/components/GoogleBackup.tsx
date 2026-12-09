@@ -7,7 +7,7 @@ import { ActivityIndicator, Switch, Text, View } from 'react-native';
 import { formatDate, toISODate } from '../logic/dates';
 import { backupDue, backupToDrive, fetchGoogleProfile, freshGoogle, GOOGLE_SCOPES, googleConfigured, googleIds, restoreFromDrive, restorePhotosFromDrive, tokenValid } from '../services/google';
 import { relinkPhotos } from '../logic/photos';
-import { useAppData } from '../store/hooks';
+import { useAllData } from '../store/hooks';
 import { selectData, useStore } from '../store/useStore';
 import { colors } from '../theme';
 import { Button, Icon, Row, styles } from './ui';
@@ -83,7 +83,7 @@ export async function runAutoBackup() {
 
 /** Google account + Drive backup / restore panel used in Settings. */
 export function GoogleBackupPanel() {
-  const data = useAppData();
+  const data = useAllData();
   const google = useStore((s) => s.google);
   const setGoogle = useStore((s) => s.setGoogle);
   const replaceAll = useStore((s) => s.replaceAll);

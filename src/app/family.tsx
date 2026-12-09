@@ -8,12 +8,14 @@ import { expenses, inMonth } from '../logic/analytics';
 import { formatDate, toISODate } from '../logic/dates';
 import { makeInvite, makeUpdate, newGroupCode, parseInvite, parseUpdate } from '../logic/familySync';
 import { uid, parseNum } from '../logic/money';
-import { useAppData, useCycle, useMoney } from '../store/hooks';
+import { useAllData, useAppData, useCycle, useMoney } from '../store/hooks';
 import { useStore } from '../store/useStore';
 import { colors } from '../theme';
 
 function Family() {
   const data = useAppData();
+  // Family updates carry everything, in every currency
+  const all = useAllData();
   const cycle = useCycle();
   const { addMember, updateMember, deleteMember, setGroup, importFamilySpends, updateSettings } = useStore();
   const { money } = useMoney();
@@ -83,7 +85,7 @@ function Family() {
         setGroup(inv.group, inv.members);
         ask(`Joined ${inv.group.name}`, 'Now choose who you are under “This phone is used by”.');
       } else {
-        const upd = parseUpdate(text, data);
+        const upd = parseUpdate(text, all);
         const added = importFamilySpends(upd.transactions);
         const who = data.members.find((m) => m.id === upd.memberId)?.name ?? 'Member';
         ask('Update imported', `${added} new spend${added === 1 ? '' : 's'} from ${who}.`);
@@ -190,7 +192,7 @@ function Family() {
               variant="secondary"
               icon="paper-plane-outline"
               disabled={!me}
-              onPress={() => share(`FamilyFin update from ${me!.name}:\n\n${makeUpdate(data, me!.id)}`)}
+              onPress={() => share(`FamilyFin update from ${me!.name}:\n\n${makeUpdate(all, me!.id)}`)}
             />
             <Button title="Leave group" variant="danger" icon="exit-outline" onPress={() => setGroup(undefined)} />
           </>

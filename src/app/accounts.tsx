@@ -1,4 +1,5 @@
 import { router, useLocalSearchParams, useNavigation } from 'expo-router';
+import { CurrencySwitch } from '../components/CurrencyBits';
 import { useEffect } from 'react';
 import type { Account } from '../logic/types';
 import { Text, View } from 'react-native';
@@ -75,6 +76,7 @@ export default function Accounts() {
   return (
     <View style={{ flex: 1 }}>
     <Screen>
+      <CurrencySwitch />
       <Card gradient>
         <Row>
           <Stat light label="You own" value={compact(nw.assets)} color={colors.success} />

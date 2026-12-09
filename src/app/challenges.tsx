@@ -8,7 +8,7 @@ import { Button, Card, Chip, ChipRow, Field, Icon, ProgressBar, Row, Screen, Sec
 import { toISODate } from '../logic/dates';
 import { badges, challengeProgress, memberStreaks, nextSaturday } from '../logic/motivation';
 import type { ChallengeType } from '../logic/types';
-import { useAppData, useMoney } from '../store/hooks';
+import { useCurrencies, useMainData } from '../store/hooks';
 import { useStore } from '../store/useStore';
 import { colors } from '../theme';
 
@@ -20,9 +20,10 @@ const NEW: { type: ChallengeType; label: string; icon: string; hint: string }[] 
 ];
 
 function Challenges() {
-  const data = useAppData();
+  const data = useMainData();
   const { saveItem, deleteItem } = useStore();
-  const { money } = useMoney();
+  const { fmt, main } = useCurrencies();
+  const money = (n: number) => fmt(n, main);
   const on = new Date();
   const [type, setType] = useState<ChallengeType>('no_spend_weekend');
   const [amount, setAmount] = useState('');

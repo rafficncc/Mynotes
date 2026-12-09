@@ -14,7 +14,8 @@ import { transactionsToCsv } from '../logic/csv';
 import { cycleLabel, currentCycleKey, toISODate } from '../logic/dates';
 import { CURRENCIES, currencyInfo } from '../logic/region';
 import { DEFAULT_REMINDER_HOUR, notificationsSupported, requestReminderPermission, syncReminders } from '../services/notifications';
-import { useAppData, useMoney } from '../store/hooks';
+import { useAllData, useCurrencies } from '../store/hooks';
+import { HomeCurrencyPicker } from '../components/CurrencyBits';
 import { useStore } from '../store/useStore';
 import { changeLanguage, LANGUAGES, t } from '../i18n';
 import { colors } from '../theme';
@@ -26,8 +27,9 @@ import { getLangPref, getThemePref, setThemePref, type LangPref, type ThemePref 
 const DAYS = Array.from({ length: 28 }, (_, i) => i + 1);
 
 export default function Settings() {
-  const data = useAppData();
-  const { money } = useMoney();
+  // Everything, in every currency: backups, exports and the currency settings themselves
+  const data = useAllData();
+  const { fmt } = useCurrencies();
   const { updateSettings, startDemo, endDemo, resetAll, replaceAll } = useStore();
   const [query, setQuery] = useState('');
   const [showAll, setShowAll] = useState(false);
@@ -120,7 +122,7 @@ export default function Settings() {
   const testReminders = async () => {
     const ok = await requestReminderPermission();
     if (!ok) return ask('Notifications are blocked', 'Allow notifications for FamilyFin in your phone settings.');
-    const n = await syncReminders(data, money);
+    const n = await syncReminders(data, fmt);
     ask('Reminders scheduled', `${n} reminder${n === 1 ? '' : 's'} set for the next 90 days.`);
   };
 
@@ -201,6 +203,9 @@ export default function Settings() {
           ))}
           {!showAll && !query ? <Chip label={`All ${CURRENCIES.length}`} icon="chevron-down" onPress={() => setShowAll(true)} /> : null}
         </ChipRow>
+      </Card>
+      <Card>
+        <HomeCurrencyPicker />
       </Card>
 
       <SectionTitle title={t('Reminders')} />

@@ -11,7 +11,8 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import type { ColorValue } from 'react-native';
 import { Icon } from '../../components/ui';
 import { generateActions, pendingCount } from '../../logic/actions';
-import { useAppData } from '../../store/hooks';
+import { useAllData } from '../../store/hooks';
+import { viewCodes, viewFor } from '../../logic/currencyView';
 import { useHydrated } from '../../store/useHydrated';
 import { colors } from '../../theme';
 
@@ -26,8 +27,12 @@ export default function TabsLayout() {
   // Tapping a reminder or summary notification opens its screen.
   useNotificationRouting();
   const hydrated = useHydrated();
-  const data = useAppData();
-  const pending = useMemo(() => pendingCount(generateActions(data)), [data]);
+  const data = useAllData();
+  // Count what's due in both currencies, whichever one is being shown
+  const pending = useMemo(() => {
+    const items = new Map(viewCodes(data.settings).flatMap((c) => generateActions(viewFor(data, c))).map((a) => [a.id, a]));
+    return pendingCount([...items.values()]);
+  }, [data]);
   const insets = useSafeAreaInsets();
   if (!hydrated) return null;
   if (!data.settings.onboarded) return <Redirect href="/welcome" />;

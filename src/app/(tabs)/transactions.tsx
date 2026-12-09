@@ -1,4 +1,5 @@
 import { parseNum } from '../../logic/money';
+import { CurrencySwitch } from '../../components/CurrencyBits';
 import { router, useLocalSearchParams } from 'expo-router';
 import { useMemo, useState } from 'react';
 import { FlatList, Modal, ScrollView, Text, TextInput, View } from 'react-native';
@@ -218,6 +219,7 @@ export default function Transactions() {
   return (
     <View style={{ flex: 1, backgroundColor: colors.bg }}>
       <View style={{ paddingHorizontal: 16, paddingVertical: 10, gap: 8, backgroundColor: colors.card }}>
+        <CurrencySwitch />
         {/* Compact period row: ‹ date › on the left, period choice on the right */}
         <View style={{ flexDirection: 'row', alignItems: 'center', gap: 6 }}>
           {range ? null : (

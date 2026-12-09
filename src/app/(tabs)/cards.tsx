@@ -1,4 +1,5 @@
 import { parseNum } from '../../logic/money';
+import { CurrencySwitch } from '../../components/CurrencyBits';
 import { router } from 'expo-router';
 import { useMemo, useState } from 'react';
 import { Text, View } from 'react-native';
@@ -109,6 +110,7 @@ export default function SmartCard() {
   return (
     <View style={{ flex: 1 }}>
     <Screen>
+      <CurrencySwitch />
       <TipCard
         id="cards"
         title="How Smart Card works"
