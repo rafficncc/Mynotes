@@ -55,7 +55,7 @@ export function BalanceList({ accounts, balances, people, money }: { accounts: A
                 right={linked ? '' : isLiability(a.type) ? money(Math.max(0, -bal)) : money(bal)}
                 rightSub={isLiability(a.type) && !linked ? 'outstanding' : undefined}
                 rightColor={isLiability(a.type) || bal < 0 ? colors.danger : undefined}
-                onPress={() => router.push(`/account-form?id=${a.id}`)}
+                onPress={() => router.push(linked ? `/account-form?id=${a.id}` : `/account?id=${a.id}`)}
               />
             );
           })}
