@@ -3,7 +3,7 @@ import { normalize } from './text';
 import type { Category, Transaction, TxnType } from './types';
 
 /** CSV columns FamilyFin can use. */
-export type Field = 'date' | 'amount' | 'debit' | 'credit' | 'description' | 'category' | 'type' | 'note';
+export type Field = 'date' | 'amount' | 'debit' | 'credit' | 'description' | 'category' | 'type' | 'note' | 'currency';
 export type Mapping = Partial<Record<Field, number>>;
 /** With one amount column and no type column: what a plus amount means. */
 export type Sign = 'minus_is_expense' | 'all_expense' | 'all_income';
@@ -45,6 +45,7 @@ export function parseCsv(text: string): string[][] {
 }
 
 const HINTS: [Field, RegExp][] = [
+  ['currency', /^(currency|ccy|cur)$/],
   ['date', /date|time|day|when/],
   ['debit', /debit|withdraw|paid out|money out|spent|^dr$/],
   ['credit', /credit|deposit|paid in|money in|received|^cr$/],
@@ -118,20 +119,28 @@ export interface ImportResult {
   duplicates: number;
   transfers: number;
   bad: number;
+  /** Rows in another currency (file has a Currency column), by currency code. */
+  otherCurrency: Record<string, number>;
 }
 
 /** Turns CSV rows (header excluded) into FamilyFin entries for one account, skipping rows already in the app. */
 export function buildImport(
   rows: string[][],
   m: Mapping,
-  opts: { accountId: string; sign: Sign; categories: Category[]; existing: Transaction[] },
+  opts: { accountId: string; sign: Sign; categories: Category[]; existing: Transaction[]; currency?: string },
 ): ImportResult {
   const dmy = dayFirst(m.date === undefined ? [] : rows.map((r) => r[m.date!] ?? ''));
   const key = (date: string, amount: number, desc: string) => `${date}|${amount.toFixed(2)}|${normalize(desc)}`;
   const seen = new Set(opts.existing.map((t) => key(t.date, t.amount, t.merchant ?? t.note ?? '')));
-  const out: ImportResult = { txns: [], duplicates: 0, transfers: 0, bad: 0 };
+  const out: ImportResult = { txns: [], duplicates: 0, transfers: 0, bad: 0, otherCurrency: {} };
   const cell = (r: string[], f: Field) => (m[f] === undefined ? '' : (r[m[f]!] ?? ''));
   for (const r of rows) {
+    // FamilyFin's own two-currency export: only rows in the chosen account's currency
+    const rowCur = cell(r, 'currency').toUpperCase();
+    if (opts.currency && rowCur && rowCur !== opts.currency) {
+      out.otherCurrency[rowCur] = (out.otherCurrency[rowCur] ?? 0) + 1;
+      continue;
+    }
     const date = parseDateText(cell(r, 'date'), dmy);
     let amount: number | null = null;
     let type: TxnType | null = typeOf(cell(r, 'type'));

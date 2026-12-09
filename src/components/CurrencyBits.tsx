@@ -32,7 +32,7 @@ export function HomeCurrencyPicker() {
           <Text style={styles.label}>Home country currency</Text>
           <ChipRow>
             {shown.map((c) => (
-              <Chip key={c} label={c} selected={home === c} onPress={() => updateSettings({ homeCurrency: c, viewCurrency: undefined })} />
+              <Chip key={c} label={c} selected={home === c} onPress={() => updateSettings({ homeCurrency: c, viewCurrency: undefined, ...(!home && settings.onboarded && !settings.tourPending ? { tourPending: 'currency' as const } : {}) })} />
             ))}
             <Chip label={more ? 'Fewer' : 'More…'} icon={more ? 'chevron-up' : 'chevron-down'} onPress={() => setMore(!more)} />
           </ChipRow>

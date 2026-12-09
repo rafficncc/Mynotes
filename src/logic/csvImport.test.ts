@@ -49,3 +49,13 @@ describe('CSV import', () => {
     ]);
   });
 });
+
+describe('two-currency files', () => {
+  it('imports only rows in the chosen account’s currency and counts the rest', () => {
+    const rows = parseCsv('Date,Type,Amount,Currency,Account,Merchant\n2026-11-03,expense,412,AED,Salary,Carrefour\n2026-11-05,expense,3500,INR,NRE,Society\n2026-11-08,expense,690,aed,Salary,DEWA');
+    const m = guessMapping(rows[0]);
+    expect(m.currency).toBe(3);
+    const r = buildImport(rows.slice(1), m, { accountId: 'bank', sign: 'minus_is_expense', categories: [], existing: [], currency: 'AED' });
+    expect([r.txns.map((t) => t.merchant), r.otherCurrency]).toEqual([['Carrefour', 'DEWA'], { INR: 1 }]);
+  });
+});

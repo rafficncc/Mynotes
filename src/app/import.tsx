@@ -1,6 +1,7 @@
+import { CurrencySwitch } from '../components/CurrencyBits';
 import { premiumOnly } from '../components/PremiumGate';
 import { router } from 'expo-router';
-import { useMemo, useState } from 'react';
+import { useState } from 'react';
 import { Text, View } from 'react-native';
 import { ask } from '../components/Dialog';
 import { GradientBg } from '../components/GradientBg';
@@ -10,7 +11,8 @@ import { canPayFrom } from '../logic/balances';
 import { buildImport, guessMapping, parseCsv, type Field, type Mapping, type Sign } from '../logic/csvImport';
 import { formatDate } from '../logic/dates';
 import { pickTextFile } from '../services/files';
-import { useAppData, useMoney } from '../store/hooks';
+import { placeLabel } from '../logic/currencyView';
+import { useAppData, useCurrencies, useMoney } from '../store/hooks';
 import { useStore } from '../store/useStore';
 import { colors } from '../theme';
 
@@ -23,6 +25,7 @@ const FIELDS: [Field, string][] = [
   ['category', 'Category'],
   ['type', 'Income or expense'],
   ['note', 'Note'],
+  ['currency', 'Currency'],
 ];
 
 /** Import transactions from a CSV exported by a bank or another money app. */
@@ -34,7 +37,10 @@ function Import() {
   const [map, setMap] = useState<Mapping>({});
   const [editing, setEditing] = useState<Field | null>(null);
   const accounts = data.accounts.filter((a) => !a.archived && (canPayFrom(a) || a.type === 'credit_card'));
-  const [accountId, setAccountId] = useState(accounts.find((a) => a.type === 'bank')?.id ?? accounts[0]?.id ?? '');
+  const { two, main, home, view, setView } = useCurrencies();
+  const [picked, setAccountId] = useState('');
+  // Follows the AED/INR switch: a pick from the other side falls back to this side's bank
+  const accountId = accounts.find((a) => a.id === picked)?.id ?? accounts.find((a) => a.type === 'bank')?.id ?? accounts[0]?.id ?? '';
   const [sign, setSign] = useState<Sign>('minus_is_expense');
 
   const open = async () => {
@@ -51,11 +57,8 @@ function Import() {
   };
 
   const header = rows?.[0] ?? [];
-  const body = useMemo(() => rows?.slice(1) ?? [], [rows]);
-  const result = useMemo(
-    () => (rows && accountId ? buildImport(body, map, { accountId, sign, categories: data.categories, existing: data.transactions }) : null),
-    [rows, body, map, accountId, sign, data.categories, data.transactions],
-  );
+  const body = rows?.slice(1) ?? [];
+  const result = rows && accountId ? buildImport(body, map, { accountId, sign, categories: data.categories, existing: data.transactions, currency: view }) : null;
   // The sign choice only matters for a single amount column without an income/expense column.
   const needsSign = map.amount !== undefined && map.type === undefined && map.debit === undefined && map.credit === undefined;
   const ready = map.date !== undefined && (map.amount !== undefined || map.debit !== undefined || map.credit !== undefined);
@@ -69,6 +72,7 @@ function Import() {
 
   return (
     <Screen>
+      <CurrencySwitch />
       <View style={{ borderRadius: 20, overflow: 'hidden' }}>
         <GradientBg id="importbg" />
         <View style={{ padding: 16, gap: 6 }}>
@@ -120,6 +124,7 @@ function Import() {
                 <Chip key={a.id} label={a.name} selected={accountId === a.id} onPress={() => setAccountId(a.id)} />
               ))}
             </ChipRow>
+            {two ? <Text style={styles.hint}>Only {placeLabel(view)} · {view} accounts. Switch at the top for {placeLabel(view === main ? home! : main)} accounts.</Text> : null}
           </Card>
 
           {!ready ? (
@@ -128,7 +133,18 @@ function Import() {
             </Card>
           ) : result ? (
             <>
-              <SectionTitle title={`Preview · ${result.txns.length} to import`} />
+              {Object.entries(result.otherCurrency).map(([c, n]) => {
+                const other = two && (c === main || c === home);
+                return (
+                  <Card key={c} style={{ backgroundColor: colors.warningSoft, gap: 6 }}>
+                    <Text style={[styles.insightText, { color: colors.warning }]}>
+                      {n} {c} row{n === 1 ? '' : 's'} skipped: {other ? `they belong to your ${placeLabel(c)} accounts` : `not in ${view}`}, not {accounts.find((a) => a.id === accountId)?.name ?? 'this account'} ({view}).
+                    </Text>
+                    {other ? <Text onPress={() => setView(c)} accessibilityRole="button" style={{ color: colors.primary, fontWeight: '800' }}>Switch to {placeLabel(c)} · {c} to import them →</Text> : null}
+                  </Card>
+                );
+              })}
+              <SectionTitle title={`Preview · ${result.txns.length} to import${two ? ` (${view})` : ''}`} />
               <Card style={{ gap: 0, paddingVertical: 6 }}>
                 {result.txns.slice(0, 6).map((t, i) => (
                   <Row key={i} style={{ paddingVertical: 8, borderBottomWidth: i < Math.min(5, result.txns.length - 1) ? 1 : 0, borderColor: colors.border }}>

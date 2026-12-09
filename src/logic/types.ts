@@ -494,7 +494,8 @@ export interface Settings {
   firstName?: string;
   lastName?: string;
   /** Show the one-time quick tour (set when first-time setup finishes) */
-  tourPending?: boolean;
+  /** true: the whole tour; 'currency': only the two-country card (a second currency was just turned on). */
+  tourPending?: boolean | 'currency';
   /** The one-week Premium trial offer on Home was dismissed */
   trialOfferSeen?: boolean;
   /** When the one-time 24-hour welcome offer started (first app open), ISO time. */
