@@ -75,7 +75,7 @@ export default function AddTransaction() {
   const bank = (accounts.find((a) => a.type === 'bank' && cx.of(a) === itemCur) ?? accounts.find((a) => a.type === 'bank'))?.id;
   const [type, setType] = useState<TxnType>(existing?.type ?? (emi ? (emiIsTransfer ? 'transfer' : 'expense') : params.type ?? 'expense'));
   const [amount, setAmount] = useState(
-    existing ? String(existing.splitTotal ?? existing.amount + (existingInterest?.amount ?? 0)) : params.amount ?? (receipt?.total ? String(receipt.total) : bill ? String(bill.amount) : emi ? String(emi.monthlyAmount) : ''),
+    existing ? String(existing.splitTotal ?? existing.amount + (existingInterest?.amount ?? 0) - (existing.type === 'transfer' ? existing.fee ?? 0 : 0)) : params.amount ?? (receipt?.total ? String(receipt.total) : bill ? String(bill.amount) : emi ? String(emi.monthlyAmount) : ''),
   );
   const [accountId, setAccountId] = useState(
     existing?.accountId ??
@@ -95,6 +95,11 @@ export default function AddTransaction() {
   const cur = cx.of(store.accounts.find((a) => a.id === accountId));
   const toCur = cx.of(store.accounts.find((a) => a.id === toAccountId));
   const [arrived, setArrived] = useState(existing?.toAmount !== undefined ? String(existing.toAmount) : '');
+  // Main → home currency transfer = money sent home (Premium): fee, rate, and counted on the Money sent home page
+  const sendsHome = type === 'transfer' && cx.two && !!toAccountId && cur === cx.main && toCur === cx.home;
+  const [countHome, setCountHome] = useState(existing ? existing.categoryId === 'remittance' : true);
+  const [fee, setFee] = useState(existing?.fee ? String(existing.fee) : '');
+  const [homeRate, setHomeRate] = useState(existing?.fx?.rate ? String(existing.fx.rate) : cx.home ? lastRate(store.transactions, cx.home)?.toString() ?? '' : '');
   const money = (n: number) => cx.fmt(n, cur);
   const curInfo = currencyInfo(cur);
   const [categoryId, setCategoryId] = useState(existing?.categoryId ?? bill?.categoryId ?? (emi ? 'emi' : params.categoryId ?? receipt?.categoryId ?? ''));
@@ -213,13 +218,18 @@ export default function AddTransaction() {
   const tipCard = cardTip && 'id' in cardTip && cardTip.id ? creditCards.find((c) => c.id === cardTip.id) : undefined;
 
   const simple = !existing && !bill && !emi && !receipt && !policy;
+  const homeBox = sendsHome && !!store.settings.premium;
+  const remit = homeBox && countHome;
+  const feeAmt = homeBox ? parseNum(fee) || 0 : 0;
+  // Typed arrival wins (the bank's real figure); else worked out from the rate
+  const arrivedAmt = parseNum(arrived) > 0 ? parseNum(arrived) : homeBox ? Math.round(amt * (parseNum(homeRate) || 0) * 100) / 100 : 0;
   const save = async (addAnother = false) => {
     if (fxOn && (!fxAmt || !fxR)) return ask('Enter the foreign amount and the exchange rate');
     if (!amt || amt <= 0) return ask('Enter an amount');
     if (amt > 99_999_999_999) return ask('That amount looks too large', 'Please check the number you entered.');
     if (!accountId) return ask('Choose an account');
     if (type === 'transfer' && (!toAccountId || toAccountId === accountId)) return ask('Choose a different destination account');
-    if (type === 'transfer' && toCur !== cur && !(parseNum(arrived) > 0)) return ask(`How much arrived in ${toCur}?`, `Enter the ${toCur} amount that reached the account – the real rate your bank gave.`);
+    if (type === 'transfer' && toCur !== cur && !(arrivedAmt > 0)) return ask(`How much arrived in ${toCur}?`, `Enter the ${toCur} amount that reached the account – the real rate your bank gave.`);
     if (!date) return ask('Pick a date');
     // Splitting a bill: my share is the expense; each other share is money they owe me (or I owe the one who paid).
     const split = type === 'expense' && splitWith.length > 0;
@@ -253,8 +263,9 @@ export default function AddTransaction() {
       date,
       accountId,
       toAccountId: type === 'transfer' ? toAccountId : undefined,
-      toAmount: type === 'transfer' && toCur !== cur ? parseNum(arrived) : undefined,
-      categoryId: type === 'transfer' ? undefined : categoryId || (type === 'income' ? 'other_income' : 'other'),
+      toAmount: type === 'transfer' && toCur !== cur ? arrivedAmt : undefined,
+      ...(homeBox ? { amount: amt + feeAmt, fee: feeAmt || undefined, fx: remit ? { currency: toCur, amount: arrivedAmt, rate: Math.round((arrivedAmt / amt) * 10000) / 10000 } : undefined } : {}),
+      categoryId: remit ? 'remittance' : type === 'transfer' ? undefined : categoryId || (type === 'income' ? 'other_income' : 'other'),
       merchant: type === 'transfer' ? undefined : merchant.trim() || undefined,
       memberId: memberId || undefined,
       note: note.trim() || undefined,
@@ -605,7 +616,28 @@ export default function AddTransaction() {
           ) : null}
           <FormRow label={type === 'transfer' ? 'From' : type === 'income' ? 'Into' : 'Paid with'} value={accName(accountId)?.name ?? 'Choose'} icon={ACCOUNT_TYPE_ICON[accName(accountId)?.type ?? 'bank']} color="#2F6FC4" account={accName(accountId)} onPress={() => setSheet('account')} />
           {type === 'transfer' ? <FormRow label={t('To')} value={accName(toAccountId)?.name ?? 'Choose'} icon={ACCOUNT_TYPE_ICON[accName(toAccountId)?.type ?? 'bank']} color="#6E48C2" account={accName(toAccountId)} onPress={() => setSheet('to')} /> : null}
-          {type === 'transfer' && toAccountId && toCur !== cur ? (
+          {homeBox ? (
+            <View style={{ borderWidth: 1.5, borderColor: colors.success, borderRadius: 14, padding: 12, gap: 8, backgroundColor: colors.successSoft }}>
+              <Text style={{ color: colors.success, fontWeight: '800' }}>💸 Money sent home</Text>
+              <Row style={{ gap: 8, alignItems: 'flex-start' }}>
+                <View style={{ flex: 1 }}><Field label={`Fee (${cur})`} value={fee} onChangeText={setFee} keyboardType="decimal-pad" placeholder="0" /></View>
+                <View style={{ flex: 1 }}><Field label={`1 ${cur} = ? ${toCur}`} value={homeRate} onChangeText={(v) => { setHomeRate(v); setArrived(''); }} keyboardType="decimal-pad" placeholder="rate" /></View>
+              </Row>
+              <Field
+                label={`Arrived in ${accName(toAccountId)?.name ?? 'the account'} (${toCur})`}
+                value={arrived}
+                onChangeText={setArrived}
+                keyboardType="decimal-pad"
+                placeholder={arrivedAmt > 0 ? String(arrivedAmt) : '0'}
+                hint="Worked out from the rate · type the bank’s figure if it differs"
+              />
+              {amt > 0 && arrivedAmt > 0 ? <Text style={{ color: colors.success, fontWeight: '800' }}>You pay {money(amt + (parseNum(fee) || 0))} incl. fee → {cx.fmt(arrivedAmt, toCur)} arrives</Text> : null}
+              <Pressable onPress={() => setCountHome((v) => !v)} accessibilityRole="checkbox" accessibilityState={{ checked: countHome }} style={{ flexDirection: 'row', alignItems: 'center', gap: 8 }}>
+                <Icon name={countHome ? 'checkbox' : 'square-outline'} size={20} color={colors.success} />
+                <Text style={{ color: colors.text, fontWeight: '700' }}>Count in Money sent home</Text>
+              </Pressable>
+            </View>
+          ) : type === 'transfer' && toAccountId && toCur !== cur ? (
             <Field
               label={`Arrived in ${accName(toAccountId)?.name ?? 'the account'} (${toCur})`}
               value={arrived}
@@ -850,7 +882,15 @@ export default function AddTransaction() {
         selected={sheet === 'to' ? toAccountId : accountId}
         onPick={(id) => {
           if (id === NEW_ACCOUNT) { setAwaitNew({ slot: sheet === 'to' ? 'to' : 'account', known: store.accounts.map((a) => a.id) }); router.push('/account-form'); }
-          else if (sheet === 'to') setToAccountId(id);
+          else if (sheet === 'to') {
+            setToAccountId(id);
+            const to = store.accounts.find((a) => a.id === id);
+            if (cx.two && cur === cx.main && cx.of(to) === cx.home && !store.settings.premium)
+                ask('Money sent home is Premium', `Record the fee and exchange rate, and see every transfer home with yearly totals and your best rate. You can still save this as a plain transfer.`, [
+                  { text: 'Not now', style: 'cancel' },
+                  { text: 'See Premium', onPress: () => router.push('/premium') },
+                ]);
+          }
           else { setAccountId(id); setAccTouched(true); }
           setSheet(null);
         }}

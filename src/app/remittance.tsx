@@ -162,7 +162,7 @@ function Remittance() {
         return (
           <Card key={t.id} style={{ padding: 14, gap: 6 }}>
             <Row style={{ justifyContent: 'space-between' }}>
-              <Text style={styles.itemTitle} numberOfLines={1}>{t.merchant ?? 'Sent home'}</Text>
+              <Text style={styles.itemTitle} numberOfLines={1}>{t.merchant ?? (t.toAccountId ? `To ${all.accounts.find((x) => x.id === t.toAccountId)?.name ?? 'my account'}` : 'Sent home')}</Text>
               <Text style={styles.hint}>{formatDate(t.date)}</Text>
             </Row>
             <Row style={{ gap: 8 }}>
