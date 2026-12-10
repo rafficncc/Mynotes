@@ -3,6 +3,7 @@ import { router, useLocalSearchParams, useNavigation } from 'expo-router';
 import { useEffect, useState } from 'react';
 import { Text, View } from 'react-native';
 import { Pressable } from '../components/Tap';
+import { CATEGORY_COLORS, CATEGORY_ICONS } from '../components/NewBudgetCategory';
 import { Button, Card, Chip, ChipRow, Field, HeaderAdd, Icon, ListItem, Screen, SectionTitle, styles } from '../components/ui';
 import type { CategoryKind } from '../logic/types';
 import { useStore } from '../store/useStore';
@@ -15,13 +16,8 @@ const KINDS: { key: CategoryKind; label: string; hint: string }[] = [
   { key: 'income', label: 'Income', hint: 'Money coming in' },
 ];
 
-const ICONS = [
-  'pricetag-outline', 'paw-outline', 'barbell-outline', 'bicycle-outline', 'book-outline', 'construct-outline', 'flower-outline',
-  'game-controller-outline', 'heart-outline', 'leaf-outline', 'musical-notes-outline', 'people-outline', 'restaurant-outline',
-  'shirt-outline', 'sparkles-outline', 'hammer-outline', 'water-outline', 'wine-outline', 'boat-outline', 'bus-outline',
-  'cafe-outline', 'color-palette-outline', 'globe-outline', 'laptop-outline', 'cash-outline', 'gift-outline',
-];
-const COLORS = ['#2E7D32', '#1565C0', '#6A1B9A', '#C62828', '#EF6C00', '#00838F', '#AD1457', '#5D4037', '#F9A825', '#455A64'];
+const ICONS = CATEGORY_ICONS;
+const COLORS = CATEGORY_COLORS;
 
 export default function Categories() {
   const params = useLocalSearchParams<{ kind?: CategoryKind }>();

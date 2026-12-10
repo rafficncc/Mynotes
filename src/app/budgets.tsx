@@ -3,6 +3,8 @@ import { useMemo, useState } from 'react';
 import { Text, TextInput, View } from 'react-native';
 import { Gauge } from '../components/charts';
 import { GradientBg } from '../components/GradientBg';
+import { NewBudgetCategory } from '../components/NewBudgetCategory';
+import { Pressable } from '../components/Tap';
 import { Icon, Row, Screen, styles } from '../components/ui';
 import { expenses, inMonth, projectMonthSpend, sum } from '../logic/analytics';
 import { shiftMonthKey } from '../logic/dates';
@@ -17,6 +19,7 @@ export default function Budgets() {
   const on = new Date();
   const { key, startDay, label: cycleText } = useCycle();
   const [drafts, setDrafts] = useState<Record<string, string>>({});
+  const [adding, setAdding] = useState(false);
 
   const rows = useMemo(() => {
     const month = expenses(inMonth(data.transactions, key, startDay));
@@ -149,6 +152,19 @@ export default function Budgets() {
       {budgeted.map(row)}
       <Section title="No limit yet" color={BLUE} count={rows.length - budgeted.length} />
       {rows.filter((r) => !r.limit).map(row)}
+      <Pressable
+        onPress={() => setAdding(true)}
+        accessibilityRole="button"
+        accessibilityLabel="New budget category"
+        style={{ flexDirection: 'row', alignItems: 'center', gap: 12, borderWidth: 2, borderStyle: 'dashed', borderColor: colors.primary + '66', backgroundColor: colors.primarySoft, borderRadius: 18, padding: 16 }}
+      >
+        <Icon name="add-circle" size={26} color={colors.primary} />
+        <View style={{ flex: 1 }}>
+          <Text style={{ color: colors.primary, fontSize: 16, fontWeight: '800' }}>New budget category</Text>
+          <Text style={{ color: colors.muted, fontSize: 12.5 }}>Add your own, like School fees or Pets</Text>
+        </View>
+      </Pressable>
+      <NewBudgetCategory visible={adding} onClose={() => setAdding(false)} />
     </Screen>
   );
 }
