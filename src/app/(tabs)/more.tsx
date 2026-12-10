@@ -6,7 +6,7 @@ import { GradientBg, HERO } from '../../components/GradientBg';
 import { PremiumBadge } from '../../components/PremiumGate';
 import { Icon, Row, Screen } from '../../components/ui';
 import { t } from '../../i18n';
-import { colors, isDark } from '../../theme';
+import { colors } from '../../theme';
 import { PREMIUM_ROUTES } from '../../logic/premium';
 import { useStore } from '../../store/useStore';
 import { useAppData, useMoney } from '../../store/hooks';
@@ -18,15 +18,16 @@ import { formatDate } from '../../logic/dates';
 type Item = { icon: string; title: string; subtitle: string; href: Href; color: string };
 
 // Built at render time so a language change shows up straight away.
-const groups = (): [string, Item[]][] => [
+const groups = (): [string, string, Item[]][] => [
   [
     t('Money'),
+    'Accounts, people and investments',
     [
       { icon: 'wallet-outline', title: t('Accounts'), subtitle: 'Savings, investments, credit cards, loans, real estate', href: '/accounts', color: colors.primary },
       { icon: 'people-outline', title: t('Lend & borrow'), subtitle: 'Who owes whom, split bills', href: '/people', color: colors.info },
       { icon: 'home-outline', title: 'Who pays what', subtitle: 'Share bills with flatmates or family', href: '/split', color: colors.info },
       { icon: 'paper-plane-outline', title: t('Money sent home'), subtitle: 'Track money you send to family back home', href: '/remittance', color: colors.info },
-      { icon: 'flag-outline', title: t('Events & trips'), subtitle: 'Budget for a wedding, trip or festival', href: '/events', color: colors.accent },
+      { icon: 'flag-outline', title: t('Events & trips'), subtitle: 'Budget for a wedding, trip or festival', href: '/events', color: '#C9A54C' },
       { icon: 'trending-up-outline', title: t('Investments'), subtitle: 'Mutual funds, SIPs, stocks, FD, PPF, EPF, NPS, gold', href: '/investments', color: colors.success },
       { icon: 'trending-down-outline', title: t('Debt payoff planner'), subtitle: 'Which debt to clear first, debt-free date', href: '/debts', color: colors.danger },
       { icon: 'calculator-outline', title: t('Loan prepayment'), subtitle: 'Part payment on a loan: what it saves, record it', href: '/prepay', color: colors.warning },
@@ -34,6 +35,7 @@ const groups = (): [string, Item[]][] => [
   ],
   [
     t('Bills & reminders'),
+    'Never miss a due date',
     [
       { icon: 'receipt-outline', title: t('Bills & reminders'), subtitle: 'Mobile, internet, utilities, taxes, fines', href: '/bills', color: colors.warning },
       { icon: 'calendar-number-outline', title: t('EMIs & instalments'), subtitle: 'Card EMIs, loan EMIs and what is left to pay', href: '/emis', color: '#8D6E63' },
@@ -43,31 +45,34 @@ const groups = (): [string, Item[]][] => [
   ],
   [
     t('Plan & save'),
+    'Budgets, goals and smart checks',
     [
       { icon: 'help-circle-outline', title: 'Can I afford it?', subtitle: 'Check a big purchase against your real money', href: '/afford', color: colors.success },
-      { icon: 'pie-chart-outline', title: t('Monthly budgets'), subtitle: 'Limits per category with early warnings', href: '/budgets', color: colors.accent },
+      { icon: 'pie-chart-outline', title: t('Monthly budgets'), subtitle: 'Limits per category with early warnings', href: '/budgets', color: '#C9A54C' },
       { icon: 'flag-outline', title: t('Savings goals'), subtitle: 'With automatic monthly saving', href: '/goals', color: colors.success },
-      { icon: 'trophy-outline', title: t('Challenges & badges'), subtitle: 'No-spend weekend, 52-week challenge, streaks', href: '/challenges', color: colors.accent },
+      { icon: 'trophy-outline', title: t('Challenges & badges'), subtitle: 'No-spend weekend, 52-week challenge, streaks', href: '/challenges', color: '#C9A54C' },
       { icon: 'options-outline', title: t('Cut-back simulator'), subtitle: 'What if we spend 20% less on dining?', href: '/simulator', color: '#7B1FA2' },
     ],
   ],
   [
     t('Reports'),
+    'See how your family did',
     [
       { icon: 'bar-chart-outline', title: t('Reports'), subtitle: 'Any date range, month vs month, PDF', href: '/reports', color: colors.primary },
-      { icon: 'sparkles-outline', title: t('Year in review'), subtitle: 'Your family’s year in one card', href: '/year', color: colors.accent },
+      { icon: 'sparkles-outline', title: t('Year in review'), subtitle: 'Your family’s year in one card', href: '/year', color: '#C9A54C' },
     ],
   ],
   [
     t('Family & settings'),
+    'Organize and configure',
     [
       { icon: 'people-circle-outline', title: t('Family & allowances'), subtitle: 'Budget per member and family group', href: '/family', color: colors.info },
-      { icon: 'finger-print-outline', title: t('Security & privacy'), subtitle: 'App lock, hide amounts', href: '/security', color: colors.text },
+      { icon: 'finger-print-outline', title: t('Security & privacy'), subtitle: 'App lock, hide amounts', href: '/security', color: '#475569' },
       { icon: 'pricetags-outline', title: t('Categories'), subtitle: 'Add your own spending categories', href: '/categories', color: '#AD1457' },
       { icon: 'cloud-download-outline', title: 'Import from CSV', subtitle: 'Bring history from a bank or another app', href: '/import', color: colors.info },
-      { icon: 'trash-outline', title: t('Recycle bin'), subtitle: 'Restore deleted transactions', href: '/trash', color: colors.muted },
-      { icon: 'diamond-outline', title: t('Premium'), subtitle: 'Monthly, yearly or lifetime · 7-day free trial', href: '/premium', color: colors.accent },
-      { icon: 'settings-outline', title: t('Settings & export'), subtitle: 'Cycle, currency, language, theme, reminders, backup', href: '/settings', color: colors.muted },
+      { icon: 'trash-outline', title: t('Recycle bin'), subtitle: 'Restore deleted transactions', href: '/trash', color: '#6B7280' },
+      { icon: 'diamond-outline', title: t('Premium'), subtitle: 'Monthly, yearly or lifetime · 7-day free trial', href: '/premium', color: '#C9A54C' },
+      { icon: 'settings-outline', title: t('Settings & export'), subtitle: 'Cycle, currency, language, theme, reminders, backup', href: '/settings', color: '#64748B' },
     ],
   ],
 ];
@@ -180,43 +185,57 @@ export default function More() {
         </Row>
       </Pressable>
 
-      {groups().map(([title, items], gi) => {
-        return (
-          <View key={title} style={{ gap: 8 }}>
-            <Row style={{ gap: 8, marginTop: 6 }}>
-              <View style={{ width: 4, height: 18, borderRadius: 2, backgroundColor: isDark ? '#FFD978' : colors.primary }} />
-              <Text style={{ fontSize: 13, fontWeight: '800', letterSpacing: 1, color: colors.muted }}>{title.toUpperCase()}</Text>
-            </Row>
-            <View style={{ backgroundColor: colors.card, borderRadius: 18, borderWidth: 1, borderColor: colors.border, overflow: 'hidden' }}>
-              {items.map((i, ii) => (
-                <Pressable
-                  key={i.href as string}
-                  onPress={() => router.push(i.href)}
-                  accessibilityRole="button"
-                  accessibilityLabel={`${i.title}, ${i.subtitle}`}
-                  style={({ pressed }) => ({ flexDirection: 'row', alignItems: 'center', gap: 12, paddingHorizontal: 14, paddingVertical: 12, borderTopWidth: ii ? 1 : 0, borderTopColor: colors.border, opacity: pressed ? 0.7 : 1 })}
-                >
-                  <View style={{ width: 38, height: 38, borderRadius: 12, alignItems: 'center', justifyContent: 'center', backgroundColor: isDark ? '#2A2A22' : '#F4EEDD' }}>
-                    <Icon name={i.icon} size={19} color={isDark ? '#E9C46A' : '#9A7A2C'} />
-                  </View>
-                  <View style={{ flex: 1 }}>
-                    <Row style={{ gap: 6 }}>
-                      <Text style={{ color: colors.text, fontSize: 15, fontWeight: '700', flexShrink: 1 }} numberOfLines={1}>
-                        {i.title}
-                      </Text>
-                      {locked(i) ? <PremiumBadge id={`pb${gi}-${ii}`} /> : null}
-                    </Row>
-                    <Text style={{ color: colors.muted, fontSize: 12 }} numberOfLines={1}>
-                      {i.subtitle}
-                    </Text>
-                  </View>
-                  <Icon name="chevron-forward" size={16} color={colors.muted} />
-                </Pressable>
-              ))}
-            </View>
+      {groups().map(([title, sub, items], gi) => (
+        <View key={title} style={{ gap: 9 }}>
+          <View style={{ marginTop: 10, marginBottom: 2 }}>
+            <Text accessibilityRole="header" style={{ fontSize: 22, fontWeight: '900', letterSpacing: -0.3, color: colors.text }}>
+              {title}
+            </Text>
+            <Text style={{ color: colors.muted, fontSize: 13 }}>{t(sub)}</Text>
           </View>
-        );
-      })}
+          {items.map((i, ii) => (
+            <Pressable
+              key={i.href as string}
+              onPress={() => router.push(i.href)}
+              accessibilityRole="button"
+              accessibilityLabel={`${i.title}, ${i.subtitle}${locked(i) ? ', Premium' : ''}`}
+              style={({ pressed }) => ({
+                flexDirection: 'row',
+                alignItems: 'center',
+                gap: 14,
+                paddingHorizontal: 14,
+                paddingVertical: 12,
+                backgroundColor: colors.card,
+                borderRadius: 18,
+                borderWidth: 1,
+                borderColor: colors.border,
+                shadowColor: '#000',
+                shadowOpacity: 0.05,
+                shadowRadius: 4,
+                shadowOffset: { width: 0, height: 1 },
+                elevation: 1,
+                opacity: pressed ? 0.7 : 1,
+              })}
+            >
+              <View style={{ width: 44, height: 44, borderRadius: 14, alignItems: 'center', justifyContent: 'center', backgroundColor: i.color }}>
+                <Icon name={i.icon.replace('-outline', '')} size={21} color="#fff" />
+              </View>
+              <View style={{ flex: 1 }}>
+                <Row style={{ gap: 6 }}>
+                  <Text style={{ color: colors.text, fontSize: 16, fontWeight: '800', flexShrink: 1 }} numberOfLines={1}>
+                    {i.title}
+                  </Text>
+                  {locked(i) ? <PremiumBadge id={`pb${gi}-${ii}`} /> : null}
+                </Row>
+                <Text style={{ color: colors.muted, fontSize: 12.5, marginTop: 2 }} numberOfLines={1}>
+                  {i.subtitle}
+                </Text>
+              </View>
+              <Icon name="chevron-forward" size={18} color={colors.muted} />
+            </Pressable>
+          ))}
+        </View>
+      ))}
     </Screen>
   );
 }
