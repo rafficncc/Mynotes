@@ -16,7 +16,7 @@ export const activeBills = (bills: Bill[]) => bills.filter((b) => !(b.frequency 
 export const activeDocuments = (docs: DocumentRecord[], today: string) => docs.filter((d) => !d.expiryDate || d.expiryDate >= today).length;
 
 /** SHA-256 of `familyfin-dev:<CODE>`; only the fingerprint ships, never the code. A new code each release. */
-export const DEV_CODE_HASH = '0c5d20d6c9bc7136f6df2d40d48127ac8fdafdb4b12903132f7074f91ea025a7';
+export const DEV_CODE_HASH = '70ca72b1728346ca519488067dfbd01da03e871195f1328b0a24fb3a2712de59';
 
 /** Premium from a developer code that is no longer current (not bought: no plan). Store purchases are never touched. */
 export const staleDevUnlock = (s: { premium: boolean; premiumPlan?: string; devUnlock?: string }) => s.premium && !s.premiumPlan && s.devUnlock !== DEV_CODE_HASH;
