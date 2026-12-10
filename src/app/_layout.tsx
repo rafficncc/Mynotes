@@ -1,4 +1,6 @@
+import Constants from 'expo-constants';
 import { ownedPlan } from '../services/purchases';
+import { staleDevUnlock } from '../logic/premium';
 import * as QuickActions from 'expo-quick-actions';
 import { t } from '../i18n';
 import { DarkTheme, DefaultTheme, Stack, ThemeProvider } from 'expo-router';
@@ -43,6 +45,8 @@ function StartupTasks() {
     if (!useStore.getState().settings.welcomeOfferStart) useStore.getState().updateSettings({ welcomeOfferStart: new Date().toISOString() });
     // Web preview only (flag set by the preview build script): always open with Premium on, even with older saved data.
     if (process.env.EXPO_PUBLIC_PREVIEW_PREMIUM === '1' && !useStore.getState().settings.premium) useStore.getState().updateSettings({ premium: true });
+    // Store builds: Premium from an old developer code ends once a new code ships (a real purchase comes back just below).
+    if (Constants.expoConfig?.extra?.allowTestUnlock === false && staleDevUnlock(useStore.getState().settings)) useStore.getState().updateSettings({ premium: false, devUnlock: undefined });
     // Monthly and yearly plans end when not renewed; a reinstall gets Premium back from the store.
     ownedPlan().then((owned) => {
       const st = useStore.getState();

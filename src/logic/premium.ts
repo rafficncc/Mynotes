@@ -15,6 +15,12 @@ export const activeBills = (bills: Bill[]) => bills.filter((b) => !(b.frequency 
 /** Documents using a free slot: expired ones don't (their renewal reminder has already gone out). */
 export const activeDocuments = (docs: DocumentRecord[], today: string) => docs.filter((d) => !d.expiryDate || d.expiryDate >= today).length;
 
+/** SHA-256 of `familyfin-dev:<CODE>`; only the fingerprint ships, never the code. A new code each release. */
+export const DEV_CODE_HASH = '0c5d20d6c9bc7136f6df2d40d48127ac8fdafdb4b12903132f7074f91ea025a7';
+
+/** Premium from a developer code that is no longer current (not bought: no plan). Store purchases are never touched. */
+export const staleDevUnlock = (s: { premium: boolean; premiumPlan?: string; devUnlock?: string }) => s.premium && !s.premiumPlan && s.devUnlock !== DEV_CODE_HASH;
+
 /** Screens that need Premium. */
 export const PREMIUM_ROUTES = ['/family', '/vault', '/investments', '/policies', '/remittance', '/events', '/reports', '/year', '/challenges', '/debts', '/afford', '/import'];
 

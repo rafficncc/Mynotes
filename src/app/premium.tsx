@@ -8,7 +8,7 @@ import { GradientBg } from '../components/GradientBg';
 import { Button, Card, Field, Icon, Row, Screen, styles } from '../components/ui';
 import * as Crypto from 'expo-crypto';
 import { FREE_PER_CATEGORY, LIMIT_CATEGORIES, limitUsage, premiumPrice } from '../logic/region';
-import { activeBills, activeDocuments, FREE_BILLS, FREE_DOCUMENTS, FREE_MONTHLY } from '../logic/premium';
+import { activeBills, activeDocuments, DEV_CODE_HASH, FREE_BILLS, FREE_DOCUMENTS, FREE_MONTHLY } from '../logic/premium';
 import { PlanPicker } from '../components/PlanPicker';
 import { savingsThisYear } from '../logic/savings';
 import { useCurrencies, useMainData } from '../store/hooks';
@@ -30,8 +30,6 @@ const PERKS: [string, string, string][] = [
 ];
 
 /** Test builds can unlock Premium without paying; app.config.js turns this off for production (store) builds. */
-const DEV_CODE_HASH = '0c5d20d6c9bc7136f6df2d40d48127ac8fdafdb4b12903132f7074f91ea025a7';
-
 const allowTestUnlock = Constants.expoConfig?.extra?.allowTestUnlock !== false;
 
 export default function Premium() {
@@ -52,7 +50,7 @@ export default function Premium() {
   const devUnlock = async () => {
     const hash = await Crypto.digestStringAsync(Crypto.CryptoDigestAlgorithm.SHA256, `familyfin-dev:${devCode.trim().toUpperCase()}`);
     if (hash !== DEV_CODE_HASH) return ask('Wrong code');
-    updateSettings({ premium: true, premiumPlan: undefined });
+    updateSettings({ premium: true, premiumPlan: undefined, devUnlock: DEV_CODE_HASH });
     ask('Premium unlocked', 'Developer access is on for this phone.');
     router.back();
   };

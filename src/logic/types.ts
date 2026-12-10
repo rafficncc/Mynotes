@@ -484,6 +484,8 @@ export interface Settings {
   onboarded: boolean;
   /** How Premium was bought: a yearly plan is re-checked with the store, lifetime is kept. */
   premiumPlan?: 'lifetime' | 'yearly' | 'monthly';
+  /** Premium came from the developer code with this fingerprint; a new code in a later build switches it off. */
+  devUnlock?: string;
   /** The family's own Money Vault topics; a new group name makes a new group. */
   vaultCustom?: { key: string; group: string; label: string }[];
   /** Money Vault categories the family doesn't have. */

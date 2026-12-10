@@ -391,6 +391,7 @@ export function startDemoData(real: AppData, on: Date = new Date()): AppData {
       viewCurrency: undefined,
       premium: s.premium,
       premiumPlan: s.premiumPlan,
+      devUnlock: s.devUnlock,
       trialEndsAt: s.trialEndsAt,
       welcomeOfferStart: s.welcomeOfferStart,
       lockEnabled: s.lockEnabled,
@@ -408,6 +409,6 @@ export function endDemoData(current: AppData): AppData {
   if (!current.demo) return current;
   const real = current.demo.backup;
   const s = current.settings;
-  return { ...real, settings: { ...real.settings, premium: s.premium || real.settings.premium, premiumPlan: s.premiumPlan ?? real.settings.premiumPlan, trialEndsAt: s.trialEndsAt ?? real.settings.trialEndsAt } };
+  return { ...real, settings: { ...real.settings, premium: s.premium || real.settings.premium, premiumPlan: s.premiumPlan ?? real.settings.premiumPlan, devUnlock: s.devUnlock ?? real.settings.devUnlock, trialEndsAt: s.trialEndsAt ?? real.settings.trialEndsAt } };
 }
 
