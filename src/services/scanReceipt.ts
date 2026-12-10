@@ -50,12 +50,24 @@ export async function scanBill(
   opts: { history: Transaction[]; monthFirst: boolean },
 ): Promise<{ uri: string; receipt: ParsedReceipt } | null> {
   const recognize = await loadRecognizer();
-  const uri = await pickImage(source);
+  // Each step names itself on failure, so the on-screen error says where scanning broke
+  const uri = await step(source === 'camera' ? 'Could not take the photo' : 'Could not open the photo', () => pickImage(source));
   if (!uri) return null;
-  const text = await recognize(uri);
+  const text = await step('Could not read the text on the photo', () => recognize(uri));
   const lines: OcrLine[] = text.blocks.flatMap((b) =>
     b.lines.map((l) => ({ text: l.text, ...l.frame, slope: lineSlope(l.elements.map((e) => e.frame)) })),
   );
   if (!lines.length) throw new ScanError('No text found. Lay the bill flat in good light and fill the frame with it.');
-  return { uri, receipt: parseReceipt(lines, { history: opts.history, monthFirst: opts.monthFirst }) };
+  return { uri, receipt: await step('Could not understand the bill', async () => parseReceipt(lines, { history: opts.history, monthFirst: opts.monthFirst })) };
+}
+
+async function step<T>(what: string, run: () => Promise<T>): Promise<T> {
+  try {
+    return await run();
+  } catch (e) {
+    if (e instanceof ScanError) throw e;
+    throw new ScanError(`${what}. Please try again, or enter it by hand.
+
+Details: ${String((e as Error)?.message ?? e).slice(0, 200)}`);
+  }
 }

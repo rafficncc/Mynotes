@@ -36,7 +36,7 @@ export default function Scan() {
       setScanDraft(result);
       router.replace('/add?type=expense&scanned=1');
     } catch (e) {
-      setError(e instanceof ScanError ? e.message : 'Something went wrong while reading the bill. Please try again.');
+      setError(e instanceof ScanError ? e.message : `Something went wrong while reading the bill. Please try again.\n\nDetails: ${String((e as Error)?.message ?? e).slice(0, 200)}`);
     } finally {
       setBusy(false);
     }
