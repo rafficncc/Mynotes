@@ -42,21 +42,26 @@ export function buildDemoData(on: Date = new Date()): AppData {
     txns.push({ ...t, id: `demo${n++}`, createdAt: t.date });
   };
 
+  // Latest date (today or before) a monthly payment on `day` was made; rent, electricity and the car EMI are "done" on Actions.
+  const latest = (day: number) => toISODate(clampedDate(on.getFullYear(), on.getMonth() - (on.getDate() >= day ? 0 : 1), day));
   for (let m = 3; m >= 0; m--) {
     const y = on.getFullYear();
     const mi = on.getMonth() - m;
     const d = (day: number) => toISODate(clampedDate(y, mi, day));
+    // The latest payment is linked to its bill / EMI, as Mark done records it, so Undo and Edit payment work.
+    const linked = (paidFor: string, day: number) => (d(day) === latest(day) ? { paidFor, prevPaid: toISODate(clampedDate(y, mi - 1, day)) } : {});
     add({ type: 'income', amount: 85000, date: d(1), accountId: 'bank', categoryId: 'salary', merchant: 'Employer' });
-    add({ type: 'expense', amount: 18000, date: d(3), accountId: 'bank', categoryId: 'rent', merchant: 'House rent' });
+    add({ type: 'expense', amount: 18000, date: d(3), accountId: 'bank', categoryId: 'rent', merchant: 'House rent', ...linked('b2', 3) });
     add({ type: 'expense', amount: 5000, date: d(5), accountId: 'bank', categoryId: 'investments', merchant: 'SIP – Index fund' });
-    add({ type: 'expense', amount: 1800 + Math.round(r() * 600), date: d(8), accountId: 'upi', categoryId: 'utilities', merchant: 'Electricity board' });
+    add({ type: 'expense', amount: 1800 + Math.round(r() * 600), date: d(8), accountId: 'upi', categoryId: 'utilities', merchant: 'Electricity board', ...linked('b1', 8) });
     add({ type: 'expense', amount: 999, date: d(6), accountId: 'upi', categoryId: 'telecom', merchant: 'Home broadband' });
-    add({ type: 'transfer', amount: 12500, date: d(5), accountId: 'bank', toAccountId: 'loan', note: 'Car loan EMI' });
+    add({ type: 'transfer', amount: 12500, date: d(5), accountId: 'bank', toAccountId: 'loan', note: 'Car loan EMI', ...linked('emi:emi-car', 5) });
     // The streaming plan got dearer this month, for the price rise watcher
     add({ type: 'expense', amount: m === 0 ? 799 : 649, date: d(10), accountId: 'hdfc', categoryId: 'subscriptions', merchant: 'StreamPlus OTT' });
     add({ type: 'expense', amount: 399, date: d(12), accountId: 'sbi', categoryId: 'telecom', merchant: 'Mobile postpaid' });
     add({ type: 'expense', amount: 999, date: d(15), accountId: 'hdfc', categoryId: 'subscriptions', merchant: 'FitZone Gym' });
     add({ type: 'expense', amount: 4500, date: d(10), accountId: 'bank', categoryId: 'education', merchant: 'School fees', memberId: 'kid1' });
+    add({ type: 'expense', amount: 2500, date: d(4), accountId: 'upi', categoryId: 'kids-classes', merchant: 'Swimming & music classes', memberId: 'kid1' });
     add({ type: 'transfer', amount: 6000, date: d(2), accountId: 'bank', toAccountId: 'cash', note: 'ATM withdrawal' });
     add({ type: 'transfer', amount: 15000, date: d(2), accountId: 'bank', toAccountId: 'upi', note: 'Wallet top-up' });
 
@@ -85,6 +90,21 @@ export function buildDemoData(on: Date = new Date()): AppData {
     }
   }
 
+  // Past insurance premiums, linked to their policy, so each Policy page shows premiums paid year by year
+  const premiums: [string, string, number, number[]][] = [
+    ['pol-health', 'Family floater health', 24000, [40 - 365, 40 - 730, 40 - 1095]],
+    ['pol-term', 'Term insurance', 18000, [9 - 365, 9 - 730, 9 - 1095]],
+    ['pol-life', 'Money-back plan', 30000, [-300, -665, -1030, -1395, -1760]],
+  ];
+  let premiumTotal = 0;
+  for (const [id, name, amount, days] of premiums) {
+    for (const day of days) {
+      const date = toISODate(addDays(on, day));
+      premiumTotal += amount;
+      txns.push({ id: `demo-prem-${id}-${-day}`, type: 'expense', amount, date, accountId: 'bank', categoryId: 'insurance', merchant: `${name} premium`, paidFor: `policy:${id}`, createdAt: date });
+    }
+  }
+
   // A 36,000 TV bought on the Rewards Card ~50 days ago and converted to a 6-month no-cost EMI.
   const tvDate = toISODate(addDays(on, -50));
   const ago = (n: number) => toISODate(addDays(on, -n));
@@ -107,7 +127,7 @@ export function buildDemoData(on: Date = new Date()): AppData {
 
   const accounts: AppData['accounts'] = [
     { id: 'cash', name: 'Cash wallet', type: 'cash', openingBalance: 2000, createdAt: now },
-    { id: 'bank', name: 'Salary account', type: 'bank', openingBalance: 60000, logo: { bank: 'hdfc' }, createdAt: now },
+    { id: 'bank', name: 'Salary account', type: 'bank', openingBalance: 60000 + premiumTotal + 10000, logo: { bank: 'hdfc' }, createdAt: now },
     { id: 'debit', name: 'Salary debit card', type: 'debit_card', openingBalance: 0, linkedBankId: 'bank', logo: { bank: 'hdfc' }, createdAt: now },
     { id: 'upi', name: 'UPI wallet', type: 'wallet', openingBalance: 15000, logo: { bank: 'phonepe' }, createdAt: now },
     { id: 'efund', name: 'Emergency fund – savings', type: 'bank', openingBalance: 180000, emergency: true, topUp: { amount: 5000, day: 1, fromId: 'bank', last: toISODate(clampedDate(on.getFullYear(), on.getMonth() - 2, 1)) }, logo: { bank: 'sbi' }, createdAt: now },
@@ -142,12 +162,14 @@ export function buildDemoData(on: Date = new Date()): AppData {
   return {
     accounts,
     transactions: txns,
-    categories: DEFAULT_CATEGORIES,
+    // One category the family added themselves, with its own budget
+    categories: [...DEFAULT_CATEGORIES, { id: 'kids-classes', name: "Kids' classes", icon: 'musical-notes-outline', color: '#7E57C2', kind: 'need', custom: true }],
     budgets: [
       { categoryId: 'groceries', monthlyLimit: 9000 },
       { categoryId: 'dining', monthlyLimit: 5000 },
       { categoryId: 'shopping', monthlyLimit: 4000 },
       { categoryId: 'transport', monthlyLimit: 4000 },
+      { categoryId: 'kids-classes', monthlyLimit: 3000 },
     ],
     goals: [
       { id: 'g1', name: 'Emergency fund', target: 300000, saved: 85000 },
@@ -159,8 +181,8 @@ export function buildDemoData(on: Date = new Date()): AppData {
       { id: 'kid1', name: 'Aarav', relation: 'Son', budget: 3000 },
     ],
     bills: [
-      { id: 'b1', name: 'Electricity board', type: 'electricity', amount: 2000, frequency: 'monthly', dueDate: inMonthDay(8), remindDaysBefore: 3, categoryId: 'utilities' },
-      { id: 'b2', name: 'House rent', type: 'rent', amount: 18000, frequency: 'monthly', dueDate: inMonthDay(3), remindDaysBefore: 2, categoryId: 'rent' },
+      { id: 'b1', name: 'Electricity board', type: 'electricity', amount: 2000, frequency: 'monthly', dueDate: inMonthDay(8), lastPaid: latest(8), remindDaysBefore: 3, categoryId: 'utilities' },
+      { id: 'b2', name: 'House rent', type: 'rent', amount: 18000, frequency: 'monthly', dueDate: inMonthDay(3), lastPaid: latest(3), remindDaysBefore: 2, categoryId: 'rent' },
       { id: 'b4', name: 'Mobile postpaid', type: 'mobile', amount: 399, frequency: 'monthly', dueDate: inMonthDay(12), remindDaysBefore: 2, reference: '98xxxxxx21', categoryId: 'telecom' },
       { id: 'b5', name: 'Home broadband', type: 'internet', amount: 999, frequency: 'monthly', dueDate: inMonthDay(6), remindDaysBefore: 2, categoryId: 'telecom' },
       { id: 'b6', name: 'Property tax', type: 'tax', amount: 6500, frequency: 'half_yearly', dueDate: toISODate(addDays(on, 24)), remindDaysBefore: 10, categoryId: 'govt' },
@@ -279,7 +301,12 @@ export function demoFor(on: Date, main = 'INR', home?: string, fx?: number): App
       { id: 'hloan', name: 'Home loan', type: 'loan', openingBalance: -loan.owed, interestRate: 8.5, createdAt: now },
     ];
     emis = [...emis, { id: 'emi-home', name: 'Home loan', kind: 'loan_emi', accountId: 'hloan', principal: 2500000, monthlyAmount: monthly, totalMonths: 180, startDate: start, interestRate: 8.5, remindDaysBefore: 3, lastPaid: loan.lastPaid }];
-    txns = txns.map((t) => (t.merchant?.startsWith('SIP') ? { ...t, accountId: 'nre' } : t));
+    // SIPs and the premiums of policies back home are paid from the account back home
+    const fromHome = (t: Transaction) => t.merchant?.startsWith('SIP') || HOME_POLICIES.has(t.paidFor?.replace('policy:', '') ?? '');
+    const homePremiums = txns.filter((t) => t.paidFor?.startsWith('policy:') && fromHome(t)).reduce((s, t) => s + t.amount, 0);
+    txns = txns.map((t) => (fromHome(t) ? { ...t, accountId: 'nre' } : t));
+    // buildDemoData topped up the salary account for those premiums; that money now sits back home
+    accounts = accounts.map((a) => (a.id === 'bank' ? { ...a, openingBalance: a.openingBalance - homePremiums } : a.id === 'nre' ? { ...a, openingBalance: a.openingBalance + homePremiums } : a));
   }
   const cur = (id?: string) => (homeSide(id) ? home : undefined);
   accounts = accounts.map((a) => ({
@@ -312,8 +339,9 @@ export function demoFor(on: Date, main = 'INR', home?: string, fx?: number): App
     const sent = nice(15000 * kM);
     for (let m = 3; m >= 0; m--) {
       const got = Math.round(sent * rate);
+      const fee = Math.round(sent * 0.01); // the exchange's charge, paid on top of what was sent
       const nre = accounts.find((a) => a.id === 'nre')!.name;
-      add({ type: 'transfer', amount: sent, toAmount: got, fx: { currency: home!, amount: got, rate }, date: toISODate(clampedDate(on.getFullYear(), on.getMonth() - m, 7)), accountId: 'bank', toAccountId: 'nre', categoryId: 'remittance', note: `To ${nre} at ${rate}` });
+      add({ type: 'transfer', amount: sent + fee, fee, toAmount: got, fx: { currency: home!, amount: got, rate }, date: toISODate(clampedDate(on.getFullYear(), on.getMonth() - m, 7)), accountId: 'bank', toAccountId: 'nre', categoryId: 'remittance', note: `To ${nre} at ${rate}` });
     }
   }
   payCardsInFull(accounts, txns, emis, on, add);

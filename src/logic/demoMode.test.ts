@@ -70,7 +70,8 @@ describe('demo follows the user’s currencies', () => {
     expect(india.policies.map((p) => p.id).sort()).toEqual(['pol-life', 'pol-term']);
     const sent = d.transactions.filter((t) => t.categoryId === 'remittance');
     expect(sent.length).toBeGreaterThanOrEqual(3);
-    expect(sent[0].toAmount).toBe(Math.round(sent[0].amount * 22.6));
+    expect(sent[0].fee).toBeGreaterThan(0);
+    expect(sent[0].toAmount).toBe(Math.round((sent[0].amount - sent[0].fee!) * 22.6));
     expect(d.transactions.filter((t) => t.merchant?.startsWith('SIP')).every((t) => t.accountId === 'nre')).toBe(true);
     expect(demoRate('AED', 'INR')).toBe(22.6);
   });
