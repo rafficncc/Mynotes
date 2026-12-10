@@ -278,6 +278,9 @@ export default function Home() {
                     {combined !== null ? ` · ≈ ${cx.fmt(combined, cx.main)} combined` : ''}
                   </Text>
                 ) : null}
+                <View style={{ alignSelf: 'flex-start', marginTop: 4, backgroundColor: '#ffffff26', borderWidth: 1, borderColor: '#ffffff55', borderRadius: 999, paddingHorizontal: 10, paddingVertical: 3 }}>
+                  <Text style={{ color: '#fff', fontWeight: '800', fontSize: 11 }}>{t('Tap for all accounts')} ›</Text>
+                </View>
               </View>
               <AreaChart values={view.history.map((h) => h.net)} width={110} height={58} light lineColor={GOLD_LIGHT} />
             </Row>
