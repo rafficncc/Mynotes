@@ -1,11 +1,11 @@
-import { ask } from './Dialog';
+import { ask, choose } from './Dialog';
 import * as Google from 'expo-auth-session/providers/google';
 import * as WebBrowser from 'expo-web-browser';
 import { useEffect, useState } from 'react';
 import { router } from 'expo-router';
 import { ActivityIndicator, Switch, Text, View } from 'react-native';
 import { formatDate, toISODate } from '../logic/dates';
-import { backupDue, backupToDrive, fetchGoogleProfile, freshGoogle, GOOGLE_SCOPES, googleConfigured, googleIds, restoreFromDrive, restorePhotosFromDrive, tokenValid } from '../services/google';
+import { backupDue, backupToDrive, fetchGoogleProfile, freshGoogle, GOOGLE_SCOPES, googleConfigured, googleIds, downloadBackup, listBackups, restorePhotosFromDrive, type DriveBackup, tokenValid } from '../services/google';
 import { relinkPhotos } from '../logic/photos';
 import { useAllData } from '../store/hooks';
 import { selectData, useStore } from '../store/useStore';
@@ -145,21 +145,37 @@ export function GoogleBackupPanel() {
     try {
       const g = await freshGoogle(google);
       if (!g) throw new Error('Your Google sign-in has expired. Sign in again.');
-      const found = await restoreFromDrive(g.accessToken);
-      if (!found) return ask('No backup found', 'There is no FamilyFin backup in this Google account yet.');
-      ask('Restore backup?', `Backup from ${found.savedAt ? formatDate(toISODate(new Date(found.savedAt))) : 'unknown date'} will replace the data on this phone.`, [
-        { text: 'Cancel', style: 'cancel' },
-        {
-          text: 'Restore',
-          style: 'destructive',
-          onPress: async () => {
-            setBusy('restore');
-            // Photos are downloaded only once the user has said yes.
-            const photos = await restorePhotosFromDrive(g.accessToken, found.data).catch(() => ({}));
-            replaceAll(relinkPhotos({ ...found.data, google }, photos));
-            setBusy(null);
+      const files = await listBackups(g.accessToken);
+      if (!files.length) return ask('No backup found', 'There is no FamilyFin backup in this Google account yet.');
+      const when = (f: DriveBackup) => {
+        const d = new Date(f.modifiedTime);
+        return `${formatDate(toISODate(d))} · ${d.toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' })}`;
+      };
+      const confirm = (f: DriveBackup) =>
+        ask('Restore backup?', `Backup from ${when(f)} will replace the data on this phone.`, [
+          { text: 'Cancel', style: 'cancel' },
+          {
+            text: 'Restore',
+            style: 'destructive',
+            onPress: async () => {
+              setBusy('restore');
+              try {
+                const found = await downloadBackup(g.accessToken, f);
+                // Photos are downloaded only once the user has said yes.
+                const photos = await restorePhotosFromDrive(g.accessToken, found.data).catch(() => ({}));
+                replaceAll(relinkPhotos({ ...found.data, google }, photos));
+              } catch (e) {
+                ask('Restore failed', (e as Error).message);
+              } finally {
+                setBusy(null);
+              }
+            },
           },
-        },
+        ]);
+      if (files.length === 1) return confirm(files[0]);
+      choose('Choose a backup', `Your last ${files.length} backups. The newest is at the top.`, [
+        ...files.map((f, i) => ({ text: (i === 0 ? 'Latest · ' : '') + when(f), onPress: () => confirm(f) })),
+        { text: 'Cancel', style: 'cancel' as const },
       ]);
     } catch (e) {
       ask('Restore failed', (e as Error).message);

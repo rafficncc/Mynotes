@@ -19,7 +19,8 @@ import { photoDir } from './billPhotos';
 
 export const DRIVE_SCOPE = 'https://www.googleapis.com/auth/drive.appdata';
 export const GOOGLE_SCOPES = ['openid', 'profile', 'email', DRIVE_SCOPE];
-const BACKUP_NAME = 'familyfin-backup.json';
+const BACKUP_PREFIX = 'familyfin-backup'; // older versions kept one file named 'familyfin-backup.json'
+export const KEEP_BACKUPS = 5;
 
 type GoogleIds = { androidClientId?: string; iosClientId?: string; webClientId?: string };
 
@@ -60,17 +61,28 @@ async function driveRequest(token: string, url: string, init: RequestInit = {}) 
   return res;
 }
 
-async function findBackup(token: string): Promise<{ id: string; modifiedTime: string } | null> {
-  const q = encodeURIComponent(`name='${BACKUP_NAME}'`);
-  const res = await driveRequest(token, `https://www.googleapis.com/drive/v3/files?spaces=appDataFolder&q=${q}&fields=files(id,modifiedTime)`);
-  const body = (await res.json()) as { files: { id: string; modifiedTime: string }[] };
-  return body.files[0] ?? null;
+export type DriveBackup = { id: string; name: string; modifiedTime: string };
+
+/** One file per day; a second backup on the same day replaces that day's file. */
+export const backupFileName = (d = new Date()) =>
+  `${BACKUP_PREFIX}-${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}.json`;
+
+/** Backups beyond the newest `keep` (list is newest first). */
+export const backupsToPrune = (files: DriveBackup[], keep = KEEP_BACKUPS) => files.slice(keep);
+
+/** All backups in the app's Drive folder, newest first. */
+export async function listBackups(token: string): Promise<DriveBackup[]> {
+  const q = encodeURIComponent(`name contains '${BACKUP_PREFIX}'`);
+  const res = await driveRequest(token, `https://www.googleapis.com/drive/v3/files?spaces=appDataFolder&q=${q}&orderBy=modifiedTime desc&pageSize=100&fields=files(id,name,modifiedTime)`);
+  const body = (await res.json()) as { files: DriveBackup[] };
+  return body.files;
 }
 
-/** Uploads (or replaces) the backup file. Login tokens are never included in the backup. */
+/** Saves today's backup and deletes all but the newest KEEP_BACKUPS. Login tokens are never included in the backup. */
 export async function backupToDrive(token: string, data: AppData): Promise<string> {
   const content = JSON.stringify({ ...data, google: undefined, app: 'FamilyFin', version: 2, savedAt: new Date().toISOString() });
-  const existing = await findBackup(token);
+  const name = backupFileName();
+  const existing = (await listBackups(token)).find((f) => f.name === name);
   if (existing) {
     await driveRequest(token, `https://www.googleapis.com/upload/drive/v3/files/${existing.id}?uploadType=media`, {
       method: 'PATCH',
@@ -81,7 +93,7 @@ export async function backupToDrive(token: string, data: AppData): Promise<strin
     const boundary = 'familyfin' + Date.now();
     const body =
       `--${boundary}\r\nContent-Type: application/json; charset=UTF-8\r\n\r\n` +
-      JSON.stringify({ name: BACKUP_NAME, parents: ['appDataFolder'] }) +
+      JSON.stringify({ name, parents: ['appDataFolder'] }) +
       `\r\n--${boundary}\r\nContent-Type: application/json\r\n\r\n${content}\r\n--${boundary}--`;
     await driveRequest(token, 'https://www.googleapis.com/upload/drive/v3/files?uploadType=multipart', {
       method: 'POST',
@@ -89,16 +101,18 @@ export async function backupToDrive(token: string, data: AppData): Promise<strin
       body,
     });
   }
+  // Prune only after the new backup is safely saved; a failed delete just leaves an extra copy.
+  for (const old of backupsToPrune(await listBackups(token))) {
+    await driveRequest(token, `https://www.googleapis.com/drive/v3/files/${old.id}`, { method: 'DELETE' }).catch(() => undefined);
+  }
   await backupPhotosToDrive(token, data);
   return new Date().toISOString();
 }
 
-export async function restoreFromDrive(token: string): Promise<{ data: AppData; savedAt?: string } | null> {
-  const existing = await findBackup(token);
-  if (!existing) return null;
-  const res = await driveRequest(token, `https://www.googleapis.com/drive/v3/files/${existing.id}?alt=media`);
+export async function downloadBackup(token: string, file: DriveBackup): Promise<{ data: AppData; savedAt?: string }> {
+  const res = await driveRequest(token, `https://www.googleapis.com/drive/v3/files/${file.id}?alt=media`);
   const data = (await res.json()) as AppData & { savedAt?: string };
-  return { data, savedAt: data.savedAt ?? existing.modifiedTime };
+  return { data, savedAt: data.savedAt ?? file.modifiedTime };
 }
 
 /* ------------------------------ photos ------------------------------ */
