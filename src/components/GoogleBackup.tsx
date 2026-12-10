@@ -71,7 +71,7 @@ export async function runAutoBackup() {
   running = true;
   try {
     const g = await freshGoogle(st.google);
-    if (!g) return; // Settings shows "Sign in again"
+    if (!g) return; // Backup & restore shows "Sign in again"
     const at = await backupToDrive(g.accessToken, selectData(useStore.getState()));
     useStore.getState().setGoogle({ ...g, lastBackup: at });
   } catch {
@@ -81,7 +81,7 @@ export async function runAutoBackup() {
   }
 }
 
-/** Google account + Drive backup / restore panel used in Settings. */
+/** Google account + Drive backup / restore panel used on the Backup & restore page. */
 export function GoogleBackupPanel() {
   const data = useAllData();
   const google = useStore((s) => s.google);

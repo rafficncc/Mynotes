@@ -8,12 +8,12 @@ WebBrowser.maybeCompleteAuthSession();
 
 /**
  * Google sign-in returns to familyfin:///oauthredirect. The sign-in button already receives that link
- * and finishes signing in, so this screen only steps back to where the user was (Settings).
+ * and finishes signing in, so this screen only steps back to where the user was (Backup & restore).
  */
 export default function OAuthRedirect() {
   useEffect(() => {
     if (router.canGoBack()) router.back();
-    else router.replace('/settings');
+    else router.replace('/backup');
   }, []);
   return (
     <View style={{ flex: 1, alignItems: 'center', justifyContent: 'center', backgroundColor: colors.bg }}>

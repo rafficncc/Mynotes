@@ -4,11 +4,9 @@ import { router } from 'expo-router';
 import { useMemo, useState } from 'react';
 import { Modal, Switch, Text, TextInput, View } from 'react-native';
 import { Pressable } from '../components/Tap';
-import { pickTextFile, shareTextFile } from '../services/files';
-import type { AppData } from '../logic/types';
+import { shareTextFile } from '../services/files';
 import { PinPad } from '../components/LockScreen';
 import { pinLength } from '../services/appLock';
-import { GoogleBackupPanel } from '../components/GoogleBackup';
 import { Button, Card, Chip, ChipRow, ListItem, Row, Screen, SectionTitle, styles } from '../components/ui';
 import { transactionsToCsv } from '../logic/csv';
 import { cycleLabel, currentCycleKey, toISODate } from '../logic/dates';
@@ -20,8 +18,6 @@ import { useStore } from '../store/useStore';
 import { changeLanguage, LANGUAGES, t } from '../i18n';
 import { colors } from '../theme';
 import { openStoreListing } from '../services/review';
-import { photosForFile, savePhotosFromFile } from '../services/billPhotos';
-import { relinkPhotos } from '../logic/photos';
 import { getLangPref, getThemePref, setThemePref, type LangPref, type ThemePref } from '../theme/prefs';
 
 const DAYS = Array.from({ length: 28 }, (_, i) => i + 1);
@@ -30,7 +26,7 @@ export default function Settings() {
   // Everything, in every currency: backups, exports and the currency settings themselves
   const data = useAllData();
   const { fmt } = useCurrencies();
-  const { updateSettings, startDemo, endDemo, resetAll, replaceAll } = useStore();
+  const { updateSettings, startDemo, endDemo, resetAll } = useStore();
   const [query, setQuery] = useState('');
   const [showAll, setShowAll] = useState(false);
   const s = data.settings;
@@ -67,48 +63,12 @@ export default function Settings() {
   }, [query, showAll]);
 
   const today = toISODate(new Date()); // local date, not UTC
-  const shareBackup = async () => {
-    const real = data.demo ? data.demo.backup : data;
-    const { photos, skipped } = await photosForFile(real);
-    await shareFile(`familyfin-backup-${today}.json`, JSON.stringify({ ...real, demo: undefined, google: undefined, app: 'FamilyFin', savedAt: new Date().toISOString(), photos }), 'application/json');
-    if (skipped) ask('Some photos were left out', `${skipped} bill photo${skipped === 1 ? ' was' : 's were'} too large for one file. Google Drive backup (Premium) keeps all photos.`);
-  };
   const shareFile = async (name: string, text: string, mime: string) => {
     try {
       await shareTextFile(name, text, mime);
     } catch {
       ask('Could not share the file');
     }
-  };
-
-  const restoreFromFile = async () => {
-    let text: string | null;
-    try {
-      text = await pickTextFile();
-    } catch {
-      return ask('Could not open the file');
-    }
-    if (!text) return;
-    let backup: AppData & { savedAt?: string; photos?: Record<string, string> };
-    try {
-      backup = JSON.parse(text);
-    } catch {
-      return ask('Not a FamilyFin backup', 'Choose the .json file made with “Share backup file”.');
-    }
-    if (!Array.isArray(backup?.accounts) || !Array.isArray(backup?.transactions)) return ask('Not a FamilyFin backup', 'Choose the .json file made with “Share backup file”.');
-    ask('Restore this backup?', `${backup.transactions.length} transactions${backup.savedAt ? ` from ${backup.savedAt.slice(0, 10)}` : ''}. Everything on this phone will be replaced.`, [
-      { text: 'Cancel', style: 'cancel' },
-      {
-        text: 'Restore',
-        style: 'destructive',
-        onPress: async () => {
-          const { photos, ...rest } = backup;
-          const found = await savePhotosFromFile(photos);
-          replaceAll(relinkPhotos({ ...rest, google: data.google }, found));
-          router.replace('/');
-        },
-      },
-    ]);
   };
 
   const toggleReminders = async (on: boolean) => {
@@ -259,11 +219,6 @@ export default function Settings() {
         )}
       </Card>
 
-      <SectionTitle title={t('Google Drive backup')} />
-      <Card>
-        <GoogleBackupPanel />
-      </Card>
-
       <SectionTitle title={t('This phone is used by')} />
       <Card>
         <ChipRow>
@@ -302,11 +257,7 @@ export default function Settings() {
         <Button title={`Import transactions (CSV)${s.premium ? '' : ' 💎'}`} variant="secondary" icon="cloud-download-outline" onPress={() => router.push('/import')} />
         <Button title="Export transactions (CSV)" variant="secondary" icon="download-outline" onPress={() => shareFile(`familyfin-transactions-${today}.csv`, transactionsToCsv(data), 'text/csv')} />
         <Text style={styles.hint}>Opens in Excel or Google Sheets. Good for tax time or your accountant.</Text>
-        <Button title="Share backup file (JSON)" variant="secondary" icon="share-outline" onPress={shareBackup} />
-        <Button title="Restore from backup file" variant="secondary" icon="folder-open-outline" onPress={restoreFromFile} />
-        <Text style={styles.hint}>
-          The backup file is a full copy of everything in FamilyFin. Keep it on Drive, email or WhatsApp. To move to a new phone without Google sign-in, install FamilyFin there and tap “Restore from backup file”.
-        </Text>
+        <ListItem icon="cloud-upload-outline" title="Backup & restore" subtitle="Google Drive backup and backup file" onPress={() => router.push('/backup')} />
         <Button
           title={data.demo ? 'End demo mode' : 'Try demo mode'}
           variant="secondary"

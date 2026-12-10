@@ -124,6 +124,7 @@ const screens: [string, string, boolean?][] = [
   ['categories', t('Categories')],
   ['simulator', t('Cut-back simulator')],
   ['settings', 'Settings'],
+  ['backup', 'Backup & restore'],
   ['premium', 'FamilyFin Premium', true],
   ['trash', t('Recycle bin')],
   ['people', t('Lend & borrow')],
