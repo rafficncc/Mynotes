@@ -1,4 +1,5 @@
 import { Ionicons } from '@expo/vector-icons';
+import { router } from 'expo-router';
 import { useId, type ComponentProps, type ReactNode } from 'react';
 import { ScrollView, StyleSheet, Text, TextInput, View, type StyleProp, type TextInputProps, type ViewStyle } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
@@ -225,6 +226,26 @@ export function Fab({ label, onPress, aboveNavBar }: { label: string; onPress: (
     >
       <Icon name="add" size={30} color="#FFD978" />
     </Pressable>
+  );
+}
+
+/** "✦ Add or describe an expense · mic · +" bar above the tabs; the text and mic open the Describe-it chat. */
+export function DescribeBar({ onPlus, plusOpen }: { onPlus: () => void; plusOpen?: boolean }) {
+  return (
+    <View style={{ position: 'absolute', left: 16, right: 16, bottom: 12, maxWidth: 728, alignSelf: 'center', flexDirection: 'row', alignItems: 'center', gap: 5, paddingLeft: 12, padding: 3, backgroundColor: colors.card, borderWidth: 1.5, borderColor: '#0E4D64', borderRadius: 22, elevation: 4, shadowColor: '#0E4D64', shadowOpacity: 0.2, shadowRadius: 8, shadowOffset: { width: 0, height: 3 } }}>
+      <Pressable onPress={() => router.push('/voice')} accessibilityRole="button" accessibilityLabel="Add or describe an expense, or ask a question" style={{ flex: 1, flexDirection: 'row', alignItems: 'center', gap: 6, paddingVertical: 9 }}>
+        <Icon name="sparkles" size={15} color="#C9A227" />
+        <Text style={{ color: colors.muted, fontSize: 14 }} numberOfLines={1}>
+          Add or describe an expense
+        </Text>
+      </Pressable>
+      <Pressable onPress={() => router.push('/voice?listen=1')} accessibilityRole="button" accessibilityLabel="Speak an expense or question" style={{ width: 36, height: 36, borderRadius: 18, alignItems: 'center', justifyContent: 'center', backgroundColor: colors.primarySoft }}>
+        <Icon name="mic" size={18} color={colors.primary} />
+      </Pressable>
+      <Pressable onPress={onPlus} accessibilityRole="button" accessibilityLabel={plusOpen ? 'Close add menu' : 'Add'} style={{ width: 36, height: 36, borderRadius: 18, alignItems: 'center', justifyContent: 'center', backgroundColor: '#0E4D64' }}>
+        <Icon name={plusOpen ? 'close' : 'add'} size={24} color="#FFD978" />
+      </Pressable>
+    </View>
   );
 }
 

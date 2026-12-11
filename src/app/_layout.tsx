@@ -147,7 +147,7 @@ const screens: [string, string, boolean?][] = [
   ['reports', t('Reports')],
   ['year', t('Year in review')],
   ['challenges', t('Challenges & badges')],
-  ['voice', t('Voice entry')],
+  ['voice', t('Describe it')],
   ['security', t('Security & privacy')],
 ];
 

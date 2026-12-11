@@ -564,7 +564,7 @@ export default function AddTransaction() {
           <Rise index={1}>
             <Row style={{ gap: 8 }}>
               <QuickWay icon="scan-outline" title={t('Scan bill')} sub="Snap a receipt, we fill it in" onPress={() => router.replace('/scan')} />
-              <QuickWay icon="mic-outline" title={t('Say it')} sub="“Lunch 250 at Cafe”" onPress={() => router.replace('/voice')} />
+              <QuickWay icon="mic-outline" title={t('Describe it')} sub="“Lunch 250 at Cafe” or ask a question" onPress={() => router.replace('/voice')} />
             </Row>
             <Text style={{ textAlign: 'center', color: colors.muted, fontSize: 11, fontWeight: '800', letterSpacing: 1, marginTop: 10 }}>OR TYPE IT</Text>
           </Rise>

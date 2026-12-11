@@ -5,10 +5,10 @@ import { ScrollView, Text, useWindowDimensions, View } from 'react-native';
 import { Pressable } from '../../components/Tap';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { GradientBg, HERO } from '../../components/GradientBg';
-import { Breathe, CountUp, Grow, Stagger } from '../../components/Motion';
+import { CountUp, Grow, Stagger } from '../../components/Motion';
 import { AreaChart, BarChart } from '../../components/charts';
 import { ask } from '../../components/Dialog';
-import { Icon, Row, type IconName } from '../../components/ui';
+import { DescribeBar, Icon, Row, type IconName } from '../../components/ui';
 import { t } from '../../i18n';
 import { expenses, inMonth, incomes, monthlyTotals, spendByCategory, sum } from '../../logic/analytics';
 import { computeBalances, computeNetWorth } from '../../logic/balances';
@@ -487,7 +487,7 @@ export default function Home() {
           accessibilityRole="button"
           accessibilityLabel="Close add menu"
           onPress={() => setAddOpen(false)}
-          style={{ position: 'absolute', top: 0, left: 0, right: 0, bottom: 0, backgroundColor: '#000000AA', alignItems: 'flex-end', justifyContent: 'flex-end', paddingRight: 20, paddingBottom: 96 }}
+          style={{ position: 'absolute', top: 0, left: 0, right: 0, bottom: 0, backgroundColor: '#000000AA', alignItems: 'flex-end', justifyContent: 'flex-end', paddingRight: 20, paddingBottom: 70 }}
         >
           {ADD_MENU.map((m) => (
             <Pressable
@@ -505,30 +505,7 @@ export default function Home() {
           ))}
         </Pressable>
       ) : null}
-      <Breathe style={{ position: 'absolute', right: 20, bottom: 24 }}>
-        <Pressable
-          accessibilityRole="button"
-          accessibilityLabel={addOpen ? 'Close add menu' : 'Add'}
-          onPress={() => setAddOpen((o) => !o)}
-          style={{
-            backgroundColor: '#0E4D64',
-            borderWidth: 2,
-            borderColor: '#FFD97888',
-            width: 58,
-            height: 58,
-            borderRadius: 29,
-            alignItems: 'center',
-            justifyContent: 'center',
-            elevation: 4,
-            shadowColor: '#000',
-            shadowOpacity: 0.25,
-            shadowRadius: 6,
-            shadowOffset: { width: 0, height: 3 },
-          }}
-        >
-          <Icon name={addOpen ? 'close' : 'add'} size={30} color={GOLD_LIGHT} />
-        </Pressable>
-      </Breathe>
+      <DescribeBar plusOpen={addOpen} onPlus={() => setAddOpen((o) => !o)} />
     </View>
   );
 }

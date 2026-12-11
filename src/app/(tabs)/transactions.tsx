@@ -14,7 +14,7 @@ import { activeFilters, matchesFilter, NO_FILTER, type TxnFilter } from '../../l
 import { TAG_LABEL, txnTagger, type TxnTag } from '../../logic/txnTags';
 import { toast } from '../../components/Toast';
 import { DonutChart } from '../../components/charts';
-import { Button, Chip, Fab, Icon, Row, styles } from '../../components/ui';
+import { Button, Chip, DescribeBar, Icon, Row, styles } from '../../components/ui';
 import { ACCOUNT_TYPE_ICON } from '../../logic/balances';
 import { spendByCategory } from '../../logic/analytics';
 import { addDays, cycleBounds, cycleKeyOf, cycleLabel, diffDays, formatDate, shiftMonthKey, toISODate } from '../../logic/dates';
@@ -682,7 +682,7 @@ export default function Transactions() {
         members={[{ id: '_family', name: 'Whole family' }, ...data.members]}
         shown={list.length}
       />
-      <Fab label="Add transaction" onPress={() => router.push('/add')} />
+      <DescribeBar onPlus={() => router.push('/add')} />
     </View>
   );
 }
