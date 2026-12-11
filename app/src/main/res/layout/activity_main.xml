@@ -1,0 +1,110 @@
+<?xml version="1.0" encoding="utf-8"?>
+<ScrollView xmlns:android="http://schemas.android.com/apk/res/android"
+    android:layout_width="match_parent"
+    android:layout_height="match_parent"
+    android:background="#121212"
+    android:fitsSystemWindows="true">
+
+    <LinearLayout
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:orientation="vertical"
+        android:padding="16dp">
+
+        <!-- Connection -->
+        <LinearLayout style="@style/Row">
+            <EditText
+                android:id="@+id/ip"
+                android:layout_width="0dp"
+                android:layout_height="wrap_content"
+                android:layout_weight="1"
+                android:hint="TV box IP, e.g. 192.168.1.50"
+                android:inputType="text"
+                android:digits="0123456789."
+                android:imeOptions="actionDone"
+                android:importantForAutofill="no" />
+            <Button
+                android:id="@+id/connect"
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:text="Connect"
+                android:textAllCaps="false" />
+            <Button
+                android:id="@+id/find"
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:text="Find"
+                android:textAllCaps="false" />
+        </LinearLayout>
+
+        <TextView
+            android:id="@+id/status"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:paddingVertical="8dp"
+            android:text="Starting…"
+            android:textColor="#9E9E9E" />
+
+        <!-- Top row -->
+        <LinearLayout style="@style/Row">
+            <Button android:id="@+id/power" style="@style/Key" android:text="⏻ Power" android:textColor="#EF5350" />
+            <Button android:id="@+id/settings" style="@style/Key" android:text="⚙ Settings" />
+        </LinearLayout>
+
+        <!-- D-pad -->
+        <LinearLayout style="@style/Row" android:layout_marginTop="16dp">
+            <Space style="@style/Key" />
+            <Button android:id="@+id/up" style="@style/Key" android:layout_height="80dp" android:text="▲" android:contentDescription="Up" />
+            <Space style="@style/Key" />
+        </LinearLayout>
+        <LinearLayout style="@style/Row">
+            <Button android:id="@+id/left" style="@style/Key" android:layout_height="80dp" android:text="◀" android:contentDescription="Left" />
+            <Button android:id="@+id/ok" style="@style/Key" android:layout_height="80dp" android:text="OK" android:textStyle="bold" />
+            <Button android:id="@+id/right" style="@style/Key" android:layout_height="80dp" android:text="▶" android:contentDescription="Right" />
+        </LinearLayout>
+        <LinearLayout style="@style/Row">
+            <Space style="@style/Key" />
+            <Button android:id="@+id/down" style="@style/Key" android:layout_height="80dp" android:text="▼" android:contentDescription="Down" />
+            <Space style="@style/Key" />
+        </LinearLayout>
+
+        <!-- Navigation -->
+        <LinearLayout style="@style/Row" android:layout_marginTop="16dp">
+            <Button android:id="@+id/back" style="@style/Key" android:text="↩ Back" />
+            <Button android:id="@+id/home" style="@style/Key" android:text="⌂ Home" />
+            <Button android:id="@+id/menu" style="@style/Key" android:text="☰ Menu" />
+        </LinearLayout>
+
+        <!-- Media -->
+        <LinearLayout style="@style/Row">
+            <Button android:id="@+id/rewind" style="@style/Key" android:text="⏪" android:contentDescription="Rewind" />
+            <Button android:id="@+id/playPause" style="@style/Key" android:text="⏯" android:contentDescription="Play or pause" />
+            <Button android:id="@+id/forward" style="@style/Key" android:text="⏩" android:contentDescription="Fast forward" />
+        </LinearLayout>
+
+        <!-- Volume -->
+        <LinearLayout style="@style/Row">
+            <Button android:id="@+id/volDown" style="@style/Key" android:text="Vol −" />
+            <Button android:id="@+id/mute" style="@style/Key" android:text="Mute" />
+            <Button android:id="@+id/volUp" style="@style/Key" android:text="Vol +" />
+        </LinearLayout>
+
+        <!-- Keyboard -->
+        <LinearLayout style="@style/Row" android:layout_marginTop="16dp">
+            <EditText
+                android:id="@+id/text"
+                android:layout_width="0dp"
+                android:layout_height="wrap_content"
+                android:layout_weight="1"
+                android:hint="Type text for the TV (search boxes)"
+                android:inputType="text"
+                android:importantForAutofill="no" />
+            <Button
+                android:id="@+id/sendText"
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:text="Send"
+                android:textAllCaps="false" />
+        </LinearLayout>
+    </LinearLayout>
+</ScrollView>
