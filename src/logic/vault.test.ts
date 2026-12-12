@@ -44,6 +44,11 @@ describe('money vault', () => {
     expect(html).toContain('&lt;b&gt;x&lt;/b&gt;');
   });
 
+  it('still builds the file when an entry or the owner has no text', () => {
+    const broken = { id: 'y', section: 'other', title: undefined, detail: undefined, contact: undefined } as unknown as (typeof data.vault)[number];
+    expect(() => vaultHtml({ ...data, vault: [...data.vault, broken] }, String, undefined as unknown as string, on)).not.toThrow();
+  });
+
   it('prints who the copy is for on every page', () => {
     const html = vaultHtml(data, String, 'Me', on, false, 'Priya <wife>');
     expect(html).toContain('PREPARED FOR PRIYA &lt;WIFE&gt;');

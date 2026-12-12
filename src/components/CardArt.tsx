@@ -13,8 +13,16 @@ export const FINISHES: Record<CardFinish, { label: string; colors: string[]; bar
   sapphire: { label: 'Sapphire', colors: ['#0b1f5e', '#2f6fc4', '#0b1f5e'], bar: '#2F6FC4' },
   emerald: { label: 'Emerald', colors: ['#053b2e', '#0b6e4f', '#0e8a7a'], bar: '#0E8A7A' },
   rose: { label: 'Rose', colors: ['#5b1530', '#c33764', '#7a2350'], bar: '#C33764' },
+  amethyst: { label: 'Amethyst', colors: ['#2e0b4f', '#7b3fc4', '#2e0b4f'], bar: '#8B5CF6' },
+  ruby: { label: 'Ruby Red', colors: ['#5a0a0a', '#d12b2b', '#6e1010'], bar: '#D12B2B' },
+  copper: { label: 'Copper', colors: ['#5a2a10', '#c8743a', '#6a3416'], bar: '#C8743A' },
+  ocean: { label: 'Ocean', colors: ['#04384a', '#1ba3b8', '#055266'], bar: '#1BA3B8' },
+  graphite: { label: 'Graphite', colors: ['#2a2f36', '#6b7480', '#2a2f36'], bar: '#8A93A0' },
+  sunset: { label: 'Sunset', colors: ['#7a1f3d', '#f08a3c', '#8a2a3a'], bar: '#F08A3C' },
 };
 export const FINISH_KEYS = Object.keys(FINISHES) as CardFinish[];
+// Cards without a chosen finish cycle through the original six, so adding finishes never changes their look.
+const AUTO_FINISHES = FINISH_KEYS.slice(0, 6);
 export const NETWORKS: { key: CardNetwork; label: string }[] = [
   { key: 'visa', label: 'Visa' },
   { key: 'mastercard', label: 'Mastercard' },
@@ -24,7 +32,7 @@ export const NETWORKS: { key: CardNetwork; label: string }[] = [
 
 /** The card's finish; cards without one get a finish by their position, so every card still looks different. */
 export function cardLook(card: Pick<Account, 'cardFinish'>, index: number) {
-  const key = card.cardFinish ?? FINISH_KEYS[index % FINISH_KEYS.length];
+  const key = card.cardFinish ?? AUTO_FINISHES[index % AUTO_FINISHES.length];
   const f = FINISHES[key];
   return { key, colors: f.colors, text: f.dark ? '#1F2937' : '#FFFFFF', soft: f.dark ? '#1F2937b3' : '#ffffffd9', accent: f.bar };
 }

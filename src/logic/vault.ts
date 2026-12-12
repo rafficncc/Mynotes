@@ -182,7 +182,8 @@ export function looksSecret(text: string): boolean {
   return /\b(pin|password|passcode|cvv|otp|mpin|upi pin)\b/i.test(text) || /\d{12,19}/.test(text.replace(/(\d)[\s-]+(?=\d)/g, '$1'));
 }
 
-const esc = (s: string) => s.replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' })[c]!);
+// Tolerates missing text (old entries, unnamed members): an empty field must never stop the file being made.
+const esc = (s?: string | null) => (s ?? '').replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' })[c]!);
 
 /** Printable family file: "Start here" first, then each category the family has. */
 const GROUP_LOOK: Record<string, [string, string]> = {

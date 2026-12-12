@@ -125,7 +125,7 @@ export interface Account {
 }
 
 export type CardNetwork = 'visa' | 'mastercard' | 'rupay' | 'amex';
-export type CardFinish = 'black' | 'platinum' | 'gold' | 'sapphire' | 'emerald' | 'rose';
+export type CardFinish = 'black' | 'platinum' | 'gold' | 'sapphire' | 'emerald' | 'rose' | 'amethyst' | 'ruby' | 'copper' | 'ocean' | 'graphite' | 'sunset';
 
 export type TxnType = 'expense' | 'income' | 'transfer';
 

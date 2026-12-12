@@ -412,7 +412,14 @@ function CardEmis({ card, last }: { card: Account; last: Date }) {
   const { money } = useMoney();
   const on = new Date();
   const list = data.emis.filter((e) => onCardBill(e) && e.accountId === card.id).map((e) => ({ e, st: emiStatus(e, on) })).filter((x) => !x.st.finished);
-  if (!list.length) return null;
+  const addEmi = () => router.push(`/emis?card=${card.id}`);
+  if (!list.length)
+    return (
+      <Pressable onPress={addEmi} accessibilityRole="button" accessibilityLabel={`Add an EMI on ${card.name}`} style={{ borderWidth: 1, borderStyle: 'dashed', borderColor: colors.border, borderRadius: 12, padding: 10 }}>
+        <Text style={{ color: colors.primary, fontWeight: '800', fontSize: 14 }}>＋ Add an EMI on this card</Text>
+        <Text style={styles.hint}>Running EMI from the bank, billed monthly</Text>
+      </Pressable>
+    );
   const prev = lastStatementDate(addDays(last, -1), card.billingDay ?? 1);
   const inBill = list.reduce((s, { e }) => s + billedInstalments(e).filter((d) => diffDays(d, prev) > 0 && diffDays(d, last) <= 0).length * e.monthlyAmount, 0);
   const monthly = list.reduce((s, { e }) => s + e.monthlyAmount, 0);
@@ -445,6 +452,9 @@ function CardEmis({ card, last }: { card: Account; last: Date }) {
           </Text>
         </Pressable>
       ))}
+      <Pressable onPress={addEmi} accessibilityRole="button" accessibilityLabel={`Add an EMI on ${card.name}`} style={{ paddingTop: 10, borderTopWidth: 1, borderTopColor: colors.border }}>
+        <Text style={{ color: colors.primary, fontWeight: '800', fontSize: 14 }}>＋ Add EMI on this card</Text>
+      </Pressable>
     </View>
   );
 }
