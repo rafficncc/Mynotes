@@ -167,7 +167,7 @@ export function generateInsights(data: AppData, on: Date = new Date()): Insight[
     }
   }
   if (cards.length > 0) {
-    const best = recommendCards(cards, balances, on)[0];
+    const best = recommendCards(cards, balances, on, 0, data.emis)[0];
     if (best) {
       out.push({
         id: 'best-card-today',

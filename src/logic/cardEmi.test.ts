@@ -27,4 +27,12 @@ describe('running card EMIs on the card bill', () => {
   it('converted purchases are not recorded again', () => {
     expect(dueCardEmiSpends([{ ...plan, billedFrom: undefined, transactionId: 't' }], [], parseDate('2026-12-15'))).toEqual([]);
   });
+
+  it('limit free also takes off EMI instalments not billed yet', () => {
+    const on = parseDate('2026-12-15');
+    // Jan–May 2027 still to come: 5 × 1000 blocked on top of the 2000 owed
+    expect(cardCycleInfo({ ...card, creditLimit: 20000 }, [], -2000, on, [plan]).available).toBe(13000);
+    // A converted purchase is already in the balance
+    expect(cardCycleInfo({ ...card, creditLimit: 20000 }, [], -2000, on, [{ ...plan, billedFrom: undefined, transactionId: 't' }]).available).toBe(18000);
+  });
 });

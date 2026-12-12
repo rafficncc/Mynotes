@@ -1,5 +1,5 @@
 import { addDays, clampedDate, diffDays, parseDate, toISODate } from './dates';
-import { cardEmiCharges } from './emi';
+import { cardEmiCharges, instalmentDates, onCardBill } from './emi';
 import type { Account, EmiPlan, Transaction } from './types';
 
 /**
@@ -57,6 +57,14 @@ export interface CardCycleInfo {
   freeDaysToday: number;
 }
 
+/** Limit the bank keeps blocked for running EMI instalments not billed yet; a converted purchase is already in the balance. */
+export function emiBlocked(card: Account, emis: EmiPlan[], on: Date) {
+  const today = toISODate(on);
+  return emis
+    .filter((p) => onCardBill(p) && p.accountId === card.id && !p.transactionId)
+    .reduce((s, p) => s + instalmentDates(p).filter((d) => toISODate(d) > today).length * p.monthlyAmount, 0);
+}
+
 function cardMovements(card: Account, txns: Transaction[], emis: EmiPlan[], on: Date) {
   // Purchases converted to EMI are billed as monthly instalments instead of in full.
   const charges: { date: Date; amount: number }[] = cardEmiCharges(emis, card.id, on);
@@ -91,8 +99,9 @@ export function cardCycleInfo(card: Account, txns: Transaction[], balance: numbe
   const dueDate = amountDue > 0 ? dueDateFor(last, dueDay) : dueDateFor(next, dueDay);
 
   const outstanding = Math.max(0, -balance);
-  const available = card.creditLimit ? card.creditLimit - outstanding : null;
-  const utilization = card.creditLimit ? outstanding / card.creditLimit : null;
+  const used = outstanding + emiBlocked(card, emis, on);
+  const available = card.creditLimit ? card.creditLimit - used : null;
+  const utilization = card.creditLimit ? used / card.creditLimit : null;
 
   return {
     account: card,
@@ -132,11 +141,12 @@ export function recommendCards(
   balances: Record<string, number>,
   purchaseDate: Date,
   amount = 0,
+  emis: EmiPlan[] = [],
 ): CardRecommendation[] {
   const recs: (CardRecommendation & { score: number })[] = [];
   for (const card of cards) {
     if (!isCreditCardConfigured(card) || card.archived) continue;
-    const outstanding = Math.max(0, -(balances[card.id] ?? 0));
+    const outstanding = Math.max(0, -(balances[card.id] ?? 0)) + emiBlocked(card, emis, purchaseDate);
     const available = card.creditLimit ? card.creditLimit - outstanding : null;
     if (available !== null && amount > 0 && available < amount) continue;
     const statementDate = statementDateFor(purchaseDate, card.billingDay!);

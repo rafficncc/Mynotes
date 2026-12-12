@@ -60,9 +60,9 @@ export default function SmartCard() {
   const purchaseDate = addDays(on, whenDays);
   const amt = parseNum(amount) || 0;
 
-  const recs = useMemo(() => recommendCards(cards, balances, purchaseDate, amt), [cards, balances, whenDays, amt]); // eslint-disable-line react-hooks/exhaustive-deps
+  const recs = useMemo(() => recommendCards(cards, balances, purchaseDate, amt, data.emis), [cards, balances, whenDays, amt]); // eslint-disable-line react-hooks/exhaustive-deps
   // Today's ranking (no amount): the winner is free, the rest of the ranking is Premium.
-  const today = useMemo(() => recommendCards(cards, balances, on, 0), [cards, balances]); // eslint-disable-line react-hooks/exhaustive-deps
+  const today = useMemo(() => recommendCards(cards, balances, on, 0, data.emis), [cards, balances]); // eslint-disable-line react-hooks/exhaustive-deps
   const infos = useMemo(
     () => cards.map((c) => cardCycleInfo(c, data.transactions, balances[c.id] ?? 0, on, data.emis)),
     [cards, data.transactions, balances], // eslint-disable-line react-hooks/exhaustive-deps

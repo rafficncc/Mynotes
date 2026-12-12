@@ -206,7 +206,7 @@ export default function AddTransaction() {
   const cardTip = useMemo(() => {
     if (type !== 'expense') return null;
     const cards = store.accounts.filter((a) => a.type === 'credit_card' && !a.archived);
-    const recs = recommendCards(cards, balances, parseDate(date), amt);
+    const recs = recommendCards(cards, balances, parseDate(date), amt, store.emis);
     if (!recs.length) return null;
     const best = recs[0];
     const current = recs.find((r) => r.account.id === accountId);
@@ -214,7 +214,7 @@ export default function AddTransaction() {
     if (current) return { good: false, id: best.account.id, text: `${best.account.name} gives ${best.freeDays - current.freeDays} more interest-free days (${best.freeDays} vs ${current.freeDays}).` };
     if (!store.settings.payCardsInFull || amt < 500) return null;
     return { good: false, id: best.account.id, text: `Pay with ${best.account.name} to keep this money for ${best.freeDays} more days (if you clear the bill in full).` };
-  }, [type, store.accounts, store.settings.payCardsInFull, balances, date, amt, accountId]);
+  }, [type, store.accounts, store.settings.payCardsInFull, balances, date, amt, accountId, store.emis]);
   const tipCard = cardTip && 'id' in cardTip && cardTip.id ? creditCards.find((c) => c.id === cardTip.id) : undefined;
 
   const simple = !existing && !bill && !emi && !receipt && !policy;
