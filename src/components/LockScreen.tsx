@@ -2,7 +2,9 @@ import { useEffect, useRef, useState } from 'react';
 import { t } from '../i18n';
 import { AppState, StyleSheet, Text, View } from 'react-native';
 import { Pressable } from './Tap';
-import { pinLength, unlockWithBiometrics, verifyPin } from '../services/appLock';
+import { router } from 'expo-router';
+import { ask } from './Dialog';
+import { confirmOwner, pinLength, unlockWithBiometrics, verifyPin } from '../services/appLock';
 import { useHydrated } from '../store/useHydrated';
 import { useStore } from '../store/useStore';
 import { colors } from '../theme';
@@ -14,7 +16,7 @@ const clock = () => Date.now();
 const KEYS = ['1', '2', '3', '4', '5', '6', '7', '8', '9', 'bio', '0', 'del'];
 
 /** PIN keypad with optional fingerprint / face button. Calls onUnlock when the PIN or biometrics match. */
-export function PinPad({ title, onUnlock, useBiometrics, onCancel }: { title: string; onUnlock: () => void; useBiometrics?: boolean; onCancel?: () => void }) {
+export function PinPad({ title, onUnlock, useBiometrics, onCancel, onForgot }: { title: string; onUnlock: () => void; useBiometrics?: boolean; onCancel?: () => void; onForgot?: () => void }) {
   const [entry, setEntry] = useState('');
   const [length, setLength] = useState(4);
   const [error, setError] = useState('');
@@ -75,7 +77,13 @@ export function PinPad({ title, onUnlock, useBiometrics, onCancel }: { title: st
           ),
         )}
       </View>
-      <Text style={s.hint}>Forgot your PIN? Use fingerprint/face if set up. Otherwise reinstall and restore from your Google Drive backup.</Text>
+      {onForgot ? (
+        <Pressable onPress={onForgot} accessibilityRole="button" style={{ padding: 10 }}>
+          <Text style={{ color: colors.primary, fontWeight: '800', fontSize: 15 }}>Forgot PIN?</Text>
+        </Pressable>
+      ) : (
+        <Text style={s.hint}>Forgot your PIN? Use fingerprint/face if set up. Otherwise reinstall and restore from your Google Drive backup.</Text>
+      )}
       {onCancel ? (
         <Pressable onPress={onCancel} accessibilityRole="button" style={{ padding: 10 }}>
           <Text style={{ color: colors.primary, fontWeight: '800', textAlign: 'center' }}>Cancel</Text>
@@ -112,10 +120,21 @@ export function LockGate() {
     return () => sub.remove();
   }, [minutes]);
 
+  // The phone's own screen lock proves it's the owner; then they choose a new app PIN.
+  const forgot = async () => {
+    const r = await confirmOwner('Reset your FamilyFin PIN');
+    if (r === 'ok') {
+      setLocked(false);
+      router.push('/security?reset=1');
+    } else if (r === 'unprotected') {
+      ask('No screen lock on this phone', 'Set a screen lock in your phone settings to reset your PIN, or reinstall FamilyFin and restore your Google Drive backup.');
+    }
+  };
+
   if (!hydrated || !enabled || !locked) return null;
   return (
     <View style={[StyleSheet.absoluteFill, { backgroundColor: colors.bg, zIndex: 1000 }]}>
-      <PinPad title={t('Enter your PIN')} useBiometrics={useBiometrics} onUnlock={() => setLocked(false)} />
+      <PinPad title={t('Enter your PIN')} useBiometrics={useBiometrics} onUnlock={() => setLocked(false)} onForgot={forgot} />
     </View>
   );
 }

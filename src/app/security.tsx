@@ -1,4 +1,5 @@
 import { useEffect, useState } from 'react';
+import { useLocalSearchParams } from 'expo-router';
 import { Switch, Text, TextInput, View } from 'react-native';
 import { ask } from '../components/Dialog';
 import { Button, Card, Chip, ChipRow, Row, Screen, SectionTitle, styles } from '../components/ui';
@@ -12,7 +13,9 @@ export default function Security() {
   const settings = useStore((s) => s.settings);
   const updateSettings = useStore((s) => s.updateSettings);
   const [bioOk, setBioOk] = useState(false);
-  const [step, setStep] = useState<'idle' | 'new' | 'confirm' | 'off'>('idle');
+  // ?reset=1: came from "Forgot PIN?" after the phone's own lock confirmed the owner
+  const reset = useLocalSearchParams<{ reset?: string }>().reset === '1';
+  const [step, setStep] = useState<'idle' | 'new' | 'confirm' | 'off'>(reset ? 'new' : 'idle');
   const [pin, setPinText] = useState('');
   const [first, setFirst] = useState('');
 
