@@ -1,6 +1,7 @@
 import { DEFAULT_DAILY_HOUR } from '../logic/dailyNudge';
 import { ask } from '../components/Dialog';
 import { router } from 'expo-router';
+import Constants from 'expo-constants';
 import { useMemo, useState } from 'react';
 import { Modal, Switch, Text, TextInput, View } from 'react-native';
 import { Pressable } from '../components/Tap';
@@ -278,7 +279,7 @@ export default function Settings() {
           <Button title="Cancel" variant="secondary" onPress={() => setPinFor(null)} />
         </View>
       </Modal>
-      <Text style={[styles.hint, { textAlign: 'center' }]}>FamilyFin v1.7</Text>
+      <Text style={[styles.hint, { textAlign: 'center' }]}>FamilyFin v{Constants.expoConfig?.version}</Text>
     </Screen>
   );
 }
