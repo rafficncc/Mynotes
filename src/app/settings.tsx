@@ -152,7 +152,7 @@ export default function Settings() {
         <Text style={styles.itemSub}>
           {cur.name} ({cur.code}). Savings tips are tuned to your region and Premium is priced in your currency.
         </Text>
-        <TextInput value={query} onChangeText={setQuery} placeholder="Search currency or country" placeholderTextColor={colors.muted} style={styles.input} />
+        <TextInput value={query} onChangeText={setQuery} accessibilityLabel="Search currency or country" placeholder="Search currency or country" placeholderTextColor={colors.muted} style={styles.input} />
         <ChipRow>
           {currencies.map((c) => (
             <Chip
@@ -176,7 +176,7 @@ export default function Settings() {
             <Text style={styles.itemTitle}>Payment & expiry reminders</Text>
             <Text style={styles.itemSub}>Phone notifications at 9 AM, using the “remind me” days you set on each bill, EMI, card and document.</Text>
           </View>
-          <Switch value={s.notificationsEnabled} onValueChange={toggleReminders} trackColor={{ true: colors.primary }} />
+          <Switch value={s.notificationsEnabled} onValueChange={toggleReminders} trackColor={{ true: colors.primary }} accessibilityLabel="Payment and expiry reminders" />
         </Row>
         <Row>
           <View style={{ flex: 1 }}>
@@ -239,7 +239,7 @@ export default function Settings() {
             <Text style={styles.itemTitle}>I always pay card bills in full</Text>
             <Text style={styles.itemSub}>Turn off if you carry a card balance – then the app won’t suggest paying by card.</Text>
           </View>
-          <Switch value={s.payCardsInFull} onValueChange={(v) => updateSettings({ payCardsInFull: v })} trackColor={{ true: colors.primary }} />
+          <Switch value={s.payCardsInFull} onValueChange={(v) => updateSettings({ payCardsInFull: v })} trackColor={{ true: colors.primary }} accessibilityLabel="I always pay card bills in full" />
         </Row>
       </Card>
 

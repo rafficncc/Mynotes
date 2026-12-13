@@ -16,6 +16,7 @@ export default function Backup() {
   // Everything, in every currency
   const data = useAllData();
   const replaceAll = useStore((s) => s.replaceAll);
+  const updateSettings = useStore((s) => s.updateSettings);
 
   const shareBackup = async () => {
     const real = data.demo ? data.demo.backup : data;
@@ -25,6 +26,8 @@ export default function Backup() {
     } catch {
       return ask('Could not share the file');
     }
+    // Counts as a backup for the Home reminder (demo settings are thrown away, so skip there).
+    if (!data.demo) updateSettings({ lastFileBackup: new Date().toISOString() });
     if (skipped) ask('Some photos were left out', `${skipped} bill photo${skipped === 1 ? ' was' : 's were'} too large for one file. Google Drive backup (Premium) keeps all photos.`);
   };
 

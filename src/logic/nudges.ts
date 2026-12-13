@@ -61,3 +61,26 @@ export const dismissNudge = (data: AppData, id: string, on: Date) => ({
   nudgesSeen: [...(data.settings.nudgesSeen ?? []), id].slice(-40),
   nudgeSeenAt: id.startsWith('trial-') ? data.settings.nudgeSeenAt : toISODate(on),
 });
+
+/**
+ * Home reminder when nothing protects the data: no backup (Drive or file) in 30 days,
+ * or never backed up after 2 weeks of entries. Needs 20+ entries; "Later" quiets it for 14 days.
+ */
+export function backupNudge(data: AppData, on: Date): { title: string; text: string } | null {
+  const s = data.settings;
+  if (data.demo || data.transactions.length < 20) return null;
+  if (s.backupNudgeAt && diffDays(on, parseDate(s.backupNudgeAt)) < 14) return null;
+  const last = [data.google?.lastBackup, s.lastFileBackup].filter((x): x is string => !!x).sort().pop();
+  if (!last) {
+    const first = data.transactions.reduce((m, t) => (t.date < m ? t.date : m), toISODate(on));
+    if (diffDays(on, parseDate(first)) < 14) return null;
+    return { title: 'Your data is only on this phone', text: 'Back up to your Google Drive or save a backup file, so a lost phone doesn’t mean lost records.' };
+  }
+  const days = diffDays(on, new Date(last));
+  if (days < 30) return null;
+  const since = data.transactions.filter((t) => t.date > toISODate(new Date(last))).length;
+  return {
+    title: `Last backup was ${days} days ago`,
+    text: `${since ? `You’ve added ${since} entr${since === 1 ? 'y' : 'ies'} since then. ` : ''}If this phone is lost, they’re gone. A backup takes a few seconds.`,
+  };
+}

@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { buildDemoData } from './demo';
-import { dismissNudge, upgradeNudge } from './nudges';
+import { backupNudge, dismissNudge, upgradeNudge } from './nudges';
 import type { AppData } from './types';
 
 const money = (n: number) => `₹${n}`;
@@ -36,5 +36,29 @@ describe('Premium reminders on Home', () => {
     const data = free({ premium: true, trialEndsAt: '2026-12-04' });
     expect(upgradeNudge(data, on, 0, money)).toMatchObject({ id: 'trial-2026-12-04', title: 'Your free trial ends in 2 days' });
     expect(upgradeNudge(data, new Date(2026, 10, 30), 0, money)).toBeNull();
+  });
+});
+
+describe('Backup reminder on Home', () => {
+  const base = buildDemoData(on);
+  const real = (over: Partial<AppData> = {}, set: Partial<AppData['settings']> = {}): AppData => ({ ...base, demo: undefined, google: undefined, ...over, settings: { ...base.settings, lastFileBackup: undefined, backupNudgeAt: undefined, ...set } });
+
+  it('asks when never backed up, and stays quiet with a recent Drive or file backup', () => {
+    expect(base.transactions.length).toBeGreaterThanOrEqual(20);
+    expect(backupNudge(real(), on)?.title).toBe('Your data is only on this phone');
+    expect(backupNudge(real({ google: { lastBackup: '2026-11-25T08:00:00.000Z' } as AppData['google'] }), on)).toBeNull();
+    expect(backupNudge(real({}, { lastFileBackup: '2026-11-25T08:00:00.000Z' }), on)).toBeNull();
+  });
+
+  it('counts days since the newest backup, and "Later" quiets it for 14 days', () => {
+    const old = real({}, { lastFileBackup: '2026-10-01T08:00:00.000Z' });
+    expect(backupNudge(old, on)?.title).toMatch(/^Last backup was \d+ days ago$/);
+    expect(backupNudge({ ...old, settings: { ...old.settings, backupNudgeAt: '2026-11-25' } }, on)).toBeNull();
+    expect(backupNudge({ ...old, settings: { ...old.settings, backupNudgeAt: '2026-11-10' } }, on)).not.toBeNull();
+  });
+
+  it('never shows in demo mode or with only a few entries', () => {
+    expect(backupNudge({ ...real(), demo: base.demo ?? { startedAt: '2026-12-01', backup: base } }, on)).toBeNull();
+    expect(backupNudge(real({ transactions: base.transactions.slice(0, 5) }), on)).toBeNull();
   });
 });

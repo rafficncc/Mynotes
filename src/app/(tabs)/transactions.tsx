@@ -344,7 +344,7 @@ export default function Transactions() {
             ) : null}
           </View>
         </View>
-        {searching ? <TextInput autoFocus value={query} onChangeText={setQuery} placeholder="Search shop, note, category…" placeholderTextColor={colors.muted} style={styles.input} /> : null}
+        {searching ? <TextInput autoFocus value={query} onChangeText={setQuery} accessibilityLabel="Search transactions" placeholder="Search shop, note, category…" placeholderTextColor={colors.muted} style={styles.input} /> : null}
         {/* Filters: type with counts, and one accounts pill */}
         <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={{ gap: 6 }}>
           {tag ? (

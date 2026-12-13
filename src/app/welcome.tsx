@@ -59,7 +59,7 @@ export default function Welcome() {
   const currencyChips = (
     <>
       <Text style={{ color: colors.text, fontWeight: '800' }}>Selected: {cur.symbol.trim()} {cur.name} ({cur.code})</Text>
-      <TextInput value={query} onChangeText={setQuery} placeholder="Search currency or country" placeholderTextColor={colors.muted} style={styles.input} />
+      <TextInput value={query} onChangeText={setQuery} accessibilityLabel="Search currency or country" placeholder="Search currency or country" placeholderTextColor={colors.muted} style={styles.input} />
       <ChipRow>
         {currencies.map((c) => (
           <Chip

@@ -822,7 +822,7 @@ export default function AddTransaction() {
                     <Text style={styles.itemTitle}>Converted to EMI?</Text>
                     <Text style={styles.itemSub}>The card bill will then include only the monthly instalment.</Text>
                   </View>
-                  <Switch value={emiOn} onValueChange={setEmiOn} trackColor={{ true: colors.primary }} />
+                  <Switch value={emiOn} onValueChange={setEmiOn} trackColor={{ true: colors.primary }} accessibilityLabel="Converted to EMI" />
                 </Row>
                 {emiOn ? (
                   <>

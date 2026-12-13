@@ -499,6 +499,12 @@ export interface Settings {
   /** Older single top-up plan; moves onto the fund account (`topUp`) the first time it is used. */
   /** Premium: back up to Google Drive once a day automatically */
   autoBackup?: boolean;
+  /** When a backup file was last shared (ISO time); counts as a backup for the Home reminder. */
+  lastFileBackup?: string;
+  /** "Later" on the backup reminder (YYYY-MM-DD): quiet for 14 days. */
+  backupNudgeAt?: string;
+  /** Play versionCode whose "new version" card was closed; it comes back only for a newer one. */
+  updateDismissed?: string;
   firstName?: string;
   lastName?: string;
   /** Show the one-time quick tour (set when first-time setup finishes) */

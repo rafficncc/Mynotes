@@ -80,7 +80,7 @@ export default function Categories() {
           <Text style={styles.label}>Icon</Text>
           <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 8 }}>
             {ICONS.map((i) => (
-              <Pressable key={i} onPress={() => setIcon(i)} style={{ padding: 8, borderRadius: 10, backgroundColor: icon === i ? `${color}22` : colors.bg, borderWidth: 1, borderColor: icon === i ? color : 'transparent' }}>
+              <Pressable key={i} onPress={() => setIcon(i)} accessibilityRole="button" accessibilityLabel={`${i.replace(/-outline$/, '').replace(/-/g, ' ')} icon`} accessibilityState={{ selected: icon === i }} style={{ padding: 8, borderRadius: 10, backgroundColor: icon === i ? `${color}22` : colors.bg, borderWidth: 1, borderColor: icon === i ? color : 'transparent' }}>
                 <Icon name={i} color={icon === i ? color : colors.muted} />
               </Pressable>
             ))}

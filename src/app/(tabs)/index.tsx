@@ -8,6 +8,7 @@ import { GradientBg, HERO } from '../../components/GradientBg';
 import { CountUp, Grow, Stagger } from '../../components/Motion';
 import { AreaChart, BarChart } from '../../components/charts';
 import { ask } from '../../components/Dialog';
+import { startStoreUpdate, useStoreUpdate } from '../../services/appUpdate';
 import { DescribeBar, Icon, Row, type IconName } from '../../components/ui';
 import { t } from '../../i18n';
 import { expenses, inMonth, incomes, monthlyTotals, spendByCategory, sum } from '../../logic/analytics';
@@ -20,7 +21,7 @@ import { savingsThisYear } from '../../logic/savings';
 import { safetyNet } from '../../logic/insights';
 import { weekStory } from '../../logic/coach';
 import { daysUntil, moneyOnHold } from '../../logic/hold';
-import { dismissNudge, upgradeNudge } from '../../logic/nudges';
+import { backupNudge, dismissNudge, upgradeNudge } from '../../logic/nudges';
 import { DemoBanner } from '../../components/DemoBanner';
 import { useAllData, useAppData, useBalances, useCurrencies, useCycle, useMoney } from '../../store/hooks';
 import { CurrencySwitch } from '../../components/CurrencyBits';
@@ -124,6 +125,10 @@ export default function Home() {
   // One upgrade message at a time: the welcome offer comes first while it runs.
   const offerOn = useOfferLeft() > 0;
   const nudge = offerOn ? null : upgradeNudge(data, new Date(), view.saved.total, money);
+  const backup = backupNudge(data, new Date());
+  const storeUpdate = useStoreUpdate();
+  const [updating, setUpdating] = useState(false);
+  const showUpdate = !!storeUpdate && !updating && data.settings.updateDismissed !== storeUpdate;
 
   const tiles: { label: string; value: number; pct: number | null; icon: string; bg: string; fg: string; good: 'up' | 'down'; href: Href; trend: number[]; meter?: { share: number; note: string } }[] = [
     {
@@ -311,6 +316,60 @@ export default function Home() {
                 <Icon name="close" size={16} color={colors.muted} />
               </Pressable>
             </Row>
+          ) : null}
+
+          {/* A newer version is on Google Play */}
+          {showUpdate ? (
+            <View style={[card, { paddingHorizontal: 10, paddingVertical: 8, gap: 6, borderLeftWidth: 3, borderLeftColor: colors.success }]}>
+              <Row style={{ gap: 8, alignItems: 'flex-start' }}>
+                <Text style={{ fontSize: 18 }}>✨</Text>
+                <View style={{ flex: 1 }}>
+                  <Text style={{ color: colors.text, fontSize: 13, fontWeight: '900' }}>A new FamilyFin is ready</Text>
+                  <Text style={{ color: colors.muted, fontSize: 12 }}>Fixes and improvements. It downloads while you keep using the app, then FamilyFin restarts. Your data is kept.</Text>
+                </View>
+                <Pressable onPress={() => updateSettings({ updateDismissed: storeUpdate! })} hitSlop={10} accessibilityRole="button" accessibilityLabel="Dismiss">
+                  <Icon name="close" size={16} color={colors.muted} />
+                </Pressable>
+              </Row>
+              <Pressable
+                onPress={() => {
+                  setUpdating(true);
+                  startStoreUpdate().catch(() => {
+                    setUpdating(false);
+                    ask('Could not start the update', 'Open FamilyFin in Google Play to update.');
+                  });
+                }}
+                accessibilityRole="button"
+                style={{ alignSelf: 'flex-end', backgroundColor: colors.success, borderRadius: 999, paddingHorizontal: 12, paddingVertical: 5 }}
+              >
+                <Text style={{ color: '#fff', fontWeight: '900', fontSize: 12 }}>Update ›</Text>
+              </Pressable>
+            </View>
+          ) : null}
+
+          {/* No recent backup: a lost phone would lose everything */}
+          {backup ? (
+            <View style={[card, { paddingHorizontal: 10, paddingVertical: 8, gap: 6, borderLeftWidth: 3, borderLeftColor: colors.warning }]}>
+              <Row style={{ gap: 8, alignItems: 'flex-start' }}>
+                <Text style={{ fontSize: 18 }}>☁️</Text>
+                <View style={{ flex: 1 }}>
+                  <Text style={{ color: colors.text, fontSize: 13, fontWeight: '900' }}>{backup.title}</Text>
+                  <Text style={{ color: colors.muted, fontSize: 12 }}>{backup.text}</Text>
+                </View>
+              </Row>
+              <Row style={{ gap: 12, alignSelf: 'flex-end', alignItems: 'center' }}>
+                <Pressable onPress={() => updateSettings({ backupNudgeAt: toISODate(new Date()) })} hitSlop={10} accessibilityRole="button" accessibilityLabel="Remind me later">
+                  <Text style={{ color: colors.muted, fontWeight: '800', fontSize: 12 }}>Later</Text>
+                </Pressable>
+                <Pressable
+                  onPress={() => router.push('/backup')}
+                  accessibilityRole="button"
+                  style={{ backgroundColor: L.navyText, borderRadius: 999, paddingHorizontal: 12, paddingVertical: 5 }}
+                >
+                  <Text style={{ color: isDark ? '#0C1222' : '#fff', fontWeight: '900', fontSize: 12 }}>Back up now ›</Text>
+                </Pressable>
+              </Row>
+            </View>
           ) : null}
 
           {/* One gentle Premium reminder at a time, picked by what just happened */}

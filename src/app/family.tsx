@@ -198,7 +198,7 @@ function Family() {
           </>
         )}
         <Text style={styles.label}>Paste an invite or update code</Text>
-        <TextInput value={paste} onChangeText={setPaste} placeholder="FFI1:… or FFU1:…" placeholderTextColor={colors.muted} style={[styles.input, { minHeight: 70 }]} multiline />
+        <TextInput value={paste} onChangeText={setPaste} accessibilityLabel="Paste the family code" placeholder="FFI1:… or FFU1:…" placeholderTextColor={colors.muted} style={[styles.input, { minHeight: 70 }]} multiline />
         <Button title="Import code" variant="secondary" icon="download-outline" onPress={handlePaste} disabled={!paste.trim()} />
         <Text style={styles.hint}>Codes only contain the spends of that member. Importing the same code twice adds nothing new.</Text>
       </Card>
