@@ -19,7 +19,7 @@ import { deletePhoto, keepPhoto } from '../services/billPhotos';
 import { pickImage } from '../services/scanReceipt';
 import { Button, Card, Chip, ChipRow, Field, Icon, Row, Screen, styles } from '../components/ui';
 import { emiAmount } from '../logic/emi';
-import { ACCOUNT_TYPE_ICON, canPayFrom, ledgerAccountId, shortfall } from '../logic/balances';
+import { ACCOUNT_TYPE_ICON, canPayFrom, ledgerAccountId, shortfall, SPENDABLE_TYPES } from '../logic/balances';
 import { emiInterest, sipLastAfterPayment } from '../logic/payments';
 import { cardCycleInfo, recommendCards } from '../logic/creditCard';
 import { addDays, formatDate, formatShortDate, parseDate, toISODate } from '../logic/dates';
@@ -86,7 +86,9 @@ export default function AddTransaction() {
       matchAccount(receipt?.payment, accounts) ??
       // Otherwise the account used most recently
       [...store.transactions].sort((a, b) => b.date.localeCompare(a.date) || b.createdAt.localeCompare(a.createdAt)).find((t) => t.type === (params.type ?? 'expense') && accounts.some((a) => a.id === t.accountId && canPayFrom(a) && cx.of(a) === itemCur))?.accountId ??
-      accounts.find((a) => cx.of(a) === itemCur)?.id ??
+      // A payable account (bank, cash, card) in this currency, never an investment or loan
+      accounts.find((a) => canPayFrom(a) && cx.of(a) === itemCur)?.id ??
+      accounts.find((a) => canPayFrom(a))?.id ??
       accounts[0]?.id ??
       '',
   );
@@ -395,7 +397,9 @@ export default function AddTransaction() {
   const holdWarn = type === 'expense' && !existing && !bill && !emi && !policy && amt > 0 && hold.onHold > 0 && amt > hold.safe ? { safe: hold.safe, short: Math.min(amt - Math.max(0, hold.safe), hold.onHold), items: hold.items } : null;
   const risk = type === 'expense' && categoryId && !existing ? challengeAtRisk(curData, { date, categoryId, memberId: memberId || undefined }, new Date()) : null;
   const impact = type === 'expense' && categoryId && amt > 0 ? categoryImpact(inMonth(curData.transactions, cycle.key, cycle.startDay).filter((x) => x.id !== existing?.id), curData.budgets, categoryId, amt) : null;
-  const choosable = (selected: string, exclude?: string) => accounts.filter((a) => a.id !== exclude && (type === 'transfer' || canPayFrom(a) || a.id === selected));
+  // The emergency fund is never offered for paying, but money can still come into it (interest, savings).
+  const choosable = (selected: string, exclude?: string) =>
+    accounts.filter((a) => a.id !== exclude && (type === 'transfer' || canPayFrom(a) || (type === 'income' && a.emergency && SPENDABLE_TYPES.includes(a.type)) || a.id === selected));
   const accName = (id: string) => accounts.find((a) => a.id === id);
   const cat = store.categories.find((c) => c.id === categoryId);
   const member = store.members.find((m) => m.id === memberId);
