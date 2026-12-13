@@ -1,4 +1,4 @@
-import { parseNum } from '../logic/money';
+import { numericOnly, parseNum } from '../logic/money';
 import { useMemo, useState } from 'react';
 import { Text, TextInput, View } from 'react-native';
 import { Gauge } from '../components/charts';
@@ -77,7 +77,7 @@ export default function Budgets() {
           <View style={{ width: 104 }}>
             <TextInput
               value={drafts[c.id] ?? (limit ? String(limit) : '')}
-              onChangeText={(v) => setDrafts((d) => ({ ...d, [c.id]: v }))}
+              onChangeText={(v) => setDrafts((d) => ({ ...d, [c.id]: numericOnly(v) }))}
               onEndEditing={() => commit(c.id)}
               onBlur={() => commit(c.id)}
               placeholder={avg > 0 ? `${Math.round((avg * 0.9) / 100) * 100}` : 'Set limit'}

@@ -1,6 +1,7 @@
+import { numericOnly } from '../logic/money';
 import { Ionicons } from '@expo/vector-icons';
 import { router } from 'expo-router';
-import { useId, type ComponentProps, type ReactNode } from 'react';
+import { createContext, useCallback, useContext, useEffect, useId, useMemo, useState, type ComponentProps, type ReactNode } from 'react';
 import { ScrollView, StyleSheet, Text, TextInput, View, type StyleProp, type TextInputProps, type ViewStyle } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { Pressable } from './Tap';
@@ -15,9 +16,16 @@ export function Icon({ name, size = 20, color = colors.text }: { name: string; s
   return <Ionicons name={name as IconName} size={size} color={color} />;
 }
 
+/** Number boxes on a screen that hold letters: while any do, the screen's main button is off. */
+const FormErrors = createContext<{ count: number; mark: (id: string, bad: boolean) => void } | null>(null);
+
 export function Screen({ children, padded = true }: { children: ReactNode; padded?: boolean }) {
   const insets = useSafeAreaInsets();
+  const [bad, setBad] = useState<string[]>([]);
+  const mark = useCallback((id: string, isBad: boolean) => setBad((b) => (isBad ? (b.includes(id) ? b : [...b, id]) : b.filter((x) => x !== id))), []);
+  const form = useMemo(() => ({ count: bad.length, mark }), [bad.length, mark]);
   return (
+    <FormErrors.Provider value={form}>
     <ScrollView
       style={{ flex: 1, backgroundColor: colors.bg }}
       // Centred, readable width on tablets; full width on phones.
@@ -27,6 +35,7 @@ export function Screen({ children, padded = true }: { children: ReactNode; padde
       {/* Every page's cards rise in one after another, like Home. */}
       <Stagger>{children}</Stagger>
     </ScrollView>
+    </FormErrors.Provider>
   );
 }
 
@@ -78,14 +87,18 @@ export function Button({
   const bg = variant === 'primary' ? colors.primary : variant === 'danger' ? colors.dangerSoft : colors.primarySoft;
   const fg = variant === 'primary' ? '#fff' : variant === 'danger' ? colors.danger : colors.primary;
   const gid = `btn${useId().replace(/[^a-zA-Z0-9]/g, '')}`;
+  // A main button can't save while a number box on the screen has letters in it.
+  const errors = useContext(FormErrors)?.count ?? 0;
+  const blocked = variant === 'primary' && errors > 0;
+  const off = disabled || blocked;
   return (
     <Pressable
       onPress={onPress}
       accessibilityRole="button"
       accessibilityLabel={title}
-      accessibilityState={{ disabled: !!disabled }}
-      disabled={disabled}
-      style={({ pressed }) => [styles.button, { backgroundColor: bg, opacity: disabled ? 0.5 : pressed ? 0.85 : 1, overflow: 'hidden' }]}
+      accessibilityState={{ disabled: !!off }}
+      disabled={off}
+      style={({ pressed }) => [styles.button, { backgroundColor: bg, opacity: off ? 0.5 : pressed ? 0.85 : 1, overflow: 'hidden' }]}
     >
       {variant === 'primary' ? <GradientBg id={gid} colors={HERO} /> : null}
       {icon ? <Icon name={icon} size={18} color={fg} /> : null}
@@ -96,19 +109,32 @@ export function Button({
 
 const NUMERIC = ['decimal-pad', 'number-pad', 'numeric', 'numbers-and-punctuation'];
 
+const NOT_NUMBER = /[^0-9٠-٩۰-۹.,٫٬\- ]/g;
+
 export function Field({ label, hint, ...props }: TextInputProps & { label: string; hint?: string }) {
+  const form = useContext(FormErrors);
+  const id = useId();
+  const numeric = NUMERIC.includes(props.keyboardType ?? '');
+  const wrong = numeric && form ? [...new Set(String(props.value ?? '').match(NOT_NUMBER) ?? [])].join(' ') : '';
+  const mark = form?.mark;
+  useEffect(() => {
+    mark?.(id, !!wrong);
+    return () => mark?.(id, false);
+  }, [mark, id, wrong]);
   return (
     <View style={{ gap: 4 }}>
       <Text style={styles.label}>{label}</Text>
       <TextInput
         placeholderTextColor={colors.muted}
-        style={styles.input}
+        style={[styles.input, wrong ? { borderColor: colors.danger, borderWidth: 1.5 } : null]}
         accessibilityLabel={label || props.placeholder}
         // Number boxes: at most 12 characters (up to 99,999,999,999), so a stray long number can't break totals.
         maxLength={NUMERIC.includes(props.keyboardType ?? '') ? 12 : undefined}
         {...props}
+        // Outside a Screen (pop-ups) nothing can stop the save, so letters are dropped as they're typed instead.
+        onChangeText={numeric && !form && props.onChangeText ? (v) => props.onChangeText!(numericOnly(v)) : props.onChangeText}
       />
-      {hint ? <Text style={styles.hint}>{hint}</Text> : null}
+      {wrong ? <Text style={{ color: colors.danger, fontSize: 12, fontWeight: '700' }}>⚠ Numbers only. Remove “{wrong}” to save.</Text> : hint ? <Text style={styles.hint}>{hint}</Text> : null}
     </View>
   );
 }

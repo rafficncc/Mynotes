@@ -1,4 +1,4 @@
-import { parseNum, uid } from '../logic/money';
+import { numericOnly, parseNum, uid } from '../logic/money';
 import { BankBadge } from '../components/BankBadge';
 import { bankOf } from '../logic/banks';
 import { ask } from '../components/Dialog';
@@ -473,7 +473,7 @@ export default function AddTransaction() {
                 ) : (
                   <TextInput
                     value={amount}
-                    onChangeText={setAmount}
+                    onChangeText={(v) => setAmount(numericOnly(v))}
                     keyboardType="decimal-pad"
                     maxLength={12}
                     placeholder="0"

@@ -38,6 +38,9 @@ export function uid(): string {
  * Reads a number the user typed. Drop-in for parseFloat (NaN when empty) that also accepts
  * Arabic digits (١٢٠), "1,200" / "1,20,000" (thousands) and "12,50" (decimal comma).
  */
+/** Typed text in a number box, minus anything that can't be part of a number (letters, symbols). */
+export const numericOnly = (v: string) => v.replace(/[^0-9٠-٩۰-۹.,٫٬\- ]/g, '');
+
 export function parseNum(raw: string | null | undefined): number {
   if (raw == null) return NaN;
   let s = String(raw)
@@ -48,5 +51,6 @@ export function parseNum(raw: string | null | undefined): number {
   if (s.includes('.')) s = s.replace(/,/g, ''); // 1,234.50
   else if (/^-?\d{1,3}(,\d{2,3})*,\d{3}$/.test(s)) s = s.replace(/,/g, ''); // 1,200 · 1,20,000
   else s = s.replace(',', '.'); // 12,50
-  return parseFloat(s);
+  // Whole text must be a number: parseFloat alone would read "37484abc" as 37484.
+  return /^[-+]?(\d+\.?\d*|\.\d+)$/.test(s) ? parseFloat(s) : NaN;
 }

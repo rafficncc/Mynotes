@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { parseNum } from './money';
+import { numericOnly, parseNum } from './money';
 
 describe('parseNum', () => {
   it('reads plain, thousands and decimal-comma input', () => {
@@ -12,5 +12,16 @@ describe('parseNum', () => {
     expect(parseNum('')).toBeNaN();
     expect(parseNum(undefined)).toBeNaN();
     expect(parseNum(' ')).toBeNaN();
+  });
+});
+
+describe('number boxes reject letters', () => {
+  it('drops letters as they are typed, and never reads a number out of mixed text', () => {
+    expect(numericOnly('37484fjfhhj6')).toBe('374846');
+    expect(numericOnly('-1,250.50')).toBe('-1,250.50');
+    expect(parseNum('37484fjfhhj6')).toBeNaN();
+    expect(parseNum('12abc')).toBeNaN();
+    expect(parseNum('-500')).toBe(-500);
+    expect(parseNum('1,20,000')).toBe(120000);
   });
 });
