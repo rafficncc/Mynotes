@@ -18,7 +18,7 @@ export function PlanConfirm({ item, accounts, balances, money, onClose, onConfir
   onClose: () => void;
   onConfirm: (amount: number, fromId: string, date: string) => void;
 }) {
-  const payers = accounts.filter((a) => !a.archived && !a.emergency && a.id !== item.plan?.toId && a.type !== 'credit_card' && canPayFrom(a) && !(a.type === 'debit_card' && a.linkedBankId));
+  const payers = accounts.filter((a) => !a.archived && a.id !== item.plan?.toId && a.type !== 'credit_card' && canPayFrom(a) && !(a.type === 'debit_card' && a.linkedBankId));
   const toAcc = accounts.find((a) => a.id === item.plan?.toId);
   const [amount, setAmount] = useState(String(item.amount ?? ''));
   const [fromId, setFromId] = useState(item.plan?.fromId && payers.some((a) => a.id === item.plan!.fromId) ? item.plan.fromId : payers[0]?.id ?? '');
@@ -30,7 +30,7 @@ export function PlanConfirm({ item, accounts, balances, money, onClose, onConfir
         <ScrollView contentContainerStyle={{ flexGrow: 1, justifyContent: 'center' }} keyboardShouldPersistTaps="handled">
           <View style={{ backgroundColor: colors.card, borderRadius: radius.lg, padding: spacing.lg, gap: spacing.sm, width: '100%', maxWidth: 420, alignSelf: 'center' }}>
             <Text style={{ fontSize: 17, fontWeight: '800', color: colors.text }}>{item.title}</Text>
-            <Text style={styles.hint}>{toAcc ? `Recorded as a transfer into ${toAcc.name}.` : 'Adds to the goal’s saved amount. No transaction is recorded: the money stays in your account.'} Change anything that was different.</Text>
+            <Text style={styles.hint}>{toAcc ? `Recorded as a transfer into ${toAcc.name}.` : item.plan?.ref.kind === 'emergency' ? `Keeps this much more of ${accounts.find((a) => a.id === item.plan?.fromId)?.name ?? 'the account'} aside for emergencies. No transaction is recorded.` : 'Adds to the goal’s saved amount. No transaction is recorded: the money stays in your account.'} Change anything that was different.</Text>
             <Field label="Amount" value={amount} onChangeText={setAmount} keyboardType="decimal-pad" />
             {toAcc ? (
               <>

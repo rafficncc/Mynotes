@@ -1,3 +1,4 @@
+import { computeBalances, keptAside } from './balances';
 import { addMonths, clampedDate, parseDate, toISODate } from './dates';
 import { defaultPayAccount, monthlyDueDates } from './payments';
 import { safetyNet } from './safetyNet';
@@ -33,9 +34,14 @@ export function monthlyPlans(data: AppData): MonthlyPlan[] {
   const target = safetyNet(data).emergency;
   // Stops once the target is reached; starts again if the fund drops below it.
   const full = target.target > 0 && target.amount >= target.target;
+  const balances = data.accounts.some((a) => a.topUp?.until) ? computeBalances(data.accounts, data.transactions) : {};
   for (const fund of data.accounts) {
-    const t = !full && !fund.archived ? topUpOf(fund, data.settings) : undefined;
-    if (t) out.push({ id: `plan-ef-${fund.id}`, ref: { kind: 'emergency', fundId: fund.id }, title: 'Emergency fund top-up', amount: t.amount, day: t.day, last: t.last, skipped: t.skipped, since: t.since, fromId: t.fromId, toId: fund.id, note: 'Emergency fund top-up', icon: 'shield-checkmark-outline' });
+    const t = !fund.archived ? topUpOf(fund, data.settings) : undefined;
+    // A refill stops once the account keeps its old amount aside again.
+    if (!t || (t.until ? keptAside(fund, balances[fund.id] ?? 0) >= t.until : full)) continue;
+    // Refill in the same account: nothing moves, Done keeps more of its balance aside.
+    const same = t.fromId === fund.id;
+    out.push({ id: `plan-ef-${fund.id}`, ref: { kind: 'emergency', fundId: fund.id }, title: same ? 'Keep aside for emergencies' : 'Emergency fund top-up', amount: t.amount, day: t.day, last: t.last, skipped: t.skipped, since: t.since, fromId: t.fromId, toId: same ? undefined : fund.id, note: 'Emergency fund top-up', icon: 'shield-checkmark-outline' });
   }
   const from = defaultPayAccount(data.accounts);
   const live = (id?: string) => (data.accounts.some((a) => a.id === id && !a.archived) ? id : undefined);
@@ -72,7 +78,7 @@ export function planUndo(data: AppData, ref: PlanRef, dueIso: string, added = 0)
     const f = data.accounts.find((a) => a.id === ref.fundId);
     const t = f && topUpOf(f, data.settings);
     if (!f || !t) return {};
-    return { account: { id: f.id, patch: { topUp: { amount: t.amount, day: t.day, fromId: t.fromId, last: prev } } }, ...(f.topUp ? {} : { settings: { emergencyAuto: undefined } }) };
+    return { account: { id: f.id, patch: { topUp: { ...t, last: prev, skipped: undefined }, emergencyKept: Math.max(0, (f.emergencyKept ?? 0) - added) } }, ...(f.topUp ? {} : { settings: { emergencyAuto: undefined } }) };
   }
   const fund = data.accounts.find((a) => a.id === ref.fundId);
   if (!fund) return {};
@@ -90,8 +96,9 @@ export function planHandled(data: AppData, ref: PlanRef, dueIso: string, skip = 
     const f = data.accounts.find((a) => a.id === ref.fundId);
     const t = f && topUpOf(f, data.settings);
     if (!f || !t) return {};
-    const topUp = { amount: t.amount, day: t.day, fromId: t.fromId, last: dueIso, skipped: skip ? dueIso : undefined };
-    return { account: { id: f.id, patch: { topUp } }, ...(f.topUp ? {} : { settings: { emergencyAuto: undefined } }) };
+    const topUp = { ...t, last: dueIso, skipped: skip ? dueIso : undefined };
+    // What was moved in (or set aside in the same account) is kept aside for emergencies.
+    return { account: { id: f.id, patch: { topUp, ...(skip ? {} : { emergencyKept: (f.emergencyKept ?? 0) + amount }) } }, ...(f.topUp ? {} : { settings: { emergencyAuto: undefined } }) };
   }
   const fund = data.accounts.find((a) => a.id === ref.fundId);
   if (!fund) return {};

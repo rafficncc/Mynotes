@@ -20,7 +20,7 @@ export default function Accounts() {
   const navigation = useNavigation();
   const debtOnly = only === 'debt';
   // "Cash & bank" and "Investments" tiles on Home show just those accounts.
-  const group = only === 'cash' ? { title: 'Cash & bank', total: 'Money you can use now', keep: (a: Account) => LIQUID_TYPES.includes(a.type) && !a.emergency } : only === 'investment' ? { title: 'Investments', total: 'Total invested value', keep: (a: Account) => ACCOUNT_GROUP_OF[a.type] === 'investment' } : null;
+  const group = only === 'cash' ? { title: 'Cash & bank', total: 'Money you can use now', keep: (a: Account) => LIQUID_TYPES.includes(a.type) } : only === 'investment' ? { title: 'Investments', total: 'Total invested value', keep: (a: Account) => ACCOUNT_GROUP_OF[a.type] === 'investment' } : null;
   useEffect(() => navigation.setOptions({ title: debtOnly ? 'What we owe' : group?.title ?? 'Accounts' }), [navigation, debtOnly, group?.title]);
   // "Debt" from Home shows only cards, loans and money borrowed from people.
   const allPeople = personBalances(data.transactions);

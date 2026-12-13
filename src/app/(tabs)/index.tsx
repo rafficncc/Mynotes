@@ -467,7 +467,7 @@ export default function Home() {
                 <CountUp value={view.hold.inHand} format={money} style={{ fontSize: 19, fontWeight: '900', color: colors.text }} />
               </View>
               <View style={{ alignItems: 'flex-end' }}>
-                <Text style={{ color: colors.muted, fontSize: 11 }}>🔒 On hold for bills</Text>
+                <Text style={{ color: colors.muted, fontSize: 11 }}>🔒 On hold</Text>
                 <CountUp value={view.hold.onHold} format={money} style={{ fontSize: 19, fontWeight: '900', color: L.goldText }} />
               </View>
             </Row>
@@ -492,6 +492,12 @@ export default function Home() {
               })
             )}
             {view.hold.items.length > 2 ? <Text style={{ color: colors.muted, fontWeight: '700', fontSize: 11 }}>+ {view.hold.items.length - 2} more on hold</Text> : null}
+            {view.hold.emergency ? (
+              <Row style={{ gap: 6 }}>
+                <Text style={{ flex: 1, color: colors.text, fontSize: 12 }}>☂️ Emergency fund</Text>
+                <Text style={{ color: colors.text, fontWeight: '800', fontSize: 12 }}>{money(view.hold.emergency)}</Text>
+              </Row>
+            ) : null}
           </Pressable>
 
           {/* Investments, Debt, Emergency fund, Life protection */}

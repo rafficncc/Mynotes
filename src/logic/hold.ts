@@ -1,5 +1,5 @@
 import { generateActions } from './actions';
-import { computeBalances, computeNetWorth, LIQUID_TYPES } from './balances';
+import { computeBalances, computeNetWorth, keptAside, LIQUID_TYPES } from './balances';
 import { cardCycleInfo, isCreditCardConfigured } from './creditCard';
 import { currentCycleKey, cycleBounds, diffDays, parseDate, toISODate } from './dates';
 import { FREQ_MONTHS, nextBillDate } from './recurring';
@@ -24,8 +24,10 @@ export interface HoldItem {
 }
 
 export interface MoneyOnHold {
-  /** Cash, bank and wallets now (never the emergency fund) */
+  /** Cash, bank and wallets now */
   inHand: number;
+  /** Part of In hand kept aside for emergencies: on hold, never safe to spend */
+  emergency: number;
   /** In hand = carriedOver + cameIn − wentOut (this cycle) */
   carriedOver: number;
   cameIn: number;
@@ -62,7 +64,7 @@ export function moneyOnHold(data: AppData, on: Date = new Date()): MoneyOnHold {
   // Where In hand comes from: what was there when the cycle began, plus income since, minus everything paid out since.
   const startIso = toISODate(start);
   const carriedOver = computeNetWorth(data.accounts, computeBalances(data.accounts, data.transactions.filter((t) => t.date < startIso))).liquid;
-  const liquidIds = new Set(data.accounts.filter((a) => LIQUID_TYPES.includes(a.type) && !a.emergency).map((a) => a.id));
+  const liquidIds = new Set(data.accounts.filter((a) => LIQUID_TYPES.includes(a.type)).map((a) => a.id));
   const cameIn = data.transactions.filter((t) => t.type === 'income' && t.date >= startIso && t.date <= today && liquidIds.has(t.accountId)).reduce((s, t) => s + t.amount, 0);
   const accounts = data.accounts
     .filter((a) => liquidIds.has(a.id) && !a.archived && (balances[a.id] ?? 0) > 0)
@@ -135,11 +137,13 @@ export function moneyOnHold(data: AppData, on: Date = new Date()): MoneyOnHold {
   }
 
   items.sort((a, b) => a.date.localeCompare(b.date));
-  const onHold = items.reduce((s, i) => s + i.amount, 0);
+  const emergency = Math.round(data.accounts.filter((a) => liquidIds.has(a.id)).reduce((s, a) => s + keptAside(a, balances[a.id] ?? 0), 0));
+  const onHold = items.reduce((s, i) => s + i.amount, 0) + emergency;
   const safe = Math.round(inHand - onHold);
   const daysLeft = Math.max(1, diffDays(end, on) + 1);
   return {
     inHand: Math.round(inHand),
+    emergency,
     carriedOver: Math.round(carriedOver),
     cameIn: Math.round(cameIn),
     wentOut: Math.round(carriedOver + cameIn - inHand),

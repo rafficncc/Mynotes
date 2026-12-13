@@ -10,7 +10,7 @@ type NewTxn = Omit<Transaction, 'id' | 'createdAt'>;
 
 /** Account to pay from when nothing else is set: the first bank account, else any spendable one. */
 export function defaultPayAccount(accounts: Account[]): string | undefined {
-  const live = accounts.filter((a) => !a.archived && !a.emergency);
+  const live = accounts.filter((a) => !a.archived);
   return (live.find((a) => a.type === 'bank') ?? live.find(canPayFrom))?.id;
 }
 

@@ -29,7 +29,7 @@ describe('undo a done item in Actions', () => {
 
   it('puts a goal or emergency top-up back to due', () => {
     const d = buildDemoData(on);
-    const data: AppData = { ...d, goals: [{ id: 'g', name: 'Trip', target: 10000, saved: 3000, autoAmount: 1000, autoDay: 5, lastAuto: '2026-12-05' }], accounts: [...d.accounts, { id: 'ef', name: 'EF', type: 'bank', openingBalance: 0, emergency: true, topUp: { amount: 500, day: 1, fromId: 'bank', last: '2026-12-01' }, createdAt: '' }] };
+    const data: AppData = { ...d, goals: [{ id: 'g', name: 'Trip', target: 10000, saved: 3000, autoAmount: 1000, autoDay: 5, lastAuto: '2026-12-05' }], accounts: [...d.accounts, { id: 'ef', name: 'EF', type: 'bank', openingBalance: 0, topUp: { amount: 500, day: 1, fromId: 'bank', last: '2026-12-01' }, createdAt: '' }] };
     expect(planUndo(data, { kind: 'goal', goalId: 'g' }, '2026-12-05', 1000).goal?.patch).toEqual({ lastAuto: '2026-11-05', autoSkipped: undefined, saved: 2000 });
     expect(planUndo(data, { kind: 'emergency', fundId: 'ef' }, '2026-12-01').account?.patch.topUp?.last).toBe('2026-11-01');
   });

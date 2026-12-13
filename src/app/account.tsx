@@ -4,7 +4,7 @@ import { Text, View } from 'react-native';
 import { GradientBg } from '../components/GradientBg';
 import { Pressable } from '../components/Tap';
 import { Card, Empty, Icon, ListItem, Row, Screen, Stat, styles } from '../components/ui';
-import { ACCOUNT_TYPE_LABEL, investOption, isLiability } from '../logic/balances';
+import { ACCOUNT_TYPE_LABEL, investOption, isLiability, keptAside } from '../logic/balances';
 import { curOf } from '../logic/currencyView';
 import { formatDate } from '../logic/dates';
 import { accountStatement, monthSummary } from '../logic/statement';
@@ -60,15 +60,15 @@ export default function AccountStatement() {
   return (
     <Screen>
       <View style={{ borderRadius: 20, overflow: 'hidden' }}>
-        <GradientBg id="accbg" colors={acc.emergency ? ['#0B5450', '#14918B'] : undefined} />
+        <GradientBg id="accbg" />
         <View style={{ padding: 16, gap: 2 }}>
           <Text style={{ color: '#ffffffb3', fontSize: 12 }}>
-            {owes ? 'Outstanding' : invest ? 'Value today' : 'Balance today'} · {acc.emergency ? '🛟 Emergency fund' : acc.type === 'investment' ? investOption(acc)?.label ?? ACCOUNT_TYPE_LABEL.investment : ACCOUNT_TYPE_LABEL[acc.type]}
+            {owes ? 'Outstanding' : invest ? 'Value today' : 'Balance today'} · {acc.type === 'investment' ? investOption(acc)?.label ?? ACCOUNT_TYPE_LABEL.investment : ACCOUNT_TYPE_LABEL[acc.type]}
           </Text>
           <Text style={{ color: '#fff', fontSize: 26, fontWeight: '900' }}>{show(now)}</Text>
           {acc.type === 'credit_card' && acc.creditLimit ? <Text style={{ color: '#ffffffcc', fontSize: 12 }}>{money(Math.max(0, acc.creditLimit + Math.min(0, now)))} available of {money(acc.creditLimit)}</Text> : null}
           {invest ? <Text style={{ color: '#ffffffcc', fontSize: 12 }}>Update the value with Edit when it changes</Text> : null}
-          {acc.emergency ? <Text style={{ color: '#ffffffcc', fontSize: 12 }}>Kept untouched · not in spendable money</Text> : null}
+          {keptAside(acc, now) ? <Text style={{ color: '#ffffffcc', fontSize: 12 }}>☂️ {show(keptAside(acc, now))} kept aside for emergencies</Text> : null}
         </View>
       </View>
 

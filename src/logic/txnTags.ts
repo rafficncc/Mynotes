@@ -24,7 +24,7 @@ export function txnTagger(accounts: Account[], bills: Bill[]): (t: Transaction) 
       const to = acc.get(t.toAccountId ?? '');
       if (to?.type === 'loan') return 'loan_emi';
       if (to?.type === 'credit_card' && from?.type !== 'credit_card') return 'card_bill';
-      if (to?.emergency || from?.emergency) return 'emergency';
+      if (t.planKey?.startsWith('plan-ef') || t.note === 'Emergency fund top-up') return 'emergency';
       // A transfer into a fund with SIPs set up, or noted as a SIP
       if (to?.type === 'investment' && (to.sips?.length || to.sipAmount || /\bSIP\b/i.test(t.note ?? ''))) return 'sip';
       return undefined;

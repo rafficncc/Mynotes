@@ -13,7 +13,7 @@ const base = (over: Partial<AppData> = {}): AppData => {
     ...d,
     accounts: [
       { id: 'bank', name: 'Salary account', type: 'bank', openingBalance: 100000, createdAt: '' },
-      { id: 'ef', name: 'Emergency fund', type: 'bank', openingBalance: 10000, emergency: true, createdAt: '' },
+      { id: 'ef', name: 'Emergency fund', type: 'bank', openingBalance: 10000, emergencyKept: 10000, createdAt: '' },
       { id: 'mf', name: 'Index fund', type: 'investment', openingBalance: 0, sips: [{ name: 'Nifty 50', amount: 5000, day: 10, last: '2026-11-10' }, { name: 'Small cap', amount: 2000, day: 25, last: '2026-11-25' }], createdAt: '' },
     ],
     transactions: [],
@@ -61,14 +61,14 @@ describe('monthly plans (reminders, never recorded by themselves)', () => {
     // 20,000 a month spent → 6-month target 1,20,000
     const spent = ['2026-09-15', '2026-10-15', '2026-11-15'].map((date, i) => ({ id: `s${i}`, type: 'expense' as const, amount: 20000, date, accountId: 'bank', categoryId: 'groceries', createdAt: '' }));
     expect(plans({ ...d, transactions: spent }).map((a) => a.title)).toContain('Emergency fund top-up');
-    const rich = { ...d, transactions: spent, accounts: d.accounts.map((a) => (a.id === 'ef' ? { ...a, openingBalance: 130000 } : a)) };
+    const rich = { ...d, transactions: spent, accounts: d.accounts.map((a) => (a.id === 'ef' ? { ...a, openingBalance: 130000, emergencyKept: 130000 } : a)) };
     expect(plans(rich).map((a) => a.title)).not.toContain('Emergency fund top-up');
   });
 });
 
 it('keeps one top-up plan per emergency fund (one for each currency)', () => {
   const d = base();
-  const two = { ...d, settings: { ...d.settings, emergencyAuto: undefined }, accounts: [...d.accounts.map((a) => (a.id === 'ef' ? { ...a, topUp: { amount: 1500, day: 1, fromId: 'bank', last: '2026-11-01' } } : a)), { id: 'ef2', name: 'SBI emergency', type: 'bank' as const, openingBalance: 0, emergency: true, currency: 'INR', topUp: { amount: 5000, day: 5, fromId: 'bank', last: '2026-11-05' }, createdAt: '' }] };
+  const two = { ...d, settings: { ...d.settings, emergencyAuto: undefined }, accounts: [...d.accounts.map((a) => (a.id === 'ef' ? { ...a, topUp: { amount: 1500, day: 1, fromId: 'bank', last: '2026-11-01' } } : a)), { id: 'ef2', name: 'SBI emergency', type: 'bank' as const, openingBalance: 0, currency: 'INR', topUp: { amount: 5000, day: 5, fromId: 'bank', last: '2026-11-05' }, createdAt: '' }] };
   expect(monthlyPlans(two).filter((p) => p.ref.kind === 'emergency').map((p) => [p.toId, p.amount, p.day])).toEqual([['ef', 1500, 1], ['ef2', 5000, 5]]);
 });
 

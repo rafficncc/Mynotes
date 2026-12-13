@@ -22,6 +22,16 @@ export function shortfall(accounts: Account[], balances: Record<string, number>,
   return amount > has + 0.004 ? { account: acc, has, after: Math.round((has - amount) * 100) / 100 } : null;
 }
 
+/** A payment that takes an account below what it keeps aside for emergencies: how much of the fund it uses. */
+export function dipsIntoKept(accounts: Account[], balances: Record<string, number>, accountId: string, amount: number, giveBack = 0) {
+  const id = ledgerAccountId(accounts, accountId);
+  const acc = accounts.find((a) => a.id === id);
+  const has = (balances[id] ?? 0) + giveBack;
+  const kept = acc ? keptAside(acc, has) : 0;
+  const left = Math.max(0, has - amount);
+  return acc && kept > left ? { account: acc, uses: Math.round((kept - left) * 100) / 100, left: Math.round(left * 100) / 100 } : null;
+}
+
 export function computeBalances(accounts: Account[], txns: Transaction[]): Record<string, number> {
   const bal: Record<string, number> = {};
   for (const a of accounts) bal[a.id] = a.openingBalance;
@@ -46,12 +56,42 @@ export const LIABILITY_TYPES: AccountType[] = ['credit_card', 'loan'];
 export const SPENDABLE_TYPES: AccountType[] = ['cash', 'bank', 'debit_card', 'credit_card', 'wallet', 'other'];
 /** Money available to spend today. */
 export const LIQUID_TYPES: AccountType[] = ['cash', 'bank', 'wallet'];
-/** Money in accounts marked as the emergency fund. */
-export const emergencyFund = (accounts: Account[], balances: Record<string, number>) =>
-  accounts.filter((a) => a.emergency && !a.archived).reduce((s, a) => s + Math.max(0, balances[a.id] ?? 0), 0);
+/** What an account keeps aside for emergencies: never more than it holds. */
+export const keptAside = (a: Account, balance: number) => (a.archived ? 0 : Math.min(a.emergencyKept ?? 0, Math.max(0, balance)));
 
-/** Accounts offered for paying: spendable types, never the emergency fund. */
-export const canPayFrom = (a: Account) => SPENDABLE_TYPES.includes(a.type) && !a.emergency;
+/** Money kept aside for emergencies across accounts. */
+export const emergencyFund = (accounts: Account[], balances: Record<string, number>) =>
+  accounts.reduce((s, a) => s + keptAside(a, balances[a.id] ?? 0), 0);
+
+/** Accounts offered for paying: spendable types. */
+export const canPayFrom = (a: Account) => SPENDABLE_TYPES.includes(a.type);
+
+/** Older versions marked a whole account as the emergency fund: it keeps its balance at the time aside. */
+export function keepMarkedFunds(accounts: Account[], txns: Transaction[]): Account[] {
+  const old = accounts as (Account & { emergency?: boolean })[];
+  if (!old.some((a) => 'emergency' in a)) return accounts;
+  const bal = computeBalances(accounts, txns);
+  return old.map(({ emergency, ...a }) => (emergency && a.emergencyKept === undefined ? { ...a, emergencyKept: Math.max(0, bal[a.id] ?? 0) } : a));
+}
+
+/**
+ * After transactions change: an account spent below its kept-aside amount keeps only what is left, and notes what was used
+ * (added to an earlier use that hasn't been refilled). Null when nothing changed.
+ */
+export function settleKept(accounts: Account[], txns: Transaction[], today: string): Account[] | null {
+  if (!accounts.some((a) => a.emergencyKept)) return null;
+  const balances = computeBalances(accounts, txns);
+  let changed = false;
+  const next = accounts.map((a) => {
+    const kept = a.emergencyKept ?? 0;
+    const left = Math.max(0, balances[a.id] ?? 0);
+    if (a.archived || kept <= left) return a;
+    changed = true;
+    const used = a.emergencyUsed;
+    return { ...a, emergencyKept: left, emergencyUsed: { amount: (used?.amount ?? 0) + kept - left, date: today, was: used?.was ?? kept } };
+  });
+  return changed ? next : null;
+}
 
 export interface NetWorth {
   assets: number;
@@ -77,7 +117,7 @@ export function computeNetWorth(accounts: Account[], balances: Record<string, nu
     const b = balances[a.id] ?? 0;
     if (b >= 0) assets += b;
     else liabilities += -b;
-    if (LIQUID_TYPES.includes(a.type) && !a.emergency && b > 0) liquid += b;
+    if (LIQUID_TYPES.includes(a.type) && b > 0) liquid += b;
     byGroup[ACCOUNT_GROUP_OF[a.type]] += b;
   }
   for (const p of people ?? []) {

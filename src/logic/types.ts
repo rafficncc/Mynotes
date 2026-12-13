@@ -37,6 +37,8 @@ export interface TopUp {
   skipped?: string;
   /** Day the plan was set up. A `last` before it only means "start next month", not a top-up done. */
   since?: string;
+  /** Refill plan: stops once this much is kept aside again. */
+  until?: number;
 }
 
 export interface Account {
@@ -110,8 +112,10 @@ export interface Account {
   vests?: { date: string; note?: string }[];
   /** Gold / jewellery weight in grams */
   goldGrams?: number;
-  /** Set aside as the family emergency fund: kept out of spendable money and payment choices. */
-  emergency?: boolean;
+  /** Part of the balance kept aside for emergencies: not counted as spendable. Shrinks by itself when the account is spent below it. */
+  emergencyKept?: number;
+  /** The last time spending dipped into the kept-aside amount, until it is refilled or dismissed. */
+  emergencyUsed?: { amount: number; date: string; was: number };
   /** Emergency fund: its own monthly top-up reminder (one per fund, so each currency has its own). */
   topUp?: TopUp;
   /** Credit cards: reward points balance and value of one point */

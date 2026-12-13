@@ -81,7 +81,7 @@ export default function Hold() {
               {h.safe > 0 ? ` · about ${money(h.perDay)} a day for ${h.daysLeft} day${h.daysLeft === 1 ? '' : 's'}` : ''}
             </Text>
           </View>
-          <Text style={{ color: '#ffffffb3', fontSize: 12 }}>Cash, bank and wallets, minus what’s kept for bills. Your emergency fund is never counted.</Text>
+          <Text style={{ color: '#ffffffb3', fontSize: 12 }}>Cash, bank and wallets, minus what’s kept for bills and your emergency fund.</Text>
         </View>
       </View>
 
@@ -112,7 +112,7 @@ export default function Hold() {
               <Text style={{ fontWeight: '700', color: colors.text }}>{money(a.balance)}</Text>
             </Row>
           ))}
-          <Text style={styles.hint}>All your cash, bank and wallet accounts. Emergency fund, investments and credit cards are not counted.</Text>
+          <Text style={styles.hint}>All your cash, bank and wallet accounts. Investments and credit cards are not counted.</Text>
           <Pressable onPress={() => router.push('/accounts?only=cash')} accessibilityRole="button">
             <Text style={{ color: colors.primary, fontWeight: '800' }}>Manage cash & bank accounts ›</Text>
           </Pressable>
@@ -140,6 +140,19 @@ export default function Hold() {
           <Card style={{ gap: 0, paddingVertical: 4 }}>{building.map((i, n) => row(i, n === building.length - 1))}</Card>
           <Text style={[styles.hint, { marginTop: -4 }]}>Bills that come every few months. A little is kept aside each month so the full amount is ready.</Text>
         </>
+      ) : null}
+
+      {h.emergency ? (
+        <Pressable onPress={() => router.push('/emergency')} accessibilityRole="button">
+          <Card style={{ flexDirection: 'row', alignItems: 'center', gap: 10 }}>
+            <Text style={{ fontSize: 18 }}>☂️</Text>
+            <View style={{ flex: 1 }}>
+              <Text style={styles.itemTitle}>Emergency fund</Text>
+              <Text style={styles.hint}>Kept aside in your accounts. Not counted as safe to spend.</Text>
+            </View>
+            <Text style={{ fontWeight: '800', color: colors.text }}>{money(h.emergency)}</Text>
+          </Card>
+        </Pressable>
       ) : null}
 
       {h.locked.length ? (

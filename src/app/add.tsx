@@ -19,7 +19,7 @@ import { deletePhoto, keepPhoto } from '../services/billPhotos';
 import { pickImage } from '../services/scanReceipt';
 import { Button, Card, Chip, ChipRow, Field, Icon, Row, Screen, styles } from '../components/ui';
 import { emiAmount } from '../logic/emi';
-import { ACCOUNT_TYPE_ICON, canPayFrom, ledgerAccountId, shortfall, SPENDABLE_TYPES } from '../logic/balances';
+import { ACCOUNT_TYPE_ICON, canPayFrom, dipsIntoKept, ledgerAccountId, shortfall } from '../logic/balances';
 import { emiInterest, sipLastAfterPayment } from '../logic/payments';
 import { cardCycleInfo, recommendCards } from '../logic/creditCard';
 import { addDays, formatDate, formatShortDate, parseDate, toISODate } from '../logic/dates';
@@ -231,6 +231,9 @@ export default function AddTransaction() {
   const giveBack = sameLedger ? (existing!.splitTotal ?? existing!.amount) + (existingInterest?.amount ?? 0) : 0;
   const low = paysOut && amt > 0 && accountId ? shortfall(store.accounts, balances, accountId, amt, giveBack) : null;
   const lowText = low ? `${low.account.name} has ${cx.fmt(low.has, cx.of(low.account))}, so this leaves it at ${cx.fmt(low.after, cx.of(low.account))}.` : '';
+  // Only a note: emergencies are what this money is for.
+  const dip = !low && paysOut && amt > 0 && accountId ? dipsIntoKept(store.accounts, balances, accountId, amt, giveBack) : null;
+  const dipText = dip ? `This uses ${cx.fmt(dip.uses, cx.of(dip.account))} of your emergency fund. ${dip.account.name} will have ${cx.fmt(dip.left, cx.of(dip.account))} left, so ${cx.fmt(dip.left, cx.of(dip.account))} stays kept aside.` : '';
 
   const save = async (addAnother = false, anyway = false) => {
     if (fxOn && (!fxAmt || !fxR)) return ask('Enter the foreign amount and the exchange rate');
@@ -397,9 +400,7 @@ export default function AddTransaction() {
   const holdWarn = type === 'expense' && !existing && !bill && !emi && !policy && amt > 0 && hold.onHold > 0 && amt > hold.safe ? { safe: hold.safe, short: Math.min(amt - Math.max(0, hold.safe), hold.onHold), items: hold.items } : null;
   const risk = type === 'expense' && categoryId && !existing ? challengeAtRisk(curData, { date, categoryId, memberId: memberId || undefined }, new Date()) : null;
   const impact = type === 'expense' && categoryId && amt > 0 ? categoryImpact(inMonth(curData.transactions, cycle.key, cycle.startDay).filter((x) => x.id !== existing?.id), curData.budgets, categoryId, amt) : null;
-  // The emergency fund is never offered for paying, but money can still come into it (interest, savings).
-  const choosable = (selected: string, exclude?: string) =>
-    accounts.filter((a) => a.id !== exclude && (type === 'transfer' || canPayFrom(a) || (type === 'income' && a.emergency && SPENDABLE_TYPES.includes(a.type)) || a.id === selected));
+  const choosable = (selected: string, exclude?: string) => accounts.filter((a) => a.id !== exclude && (type === 'transfer' || canPayFrom(a) || a.id === selected));
   const accName = (id: string) => accounts.find((a) => a.id === id);
   const cat = store.categories.find((c) => c.id === categoryId);
   const member = store.members.find((m) => m.id === memberId);
@@ -874,6 +875,11 @@ export default function AddTransaction() {
         <View style={{ backgroundColor: colors.warningSoft, paddingHorizontal: 14, paddingVertical: 8, borderTopWidth: 1, borderTopColor: colors.border }}>
           <Text style={{ color: colors.warning, fontSize: 13, fontWeight: '700' }}>⚠ {lowText}</Text>
           <Text style={{ color: colors.warning, fontSize: 12 }}>If money came in that isn’t in FamilyFin yet, add it first so the balance stays right.</Text>
+        </View>
+      ) : null}
+      {dip ? (
+        <View style={{ backgroundColor: colors.infoSoft, paddingHorizontal: 14, paddingVertical: 8, borderTopWidth: 1, borderTopColor: colors.border }}>
+          <Text style={{ color: colors.text, fontSize: 13, fontWeight: '700' }}>☂️ {dipText}</Text>
         </View>
       ) : null}
       {/* Save stays in view, above Android's navigation bar */}

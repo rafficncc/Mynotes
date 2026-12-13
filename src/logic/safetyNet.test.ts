@@ -9,7 +9,7 @@ describe('safety net', () => {
       ...buildDemoData(new Date(2026, 10, 18)),
       accounts: [
         { id: 'bank', name: 'Salary', type: 'bank', openingBalance: 500000, createdAt: '' },
-        { id: 'ef', name: 'Emergency fund', type: 'bank', openingBalance: 120000, createdAt: '', emergency: true },
+        { id: 'ef', name: 'Emergency fund', type: 'bank', openingBalance: 120000, createdAt: '', emergencyKept: 120000 },
       ],
       settings: { ...buildDemoData(new Date(2026, 10, 18)).settings, emergencyMonths: 6 },
       transactions: ['2026-08-10', '2026-09-10', '2026-10-10'].flatMap((date, i) => [

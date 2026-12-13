@@ -36,7 +36,7 @@ const validDay = (s: string) => {
 /** A new SIP starts from its next debit day: one whose day has passed this month starts next month. */
 
 export default function AccountForm() {
-  const params = useLocalSearchParams<{ id?: string; type?: AccountType; emergency?: string }>();
+  const params = useLocalSearchParams<{ id?: string; type?: AccountType }>();
   const store = useStore();
   const existing = params.id ? store.accounts.find((a) => a.id === params.id) : undefined;
 
@@ -128,8 +128,6 @@ export default function AccountForm() {
   const cardList = store.accounts.filter((a) => a.type === 'credit_card' && !a.archived);
   const cardIndex = existing ? Math.max(0, cardList.findIndex((a) => a.id === existing.id)) : cardList.length;
   const [linkedBankId, setLinkedBankId] = useState(existing?.linkedBankId ?? '');
-  const [emergency, setEmergency] = useState(existing?.emergency ?? params.emergency === '1');
-  const canBeEmergency = ['bank', 'cash', 'wallet', 'deposit'].includes(type);
   const banks = store.accounts.filter((a) => a.type === 'bank' && !a.archived && cx.of(a) === cur);
 
   const bd = validDay(billingDay);
@@ -203,7 +201,7 @@ export default function AccountForm() {
   };
   const save = () => {
     if (!name.trim()) return ask('Give the account a name');
-    if (!existing && !(canBeEmergency && emergency) && accountLimitReached(store.accounts, type, store.settings.premium)) {
+    if (!existing && accountLimitReached(store.accounts, type, store.settings.premium)) {
       return ask(
         'Free plan limit reached',
         `The free plan includes ${FREE_PER_CATEGORY} ${limitLabel(type)}. Upgrade to Premium for unlimited accounts in every category.`,
@@ -256,7 +254,6 @@ export default function AccountForm() {
       cardFinish: isCard ? finish : undefined,
       cardName: isCard ? cardName.trim() || undefined : undefined,
       linkedBankId: type === 'debit_card' ? linkedBankId || undefined : undefined,
-      emergency: canBeEmergency && emergency ? true : undefined,
       logo: showLogo ? logo : undefined,
     };
     let id = existing?.id;
@@ -365,16 +362,6 @@ export default function AccountForm() {
         </Card>
       ) : null}
 
-      {canBeEmergency ? (
-        <Pressable onPress={() => setEmergency((v) => !v)} accessibilityRole="checkbox" accessibilityState={{ checked: emergency }} style={{ flexDirection: 'row', gap: 10, alignItems: 'center', padding: 12, borderRadius: 14, borderWidth: 1.5, borderColor: emergency ? colors.success : colors.border, backgroundColor: emergency ? colors.successSoft : colors.card }}>
-          <Icon name={emergency ? 'checkbox' : 'square-outline'} color={emergency ? colors.success : colors.muted} />
-          <View style={{ flex: 1 }}>
-            <Text style={styles.itemTitle}>This is our emergency fund</Text>
-            <Text style={styles.hint}>Kept untouched: left out of Cash & bank and never offered for paying.</Text>
-          </View>
-          <Icon name="umbrella" color={colors.success} />
-        </Pressable>
-      ) : null}
 
       {type === 'debit_card' ? (
         <>

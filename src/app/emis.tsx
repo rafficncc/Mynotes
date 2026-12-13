@@ -52,7 +52,7 @@ export default function Emis() {
   const [createLoan, setCreateLoan] = useState(true);
   const [autoOn, setAutoOn] = useState(false);
   const [payFrom, setPayFrom] = useState(() => defaultPayAccount(data.accounts) ?? '');
-  const payable = data.accounts.filter((a) => !a.archived && !a.emergency && a.type !== 'credit_card' && canPayFrom(a));
+  const payable = data.accounts.filter((a) => !a.archived && a.type !== 'credit_card' && canPayFrom(a));
 
   const accounts = data.accounts.filter((a) => !a.archived && (kind === 'card_emi' ? a.type === 'credit_card' : kind === 'loan_emi' ? a.type === 'loan' || a.type === 'bank' : a.type !== 'credit_card'));
   const p = parseNum(principal) || 0;

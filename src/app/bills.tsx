@@ -72,7 +72,7 @@ export default function Bills() {
   const all = useAllData();
   const [cur, setCur] = useState(cx.view);
   const [holdOn, setHoldOn] = useState(true);
-  const payAccounts = all.accounts.filter((a) => cx.of(a) === cur && !a.archived && !a.emergency && (canPayFrom(a) || a.type === 'credit_card') && !(a.type === 'debit_card' && a.linkedBankId));
+  const payAccounts = all.accounts.filter((a) => cx.of(a) === cur && !a.archived && (canPayFrom(a) || a.type === 'credit_card') && !(a.type === 'debit_card' && a.linkedBankId));
 
   const bills = useMemo(
     () =>

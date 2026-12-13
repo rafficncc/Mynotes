@@ -7,6 +7,8 @@ import { DEFAULT_CATEGORIES, DEFAULT_SETTINGS } from '../logic/defaults';
 import { mergeTransactions } from '../logic/familySync';
 import { PEOPLE_ACCOUNT_ID } from '../logic/money2';
 import { uid } from '../logic/money';
+import { keepMarkedFunds, settleKept } from '../logic/balances';
+import { toISODate } from '../logic/dates';
 import type {
   Account,
   AppData,
@@ -78,6 +80,12 @@ export type Store = AppData & Actions;
 
 const now = () => new Date().toISOString();
 
+/** New transactions, with kept-aside emergency money shrunk to what each account still holds. */
+const withTxns = (s: Store, transactions: Transaction[]) => {
+  const accounts = settleKept(s.accounts, transactions, toISODate(new Date()));
+  return accounts ? { transactions, accounts } : { transactions };
+};
+
 export const emptyData = (): AppData => ({
   accounts: [{ id: 'cash', name: 'Cash', type: 'cash', openingBalance: 0, createdAt: now() }],
   transactions: [],
@@ -126,26 +134,26 @@ export const useStore = create<Store>()(
         const id = uid();
         set((s) => {
           const txn: Transaction = { ...t, id, createdAt: now() };
-          return { transactions: [txn, ...s.transactions] };
+          return withTxns(s, [txn, ...s.transactions]);
         });
         return id;
       },
       addTransactions: (list) =>
-        set((s) => ({ transactions: [...list.map((t) => ({ ...t, id: uid(), createdAt: now() })), ...s.transactions] })),
+        set((s) => withTxns(s, [...list.map((t) => ({ ...t, id: uid(), createdAt: now() })), ...s.transactions])),
       updateTransaction: (id, patch) =>
-        set((s) => ({ transactions: s.transactions.map((t) => (t.id === id ? { ...t, ...patch } : t)) })),
+        set((s) => withTxns(s, s.transactions.map((t) => (t.id === id ? { ...t, ...patch } : t)))),
       deleteTransaction: (id) =>
         set((s) => {
           const t = s.transactions.find((x) => x.id === id);
           if (!t) return {};
-          return { transactions: s.transactions.filter((x) => x.id !== id), trash: [{ ...t, deletedAt: now() }, ...s.trash] };
+          return { ...withTxns(s, s.transactions.filter((x) => x.id !== id)), trash: [{ ...t, deletedAt: now() }, ...s.trash] };
         }),
       restoreTransaction: (id) =>
         set((s) => {
           const t = s.trash.find((x) => x.id === id);
           if (!t) return {};
           const { deletedAt: _d, ...rest } = t;
-          return { trash: s.trash.filter((x) => x.id !== id), transactions: [rest, ...s.transactions] };
+          return { trash: s.trash.filter((x) => x.id !== id), ...withTxns(s, [rest, ...s.transactions]) };
         }),
       // No id: removes items older than 30 days. With id: deletes that item for good.
       purgeTrash: (id) =>
@@ -263,7 +271,7 @@ export const useStore = create<Store>()(
     }),
     {
       name: 'familyfin-data',
-      version: 3,
+      version: 4,
       storage: createJSONStorage(() => encryptedStorage),
       migrate: (persisted) => migrateData(persisted as Partial<AppData>) as unknown as Store,
     },
@@ -294,9 +302,11 @@ export function migrateData(input: Partial<AppData>): AppData {
       accountId: old.accountId,
     } satisfies Bill;
   });
+  const accounts = raw.accounts && keepMarkedFunds(raw.accounts, raw.transactions ?? []);
   return {
     ...base,
     ...raw,
+    ...(accounts ? { accounts } : {}),
     categories,
     bills,
     emis: raw.emis ?? [],

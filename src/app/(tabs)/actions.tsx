@@ -104,7 +104,7 @@ export default function Actions() {
       if (to) addTransaction({ type: 'transfer', amount, date, accountId: fromId, toAccountId: to, note: a.plan!.note, planKey: `${a.plan!.id}@${toISODate(a.date)}` });
       handlePlan(a, false, amount);
       if (to) notifyBalance(to, `${a.title} recorded`);
-      else toast(`${money(amount)} added to the goal`);
+      else toast(a.plan!.ref.kind === 'emergency' ? `${money(amount)} kept aside for emergencies` : `${money(amount)} added to the goal`);
     });
   };
   // Undo anything marked done (or skipped): what it recorded goes to the Recycle bin and it shows as due again.
@@ -122,6 +122,8 @@ export default function Actions() {
         ? `The ${money(total)} payment${from ? ` from ${from}` : ''} goes to the Recycle bin (you can restore it for 30 days). ${name} shows as due again.`
         : goalOnly
           ? `${money(a.amount ?? 0)} comes off the goal’s saved amount and it shows as due again.`
+          : a.plan?.ref.kind === 'emergency' && !a.plan.toId
+            ? `${money(a.amount ?? 0)} is no longer kept aside and it shows as due again.`
           : a.plan
             ? 'It shows as due again. Nothing was recorded for it.'
             : `${name} shows as due again. This was marked before payments were linked, so if you recorded a ${money(a.amount ?? 0)} payment on ${formatShortDate(a.date)}, delete it in Transactions.`;
@@ -132,14 +134,16 @@ export default function Actions() {
         style: 'destructive',
         onPress: () => {
           smoothLayout();
-          recorded.forEach((x) => deleteTransaction(x.id));
           if (a.plan) {
             const r = planUndo(data, a.plan.ref, toISODate(a.date), skipped ? 0 : main?.amount ?? a.amount ?? 0);
             if (r.goal) updateGoal(r.goal.id, r.goal.patch);
             if (r.settings) updateSettings(r.settings);
+            // Before the transfer goes, so taking it back doesn't read as using the emergency fund
             if (r.account) updateAccount(r.account.id, r.account.patch);
+            recorded.forEach((x) => deleteTransaction(x.id));
             return;
           }
+          recorded.forEach((x) => deleteTransaction(x.id));
           const lastPaid = lastPaidBefore(a, recorded);
           const policy = a.billId?.startsWith('policy:') ? data.policies.find((x) => x.id === a.billId!.slice(7)) : undefined;
           const bill = data.bills.find((x) => x.id === a.billId);
