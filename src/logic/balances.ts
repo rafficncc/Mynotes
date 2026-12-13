@@ -10,6 +10,18 @@ export function ledgerAccountId(accounts: Account[], accountId: string): string 
   return accountId;
 }
 
+/**
+ * Money leaving a bank, cash or wallet that it doesn't hold (a linked debit card checks its bank).
+ * Cards, loans and other accounts may go below zero, so they never warn. `giveBack`: an edited entry's old amount.
+ */
+export function shortfall(accounts: Account[], balances: Record<string, number>, accountId: string, amount: number, giveBack = 0) {
+  const id = ledgerAccountId(accounts, accountId);
+  const acc = accounts.find((a) => a.id === id);
+  if (!acc || !['cash', 'bank', 'wallet', 'debit_card'].includes(acc.type)) return null;
+  const has = Math.round(((balances[id] ?? 0) + giveBack) * 100) / 100;
+  return amount > has + 0.004 ? { account: acc, has, after: Math.round((has - amount) * 100) / 100 } : null;
+}
+
 export function computeBalances(accounts: Account[], txns: Transaction[]): Record<string, number> {
   const bal: Record<string, number> = {};
   for (const a of accounts) bal[a.id] = a.openingBalance;

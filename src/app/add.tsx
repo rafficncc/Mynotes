@@ -19,7 +19,7 @@ import { deletePhoto, keepPhoto } from '../services/billPhotos';
 import { pickImage } from '../services/scanReceipt';
 import { Button, Card, Chip, ChipRow, Field, Icon, Row, Screen, styles } from '../components/ui';
 import { emiAmount } from '../logic/emi';
-import { ACCOUNT_TYPE_ICON, canPayFrom } from '../logic/balances';
+import { ACCOUNT_TYPE_ICON, canPayFrom, ledgerAccountId, shortfall } from '../logic/balances';
 import { emiInterest, sipLastAfterPayment } from '../logic/payments';
 import { cardCycleInfo, recommendCards } from '../logic/creditCard';
 import { addDays, formatDate, formatShortDate, parseDate, toISODate } from '../logic/dates';
@@ -223,7 +223,14 @@ export default function AddTransaction() {
   const feeAmt = homeBox ? parseNum(fee) || 0 : 0;
   // Typed arrival wins (the bank's real figure); else worked out from the rate
   const arrivedAmt = parseNum(arrived) > 0 ? parseNum(arrived) : homeBox ? Math.round(amt * (parseNum(homeRate) || 0) * 100) / 100 : 0;
-  const save = async (addAnother = false) => {
+  // Not enough in the bank / cash / wallet this money leaves from (someone else paying a split takes nothing from it).
+  const paysOut = type !== 'income' && !(type === 'expense' && splitWith.length > 0 && payer !== 'me');
+  const sameLedger = !!existing && existing.type !== 'income' && ledgerAccountId(store.accounts, existing.accountId) === ledgerAccountId(store.accounts, accountId);
+  const giveBack = sameLedger ? (existing!.splitTotal ?? existing!.amount) + (existingInterest?.amount ?? 0) : 0;
+  const low = paysOut && amt > 0 && accountId ? shortfall(store.accounts, balances, accountId, amt, giveBack) : null;
+  const lowText = low ? `${low.account.name} has ${cx.fmt(low.has, cx.of(low.account))}, so this leaves it at ${cx.fmt(low.after, cx.of(low.account))}.` : '';
+
+  const save = async (addAnother = false, anyway = false) => {
     if (fxOn && (!fxAmt || !fxR)) return ask('Enter the foreign amount and the exchange rate');
     if (!amt || amt <= 0) return ask('Enter an amount');
     if (amt > 99_999_999_999) return ask('That amount looks too large', 'Please check the number you entered.');
@@ -231,6 +238,11 @@ export default function AddTransaction() {
     if (type === 'transfer' && (!toAccountId || toAccountId === accountId)) return ask('Choose a different destination account');
     if (type === 'transfer' && toCur !== cur && !(arrivedAmt > 0)) return ask(`How much arrived in ${toCur}?`, `Enter the ${toCur} amount that reached the account – the real rate your bank gave.`);
     if (!date) return ask('Pick a date');
+    if (low && !anyway)
+      return ask(`Not enough in ${low.account.name}`, lowText, [
+        { text: 'Change amount', style: 'cancel' },
+        { text: 'Save anyway', onPress: () => save(addAnother, true) },
+      ]);
     // Splitting a bill: my share is the expense; each other share is money they owe me (or I owe the one who paid).
     const split = type === 'expense' && splitWith.length > 0;
     if (split && !splitOk) return ask('The shares don’t add up', `They come to ${money(shareSum)}, the bill is ${money(amt)}.`);
@@ -854,6 +866,12 @@ export default function AddTransaction() {
         {existing ? <Button title={t('Delete')} variant="danger" icon="trash-outline" onPress={remove} /> : null}
       </Screen>
 
+      {low ? (
+        <View style={{ backgroundColor: colors.warningSoft, paddingHorizontal: 14, paddingVertical: 8, borderTopWidth: 1, borderTopColor: colors.border }}>
+          <Text style={{ color: colors.warning, fontSize: 13, fontWeight: '700' }}>⚠ {lowText}</Text>
+          <Text style={{ color: colors.warning, fontSize: 12 }}>If money came in that isn’t in FamilyFin yet, add it first so the balance stays right.</Text>
+        </View>
+      ) : null}
       {/* Save stays in view, above Android's navigation bar */}
       <View style={{ flexDirection: 'row', gap: 8, padding: 12, paddingBottom: 16 + insets.bottom, backgroundColor: colors.bg, borderTopWidth: 1, borderTopColor: colors.border }}>
         {simple && type !== 'transfer' ? (
