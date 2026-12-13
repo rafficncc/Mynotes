@@ -1,7 +1,9 @@
 import { describe, expect, it } from 'vitest';
-import { buildImport, guessMapping, parseAmount, parseCsv, parseDateText } from './csvImport';
+import { strToU8, zipSync } from 'fflate';
+import { autoMatchAccounts, buildImport, fileAccounts, findHeader, guessMapping, parseAmount, parseCsv, parseDateText, SKIP } from './csvImport';
+import { readImportFile } from './xlsx';
 import { DEFAULT_CATEGORIES } from './defaults';
-import type { Transaction } from './types';
+import type { Account, Transaction } from './types';
 
 describe('CSV import', () => {
   it('reads quoted cells, ; separators and dates and amounts in common formats', () => {
@@ -57,5 +59,86 @@ describe('two-currency files', () => {
     expect(m.currency).toBe(3);
     const r = buildImport(rows.slice(1), m, { accountId: 'bank', sign: 'minus_is_expense', categories: [], existing: [], currency: 'AED' });
     expect([r.txns.map((t) => t.merchant), r.otherCurrency]).toEqual([['Carrefour', 'DEWA'], { INR: 1 }]);
+  });
+});
+
+describe('bank statements with account details above the table', () => {
+  it('finds the header row below the account details', () => {
+    const text = 'Account Statement\nAccount Number: 1234\nPeriod: 01/11/2026 to 30/11/2026\n\nTransaction Date,Description,Debit,Credit,Balance\n02/11/2026,CARREFOUR,120.50,,5000\n03/11/2026,SALARY,,9000,14000\n';
+    const rows = parseCsv(text);
+    const h = findHeader(rows);
+    expect(rows[h][0]).toBe('Transaction Date');
+    const m = guessMapping(rows[h]);
+    expect([m.date, m.description, m.debit, m.credit]).toEqual([0, 1, 2, 3]);
+  });
+
+  it('reads UTF-16 text and keeps a plain file starting at row 0', () => {
+    const utf16 = '��Date,Amount\n02/11/2026,-5\n'.replace(/([^�])/g, '$1\u0000');
+    expect(parseCsv(utf16)[0]).toEqual(['Date', 'Amount']);
+    expect(findHeader(parseCsv('Date,Amount\n02/11/2026,-5'))).toBe(0);
+  });
+
+  it('spots old Excel and PDF files', () => {
+    expect(readImportFile(new Uint8Array([0xd0, 0xcf, 0x11, 0xe0]))).toBe('xls');
+    expect(readImportFile(strToU8('%PDF-1.7'))).toBe('pdf');
+    expect(readImportFile(strToU8('Date,Amount\n02/11/2026,5'))).toEqual([['Date', 'Amount'], ['02/11/2026', '5']]);
+  });
+});
+
+describe('Excel export from another money app', () => {
+  // Same layout as a common money-app export: Period, Accounts, Category, Note, AED, Income/Expense
+  const sheet = (rows: string[]) =>
+    `<worksheet><sheetData>${rows.map((r, i) => `<row r="${i + 1}">${r}</row>`).join('')}</sheetData></worksheet>`;
+  const shared = ['Period', 'Accounts', 'Category', 'Note', 'AED', 'Income/Expense', 'Adib', 'Grocery', 'Horizon &amp; Co', 'Exp.', 'NBD', 'Rak bank cc', 'Cc bill', 'Transfer-Out', 'Transfer-In', 'Salary', 'Income', 'Cash wallet'];
+  const s = (col: string, row: number, i: number) => `<c r="${col}${row}" t="s"><v>${i}</v></c>`;
+  const n = (col: string, row: number, v: number) => `<c r="${col}${row}"><v>${v}</v></c>`;
+  const xlsx = zipSync({
+    'xl/sharedStrings.xml': strToU8(`<sst>${shared.map((t) => `<si><t>${t}</t></si>`).join('')}</sst>`),
+    'xl/worksheets/sheet1.xml': strToU8(
+      sheet([
+        ['A', 'B', 'C', 'D', 'E', 'F'].map((c, i) => s(c, 1, i)).join(''),
+        n('A', 2, 46349.64) + s('B', 2, 6) + s('C', 2, 7) + s('D', 2, 8) + n('E', 2, 14) + s('F', 2, 9),
+        n('A', 3, 46348.5) + s('B', 3, 10) + s('C', 3, 11) + s('D', 3, 12) + n('E', 3, 3818) + s('F', 3, 13),
+        n('A', 4, 46348.5) + s('B', 4, 11) + s('C', 4, 10) + s('D', 4, 12) + n('E', 4, 3818) + s('F', 4, 14),
+        n('A', 5, 46320.4) + s('B', 5, 10) + s('C', 5, 15) + s('D', 5, 15) + n('E', 5, 26065) + s('F', 5, 16),
+        n('A', 6, 46320.4) + s('B', 6, 17) + s('C', 6, 7) + s('D', 6, 7) + n('E', 6, 9) + s('F', 6, 9),
+      ]),
+    ),
+  });
+  const accounts = [
+    { id: 'adib', name: 'ADIB', type: 'bank', openingBalance: 0, createdAt: '' },
+    { id: 'nbd', name: 'NBD', type: 'bank', openingBalance: 0, createdAt: '' },
+    { id: 'rak', name: 'Rak Bank CC', type: 'credit_card', openingBalance: 0, createdAt: '' },
+    { id: 'old', name: 'Dubai first', type: 'credit_card', openingBalance: 0, createdAt: '', archived: true },
+  ] as Account[];
+
+  it('lists the file accounts and matches same names, closed accounts last', () => {
+    const rows = readImportFile(xlsx) as string[][];
+    const m = guessMapping(rows[0]);
+    const names = fileAccounts(rows.slice(1), m);
+    expect(names).toEqual([
+      { name: 'Adib', rows: 1 },
+      { name: 'NBD', rows: 2 },
+      { name: 'Rak bank cc', rows: 1 },
+      { name: 'Cash wallet', rows: 1 },
+    ].sort((a, b) => b.rows - a.rows));
+    expect(autoMatchAccounts(['Adib', 'NBD', 'Rak bank cc', 'Cash wallet', 'Dubai First'], accounts)).toEqual({ Adib: 'adib', NBD: 'nbd', 'Rak bank cc': 'rak', 'Dubai First': 'old' });
+  });
+
+  it('reads the sheet, maps its columns and puts each row in its own account', () => {
+    const rows = readImportFile(xlsx) as string[][];
+    expect(rows[1][3]).toBe('Horizon & Co');
+    const m = guessMapping(rows[0]);
+    expect([m.date, m.account, m.category, m.note, m.amount, m.type]).toEqual([0, 1, 2, 3, 4, 5]);
+    const accountMap = { Adib: 'adib', NBD: 'nbd', 'Rak bank cc': 'rak', 'Cash wallet': SKIP };
+    const r = buildImport(rows.slice(1), m, { accountId: 'adib', sign: 'minus_is_expense', categories: DEFAULT_CATEGORIES, existing: [], accountMap });
+    expect(r.txns.map((t) => [t.type, t.date, t.accountId, t.toAccountId, t.amount])).toEqual([
+      ['expense', '2026-11-23', 'adib', undefined, 14],
+      ['transfer', '2026-11-22', 'nbd', 'rak', 3818],
+      ['income', '2026-10-25', 'nbd', undefined, 26065],
+    ]);
+    expect(r.txns[0].merchant).toBe('Horizon & Co'); // Note text, since there's no Description column
+    expect(r.transfers).toBe(1); // the Transfer-In half
+    expect(r.skipped).toBe(1); // Cash wallet: skipped by the user
   });
 });

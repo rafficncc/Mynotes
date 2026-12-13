@@ -20,6 +20,15 @@ export async function shareTextFile(name: string, text: string, mimeType: string
 }
 
 /** Lets the user pick a file and returns its text, or null if they cancelled. */
+/** A picked file's raw bytes (CSV or Excel import), or null if cancelled. */
+export async function pickFileBytes(): Promise<Uint8Array | null> {
+  const res = await DocumentPicker.getDocumentAsync({ type: '*/*', copyToCacheDirectory: true });
+  if (res.canceled || !res.assets[0]) return null;
+  const asset = res.assets[0];
+  const buf = Platform.OS === 'web' && asset.file ? await asset.file.arrayBuffer() : await new File(asset.uri).arrayBuffer();
+  return new Uint8Array(buf);
+}
+
 export async function pickTextFile(): Promise<string | null> {
   const res = await DocumentPicker.getDocumentAsync({ type: ['application/json', 'text/plain', '*/*'], copyToCacheDirectory: true });
   if (res.canceled || !res.assets[0]) return null;

@@ -1,18 +1,20 @@
 import { autoCategory } from './autofill';
 import { normalize } from './text';
-import type { Category, Transaction, TxnType } from './types';
+import type { Account, Category, Transaction, TxnType } from './types';
 
 /** CSV columns FamilyFin can use. */
-export type Field = 'date' | 'amount' | 'debit' | 'credit' | 'description' | 'category' | 'type' | 'note' | 'currency';
+export type Field = 'date' | 'account' | 'amount' | 'debit' | 'credit' | 'description' | 'category' | 'type' | 'note' | 'currency';
 export type Mapping = Partial<Record<Field, number>>;
 /** With one amount column and no type column: what a plus amount means. */
 export type Sign = 'minus_is_expense' | 'all_expense' | 'all_income';
 
 /** Splits CSV text into rows. Handles quotes, "" escapes, line breaks in quotes, and , ; or tab separators. */
 export function parseCsv(text: string): string[][] {
-  const src = text.replace(/^﻿/, '');
-  const firstLine = src.split(/\r?\n/, 1)[0] ?? '';
-  const count = (c: string) => firstLine.split(c).length;
+  // UTF-16 files (some bank exports) read as UTF-8 leave a NUL after every letter.
+  const src = text.replace(/^[\uFEFF\uFFFD]+/, '').replace(/\u0000/g, '');
+  // Judge the separator on the first lines, not just line 1: statements often open with account details.
+  const head = src.split(/\r?\n/, 30).join('\n');
+  const count = (c: string) => head.split(c).length;
   const sep = [',', ';', '\t'].sort((a, b) => count(b) - count(a))[0];
   const rows: string[][] = [];
   let row: string[] = [];
@@ -46,7 +48,8 @@ export function parseCsv(text: string): string[][] {
 
 const HINTS: [Field, RegExp][] = [
   ['currency', /^(currency|ccy|cur)$/],
-  ['date', /date|time|day|when/],
+  ['date', /date|time|day|when|period/],
+  ['account', /^accounts?$|^account name$|^wallet$/],
   ['debit', /debit|withdraw|paid out|money out|spent|^dr$/],
   ['credit', /credit|deposit|paid in|money in|received|^cr$/],
   ['amount', /amount|amt|value|sum|price|total|inr|aed|usd/],
@@ -67,6 +70,15 @@ export function guessMapping(header: string[]): Mapping {
   return m;
 }
 
+/** Row with the column names: the first naming a date and an amount, so account details above the table are skipped. */
+export function findHeader(rows: string[][]): number {
+  const i = rows.slice(0, 30).findIndex((r) => {
+    const m = guessMapping(r);
+    return m.date !== undefined && (m.amount ?? m.debit ?? m.credit) !== undefined;
+  });
+  return Math.max(i, 0);
+}
+
 const MONTHS = ['jan', 'feb', 'mar', 'apr', 'may', 'jun', 'jul', 'aug', 'sep', 'oct', 'nov', 'dec'];
 const iso = (y: number, m: number, d: number) => (m >= 1 && m <= 12 && d >= 1 && d <= 31 ? `${y < 100 ? 2000 + y : y}-${String(m).padStart(2, '0')}-${String(d).padStart(2, '0')}` : null);
 
@@ -83,6 +95,8 @@ export function dayFirst(values: string[]): boolean {
 /** Reads 2026-11-12, 12/11/2026, 12-11-26, 12 Nov 2026, Nov 12, 2026 (time parts ignored). */
 export function parseDateText(v: string, dmy = true): string | null {
   const s = v.trim().toLowerCase();
+  // Excel stores dates as days since 30 Dec 1899 (a time of day is the fraction); 20000-80000 is 1954-2119.
+  if (/^\d{5}(\.\d+)?$/.test(s) && +s > 20000 && +s < 80000) return new Date(Date.UTC(1899, 11, 30) + Math.floor(+s) * 86400000).toISOString().slice(0, 10);
   let p = s.match(/^(\d{4})[/.-](\d{1,2})[/.-](\d{1,2})/);
   if (p) return iso(+p[1], +p[2], +p[3]);
   p = s.match(/^(\d{1,2})[/.-](\d{1,2})[/.-](\d{2,4})/);
@@ -110,15 +124,43 @@ const typeOf = (v: string): TxnType | null => {
   const s = v.toLowerCase();
   if (/transfer/.test(s)) return 'transfer';
   if (/income|credit|deposit|^cr|receiv|refund|salary/.test(s)) return 'income';
-  if (/expense|debit|withdraw|^dr|spend|payment|purchase/.test(s)) return 'expense';
+  if (/expense|^exp\b|debit|withdraw|^dr|spend|payment|purchase/.test(s)) return 'expense';
   return null;
 };
+
+/** Account names in a file with an Account column, with their row counts. Transfer partners (named in Category) are included. */
+export function fileAccounts(rows: string[][], m: Mapping): { name: string; rows: number }[] {
+  if (m.account === undefined) return [];
+  const count = new Map<string, number>();
+  const add = (n: string, by: number) => n && count.set(n, (count.get(n) ?? 0) + by);
+  for (const r of rows) {
+    add((r[m.account] ?? '').trim(), 1);
+    if (m.type !== undefined && m.category !== undefined && typeOf(r[m.type] ?? '') === 'transfer') add((r[m.category] ?? '').trim(), 0);
+  }
+  return [...count].map(([name, n]) => ({ name, rows: n })).sort((a, b) => b.rows - a.rows);
+}
+
+/** File name → FamilyFin account with the same name (case, spaces and symbols ignored). Exact only: "NBD" must not catch "NBD personal loan". */
+const bare = (s: string) => s.toLowerCase().replace(/[^\p{L}\p{N}]/gu, '');
+export function autoMatchAccounts(names: string[], accounts: Account[]): Record<string, string> {
+  const out: Record<string, string> = {};
+  for (const n of names) {
+    const hit = accounts.find((a) => !a.archived && bare(a.name) === bare(n)) ?? accounts.find((a) => bare(a.name) === bare(n));
+    if (hit) out[n] = hit.id;
+  }
+  return out;
+}
+
+/** Account-match value meaning "leave this account's rows out". */
+export const SKIP = 'skip';
 
 export interface ImportResult {
   txns: Omit<Transaction, 'id' | 'createdAt'>[];
   duplicates: number;
   transfers: number;
   bad: number;
+  /** Rows of accounts the user chose to skip. */
+  skipped: number;
   /** Rows in another currency (file has a Currency column), by currency code. */
   otherCurrency: Record<string, number>;
 }
@@ -127,12 +169,12 @@ export interface ImportResult {
 export function buildImport(
   rows: string[][],
   m: Mapping,
-  opts: { accountId: string; sign: Sign; categories: Category[]; existing: Transaction[]; currency?: string },
+  opts: { accountId: string; sign: Sign; categories: Category[]; existing: Transaction[]; currency?: string; accountMap?: Record<string, string> },
 ): ImportResult {
   const dmy = dayFirst(m.date === undefined ? [] : rows.map((r) => r[m.date!] ?? ''));
   const key = (date: string, amount: number, desc: string) => `${date}|${amount.toFixed(2)}|${normalize(desc)}`;
   const seen = new Set(opts.existing.map((t) => key(t.date, t.amount, t.merchant ?? t.note ?? '')));
-  const out: ImportResult = { txns: [], duplicates: 0, transfers: 0, bad: 0, otherCurrency: {} };
+  const out: ImportResult = { txns: [], duplicates: 0, transfers: 0, bad: 0, otherCurrency: {}, skipped: 0 };
   const cell = (r: string[], f: Field) => (m[f] === undefined ? '' : (r[m[f]!] ?? ''));
   for (const r of rows) {
     // FamilyFin's own two-currency export: only rows in the chosen account's currency
@@ -163,12 +205,30 @@ export function buildImport(
       out.bad++;
       continue;
     }
+    // Files with an Account column: each row goes to the account the user matched it to ('skip' leaves it out).
+    const found = opts.accountMap?.[cell(r, 'account')];
+    if (found === SKIP) {
+      out.skipped++;
+      continue;
+    }
+    const accountId = found ?? opts.accountId;
     if (type === 'transfer') {
-      out.transfers++;
+      // Money-app exports list a transfer twice: Transfer-Out (account → the other account in Category) and Transfer-In. Keep the Out row.
+      const to = opts.accountMap?.[cell(r, 'category')];
+      if (/out/i.test(cell(r, 'type')) && found && to && to !== SKIP && to !== found) {
+        const k = key(date, amount, `transfer ${accountId} ${to}`);
+        if (seen.has(k)) out.duplicates++;
+        else {
+          seen.add(k);
+          out.txns.push({ type: 'transfer', amount, date, accountId, toAccountId: to, note: cell(r, 'note') || undefined });
+        }
+      } else out.transfers++;
       continue;
     }
     const kind = type ?? 'expense';
-    const desc = cell(r, 'description');
+    // Money apps often leave Description empty and write the text in Note: use it, so rows aren't wrongly seen as duplicates.
+    const desc = cell(r, 'description') || cell(r, 'note');
+    const ownNote = cell(r, 'description') ? cell(r, 'note') : '';
     const k = key(date, amount, desc);
     if (seen.has(k)) {
       out.duplicates++;
@@ -181,8 +241,8 @@ export function buildImport(
       (catName && opts.categories.find((c) => fits(c) && normalize(c.name) === catName)) ||
       (catName && opts.categories.find((c) => fits(c) && (normalize(c.name).includes(catName) || catName.includes(normalize(c.name).split(' ')[0]))));
     const categoryId = cat ? cat.id : (autoCategory(desc || catName, opts.existing, opts.categories, kind) ?? (kind === 'income' ? 'other_income' : 'other'));
-    const note = [cell(r, 'note'), !cat && catName ? cell(r, 'category') : ''].filter(Boolean).join(' · ');
-    out.txns.push({ type: kind, amount, date, accountId: opts.accountId, categoryId, merchant: desc || undefined, note: note || undefined });
+    const note = [ownNote, !cat && catName ? cell(r, 'category') : ''].filter(Boolean).join(' · ');
+    out.txns.push({ type: kind, amount, date, accountId, categoryId, merchant: desc || undefined, note: note || undefined });
   }
   return out;
 }

@@ -70,7 +70,7 @@ const groups = (): [string, string, Item[]][] => [
       { icon: 'cloud-upload-outline', title: 'Backup & restore', subtitle: 'Google Drive backup, backup file, restore', href: '/backup', color: colors.success },
       { icon: 'finger-print-outline', title: t('Security & privacy'), subtitle: 'App lock, hide amounts', href: '/security', color: '#475569' },
       { icon: 'pricetags-outline', title: t('Categories'), subtitle: 'Add your own spending categories', href: '/categories', color: '#AD1457' },
-      { icon: 'cloud-download-outline', title: 'Import from CSV', subtitle: 'Bring history from a bank or another app', href: '/import', color: colors.info },
+      { icon: 'cloud-download-outline', title: 'Import from CSV or Excel', subtitle: 'Bring history from a bank or another app', href: '/import', color: colors.info },
       { icon: 'trash-outline', title: t('Recycle bin'), subtitle: 'Restore deleted transactions', href: '/trash', color: '#6B7280' },
       { icon: 'diamond-outline', title: t('Premium'), subtitle: 'Monthly, yearly or lifetime · 7-day free trial', href: '/premium', color: '#C9A54C' },
       { icon: 'settings-outline', title: t('Settings & export'), subtitle: 'Cycle, currency, language, theme, reminders, export', href: '/settings', color: '#64748B' },

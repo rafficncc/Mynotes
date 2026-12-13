@@ -24,7 +24,7 @@ const PERKS: [string, string, string][] = [
   ['shield-checkmark-outline', 'Money Vault for your family', 'Keep accounts, nominees and contacts ready for your loved ones.'],
   ['trending-up-outline', 'Investments, gold & insurance', 'Mutual funds, SIPs, stocks, FDs, PPF, gold, policies and net worth trend.'],
   ['document-text-outline', 'Reports & year in review', 'Any dates, month comparison, PDF sharing.'],
-  ['cloud-download-outline', 'Import from CSV', 'Bring history from a bank statement or another app in one go.'],
+  ['cloud-download-outline', 'Import from CSV or Excel', 'Bring history from a bank statement or another app in one go.'],
   ['cloud-upload-outline', 'Google Drive backup', 'Back up by hand or automatically every day. Restoring is always free.'],
   ['airplane-outline', 'Money sent home & trips', 'Remittances, events and challenges.'],
 ];
