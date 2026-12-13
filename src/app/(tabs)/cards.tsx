@@ -89,6 +89,8 @@ export default function SmartCard() {
   if (allCards.length === 0) {
     return (
       <Screen>
+        {/* Cards may be in the other currency: let the switch show them */}
+        <CurrencySwitch />
         <Empty
           icon="card-outline"
           title="Add your credit cards"
