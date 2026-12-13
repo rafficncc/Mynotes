@@ -1,4 +1,5 @@
 import { ask, choose } from './Dialog';
+import { Prompt } from 'expo-auth-session';
 import * as Google from 'expo-auth-session/providers/google';
 import * as WebBrowser from 'expo-web-browser';
 import { useEffect, useState } from 'react';
@@ -22,7 +23,8 @@ function GoogleSignInButton({ title, onSignedIn }: { title: string; onSignedIn?:
   const [request, response, promptAsync] = Google.useAuthRequest({
     ...googleIds,
     scopes: GOOGLE_SCOPES,
-    selectAccount: true,
+    // Consent every time so Google always sends a refresh token; without it the sign-in dies after an hour.
+    prompt: [Prompt.Consent, Prompt.SelectAccount],
     extraParams: { access_type: 'offline' },
   });
 
@@ -126,11 +128,16 @@ export function GoogleBackupPanel() {
   }
 
   const valid = tokenValid(google) || !!google.refreshToken;
+  // Forget the dead sign-in so the panel shows "Connect Google Drive again" instead of a backup button that can't work.
+  const signInAgain = () => {
+    setGoogle({ ...google, accessToken: undefined, expiresAt: 0, refreshToken: undefined });
+    ask('Sign in to Google again', 'Your Google sign-in has expired. Tap “Connect Google Drive again” below. Your data on this phone is safe.');
+  };
   const backup = async () => {
     setBusy('backup');
     try {
       const g = await freshGoogle(google);
-      if (!g) throw new Error('Your Google sign-in has expired. Sign in again.');
+      if (!g) return signInAgain();
       const at = await backupToDrive(g.accessToken, data);
       setGoogle({ ...g, lastBackup: at });
       ask('Backed up', 'Your data is saved in your Google Drive.');
@@ -144,7 +151,7 @@ export function GoogleBackupPanel() {
     setBusy('restore');
     try {
       const g = await freshGoogle(google);
-      if (!g) throw new Error('Your Google sign-in has expired. Sign in again.');
+      if (!g) return signInAgain();
       const files = await listBackups(g.accessToken);
       if (!files.length) return ask('No backup found', 'There is no FamilyFin backup in this Google account yet.');
       const when = (f: DriveBackup) => {

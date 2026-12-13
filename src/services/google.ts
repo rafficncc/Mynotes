@@ -46,8 +46,10 @@ export async function freshGoogle(g: GoogleAccount): Promise<(GoogleAccount & { 
   try {
     const r = await refreshAsync({ clientId, refreshToken: g.refreshToken }, { tokenEndpoint: 'https://oauth2.googleapis.com/token' });
     return { ...g, accessToken: r.accessToken, refreshToken: r.refreshToken ?? g.refreshToken, expiresAt: Date.now() + (r.expiresIn ?? 3600) * 1000 };
-  } catch {
-    return null;
+  } catch (e) {
+    // Google refused the saved sign-in (revoked, or unused for months): only a new sign-in helps.
+    if ((e as { code?: string }).code === 'invalid_grant') return null;
+    throw new Error('Could not reach Google. Check your internet and try again.');
   }
 }
 
