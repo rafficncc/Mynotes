@@ -53,10 +53,19 @@ interface UpdatePayload {
   t: Transaction[];
 }
 
+const ownSpends = (data: AppData, memberId: string, since?: string) =>
+  data.transactions.filter((x) => x.memberId === memberId && x.type !== 'transfer' && (!since || x.createdAt > since));
+
+/** Spends recorded on this phone since its last update was shared: what the organiser hasn't got yet. */
+export function unsentSpends(data: AppData, memberId: string): { count: number; total: number } {
+  const t = ownSpends(data, memberId, data.group?.sentAt).filter((x) => x.type === 'expense');
+  return { count: t.length, total: t.reduce((s, x) => s + x.amount, 0) };
+}
+
 /** Spends logged by `memberId` on this phone (optionally only since a date). */
 export function makeUpdate(data: AppData, memberId: string, since?: string): string {
   if (!data.group) throw new Error('Join a family group first.');
-  const t = data.transactions.filter((x) => x.memberId === memberId && x.type !== 'transfer' && (!since || x.createdAt >= since));
+  const t = ownSpends(data, memberId, since);
   return UPDATE + encode({ g: data.group.id, from: memberId, t } satisfies UpdatePayload);
 }
 

@@ -2,11 +2,12 @@ import { useNavigation } from 'expo-router';
 import { premiumOnly } from '../components/PremiumGate';
 import { ask } from '../components/Dialog';
 import { useEffect, useMemo, useState } from 'react';
-import { Share, Text, TextInput, View } from 'react-native';
+import { Modal, Pressable, ScrollView, Share, Text, TextInput, View } from 'react-native';
 import { Button, Card, Chip, ChipRow, Field, Icon, ProgressBar, Row, Screen, SectionTitle, styles, HeaderAdd } from '../components/ui';
 import { expenses, inMonth } from '../logic/analytics';
-import { formatDate, toISODate } from '../logic/dates';
-import { makeInvite, makeUpdate, newGroupCode, parseInvite, parseUpdate } from '../logic/familySync';
+import { diffDays, formatDate, toISODate } from '../logic/dates';
+import { makeInvite, makeUpdate, newGroupCode, parseInvite, parseUpdate, unsentSpends } from '../logic/familySync';
+
 import { uid, parseNum } from '../logic/money';
 import { useAllData, useAppData, useCycle, useMoney } from '../store/hooks';
 import { useStore } from '../store/useStore';
@@ -30,6 +31,10 @@ function Family() {
   const close = () => reset();
   const [groupName, setGroupName] = useState('');
   const [paste, setPaste] = useState('');
+  // "Who uses this phone?": asked right after joining, and from Change
+  const [pickWho, setPickWho] = useState(false);
+  const [picked, setPicked] = useState('');
+  const [pickAfterAdd, setPickAfterAdd] = useState(false);
 
   const spent = useMemo(() => {
     const txns = expenses(inMonth(data.transactions, cycle.key, cycle.startDay));
@@ -39,6 +44,8 @@ function Family() {
   }, [data.transactions, cycle.key, cycle.startDay]);
   const allowanceTotal = data.members.reduce((s, m) => s + (m.budget ?? 0), 0);
   const me = data.members.find((m) => m.id === data.settings.currentMemberId);
+  const others = data.members.filter((m) => m.id !== data.settings.currentMemberId);
+  const unsent = me && data.group && !data.group.isAdmin ? unsentSpends(all, me.id) : { count: 0, total: 0 };
 
   const edit = (id: string) => {
     const m = data.members.find((x) => x.id === id)!;
@@ -60,14 +67,28 @@ function Family() {
     if (editing) updateMember(editing, patch);
     else addMember(patch);
     reset();
+    if (pickAfterAdd) {
+      setPickAfterAdd(false);
+      setPickWho(true);
+    }
   };
 
   const share = async (message: string) => {
     try {
-      await Share.share({ message });
+      return (await Share.share({ message })).action !== Share.dismissedAction;
     } catch {
       ask('Could not open the share sheet');
+      return false;
     }
+  };
+  const sendMine = async () => {
+    if (await share(`FamilyFin update from ${me!.name}:\n\n${makeUpdate(all, me!.id)}`)) setGroup({ ...data.group!, sentAt: new Date().toISOString() });
+  };
+  const invite = () => share(`Join our family budget on FamilyFin.\nOpen More → Family & allowances → paste this code:\n\n${makeInvite(data.group!, data.members)}`);
+  const askUpdate = (name: string) => share(`Hi ${name}, please send me your FamilyFin spends: open More → Family & allowances → “Send my spends”.`);
+  const openPicker = () => {
+    setPicked(data.settings.currentMemberId ?? '');
+    setPickWho(true);
   };
 
   const createGroup = () => {
@@ -83,10 +104,11 @@ function Family() {
       if (text.startsWith('FFI1:')) {
         const inv = parseInvite(text);
         setGroup(inv.group, inv.members);
-        ask(`Joined ${inv.group.name}`, 'Now choose who you are under “This phone is used by”.');
+        setPicked('');
+        setPickWho(true);
       } else {
         const upd = parseUpdate(text, all);
-        const added = importFamilySpends(upd.transactions);
+        const added = importFamilySpends(upd.transactions, upd.memberId);
         const who = data.members.find((m) => m.id === upd.memberId)?.name ?? 'Member';
         ask('Update imported', `${added} new spend${added === 1 ? '' : 's'} from ${who}.`);
       }
@@ -185,15 +207,44 @@ function Family() {
               </View>
             </Row>
             {data.group.isAdmin ? (
-              <Button title="Invite family members" icon="share-social-outline" onPress={() => share(`Join our family budget on FamilyFin.\nOpen More → Family & allowances → paste this code:\n\n${makeInvite(data.group!, data.members)}`)} />
-            ) : null}
-            <Button
-              title={me ? `Send ${me.name}'s spends to the organiser` : 'Choose who uses this phone first'}
-              variant="secondary"
-              icon="paper-plane-outline"
-              disabled={!me}
-              onPress={() => share(`FamilyFin update from ${me!.name}:\n\n${makeUpdate(all, me!.id)}`)}
-            />
+              <>
+                <Button title="Invite family members" icon="share-social-outline" onPress={invite} />
+                {others.length ? <Text style={[styles.label, { marginTop: 4 }]}>Members’ phones</Text> : null}
+                {others.map((m) => {
+                  const at = data.group!.updates?.[m.id];
+                  const days = at ? diffDays(new Date(), new Date(at)) : null;
+                  return (
+                    <Row key={m.id} style={{ paddingVertical: 4 }}>
+                      <View style={{ flex: 1 }}>
+                        <Text style={styles.itemTitle}>{m.name}</Text>
+                        <Text style={[styles.hint, days !== null && days >= 7 && { color: colors.warning }]}>
+                          {days === null ? 'No update yet' : `Last update ${days === 0 ? 'today' : days === 1 ? 'yesterday' : `${days} days ago`} · ${money(spent.get(m.id) ?? 0)} this cycle`}
+                        </Text>
+                      </View>
+                      <Chip label={days === null ? 'Send invite' : 'Ask for update'} icon={days === null ? 'share-social-outline' : 'chatbubble-outline'} onPress={() => (days === null ? invite() : askUpdate(m.name))} />
+                    </Row>
+                  );
+                })}
+              </>
+            ) : (
+              <>
+                <Text style={styles.itemSub}>
+                  This phone: <Text style={{ fontWeight: '800', color: colors.text }}>{me?.name ?? 'not chosen'}</Text> ·{' '}
+                  <Text style={{ color: colors.primary, fontWeight: '800' }} onPress={openPicker} accessibilityRole="button">{me ? 'Change' : 'Choose'}</Text>
+                </Text>
+                {me && unsent.count ? (
+                  <View style={{ backgroundColor: colors.warningSoft, borderRadius: 12, padding: 10 }}>
+                    <Text style={{ color: colors.warning, fontWeight: '700' }}>📤 {unsent.count} new spend{unsent.count === 1 ? '' : 's'} not sent to the organiser yet</Text>
+                  </View>
+                ) : null}
+                {me ? (
+                  <Button title="Send my spends to the organiser" icon="paper-plane-outline" variant={unsent.count ? 'primary' : 'secondary'} onPress={sendMine} />
+                ) : (
+                  <Button title="Choose who uses this phone" icon="person-outline" onPress={openPicker} />
+                )}
+                <Text style={styles.hint}>{data.group.sentAt ? `Last sent ${formatDate(toISODate(new Date(data.group.sentAt)))} · ` : ''}Opens WhatsApp or any app to send it.</Text>
+              </>
+            )}
             <Button title="Leave group" variant="danger" icon="exit-outline" onPress={() => setGroup(undefined)} />
           </>
         )}
@@ -202,6 +253,32 @@ function Family() {
         <Button title="Import code" variant="secondary" icon="download-outline" onPress={handlePaste} disabled={!paste.trim()} />
         <Text style={styles.hint}>Codes only contain the spends of that member. Importing the same code twice adds nothing new.</Text>
       </Card>
+
+      <Modal transparent visible={pickWho} animationType="fade" onRequestClose={() => setPickWho(false)}>
+        <View style={{ flex: 1, backgroundColor: '#0008', justifyContent: 'center', padding: 16 }}>
+          <ScrollView contentContainerStyle={{ flexGrow: 1, justifyContent: 'center' }}>
+            <View style={{ backgroundColor: colors.card, borderRadius: 18, padding: 16, gap: 10, width: '100%', maxWidth: 420, alignSelf: 'center' }}>
+              <Text style={{ fontSize: 17, fontWeight: '800', color: colors.text }}>{data.group && !data.settings.currentMemberId ? `👋 Joined ${data.group.name}` : 'Who uses this phone?'}</Text>
+              <Text style={styles.itemSub}>Who uses this phone? Spends recorded here count against that person’s allowance.</Text>
+              {data.members.map((m) => (
+                <Pressable key={m.id} onPress={() => setPicked(m.id)} accessibilityRole="radio" accessibilityState={{ selected: picked === m.id }} style={{ flexDirection: 'row', justifyContent: 'space-between', padding: 12, borderRadius: 12, borderWidth: picked === m.id ? 2 : 1.5, borderColor: picked === m.id ? colors.primary : colors.border, backgroundColor: picked === m.id ? colors.primarySoft : colors.card }}>
+                  <Text style={styles.itemTitle}>{m.name}</Text>
+                  <Text style={styles.itemSub}>{m.relation}</Text>
+                </Pressable>
+              ))}
+              <Pressable onPress={() => { setPickWho(false); setPickAfterAdd(true); setAdding(true); }} accessibilityRole="button" style={{ padding: 12, borderRadius: 12, borderWidth: 1.5, borderStyle: 'dashed', borderColor: colors.muted }}>
+                <Text style={{ color: colors.primary, fontWeight: '800' }}>＋ Someone else</Text>
+              </Pressable>
+              <Button
+                title={picked ? `This is ${data.members.find((m) => m.id === picked)?.name}’s phone` : 'Choose a name'}
+                disabled={!picked}
+                onPress={() => { updateSettings({ currentMemberId: picked }); setPickWho(false); }}
+              />
+              <Button title="Later" variant="secondary" onPress={() => setPickWho(false)} />
+            </View>
+          </ScrollView>
+        </View>
+      </Modal>
     </Screen>
   );
 }

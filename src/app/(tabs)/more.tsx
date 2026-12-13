@@ -9,7 +9,7 @@ import { t } from '../../i18n';
 import { colors } from '../../theme';
 import { PREMIUM_ROUTES } from '../../logic/premium';
 import { useStore } from '../../store/useStore';
-import { useAppData, useMoney } from '../../store/hooks';
+import { useAllData, useAppData, useMoney } from '../../store/hooks';
 import { shareSampleVault } from '../../services/vaultPdf';
 import { readiness } from '../../logic/vault';
 import { safetyNet } from '../../logic/insights';
@@ -92,7 +92,9 @@ export default function More() {
   const premium = useStore((st) => st.settings.premium);
   const data = useAppData();
   const { money } = useMoney();
-  const ready = useMemo(() => readiness(data), [data]);
+  // The vault covers both countries, so it counts everything, not just the currency being viewed (same as the Vault screen)
+  const all = useAllData();
+  const ready = useMemo(() => readiness(all), [all]);
   const shared = data.settings.vaultShared;
   const ef = useMemo(() => safetyNet(data).emergency, [data]);
   const locked = (i: Item) => !premium && PREMIUM_ROUTES.includes(i.href as string);

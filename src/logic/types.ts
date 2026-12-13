@@ -438,6 +438,10 @@ export interface FamilyGroup {
   isAdmin: boolean;
   /** Last time this phone merged updates from others. */
   lastSync?: string;
+  /** Organiser: when each member's update was last imported (member id → ISO time). */
+  updates?: Record<string, string>;
+  /** Member: when this phone last shared its update. */
+  sentAt?: string;
 }
 
 export interface GoogleAccount {

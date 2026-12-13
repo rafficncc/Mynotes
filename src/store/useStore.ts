@@ -66,7 +66,7 @@ interface Actions {
   saveDocument: (d: Omit<DocumentRecord, 'id'> & { id?: string }) => void;
   deleteDocument: (id: string) => void;
   setGroup: (g: FamilyGroup | undefined, members?: Member[]) => void;
-  importFamilySpends: (txns: Transaction[]) => number;
+  importFamilySpends: (txns: Transaction[], memberId?: string) => number;
   setGoogle: (g: GoogleAccount | undefined) => void;
   updateSettings: (patch: Partial<Settings>) => void;
   replaceAll: (data: AppData) => void;
@@ -251,13 +251,13 @@ export const useStore = create<Store>()(
           return { group, members: [...map.values()] };
         }),
 
-      importFamilySpends: (incoming) => {
+      importFamilySpends: (incoming, memberId) => {
         const s = get();
         const accounts = s.accounts.some((a) => a.id === FAMILY_WALLET_ID)
           ? s.accounts
           : [...s.accounts, { id: FAMILY_WALLET_ID, name: 'Family members’ spends', type: 'other' as const, openingBalance: 0, createdAt: now() }];
         const { merged, added } = mergeTransactions(s.transactions, incoming, FAMILY_WALLET_ID);
-        set({ accounts, transactions: merged, group: s.group ? { ...s.group, lastSync: now() } : s.group });
+        set({ accounts, transactions: merged, group: s.group ? { ...s.group, lastSync: now(), ...(memberId ? { updates: { ...s.group.updates, [memberId]: now() } } : {}) } : s.group });
         return added;
       },
 

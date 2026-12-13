@@ -5,7 +5,7 @@ import { cardCycleInfo } from './creditCard';
 import { cycleBounds, cycleKeyOf, cycleLabel, parseDate, toISODate } from './dates';
 import { buildDemoData } from './demo';
 import { emiAmount, emiStatus, loanOutstanding } from './emi';
-import { makeInvite, makeUpdate, mergeTransactions, parseInvite, parseUpdate } from './familySync';
+import { makeInvite, makeUpdate, mergeTransactions, parseInvite, parseUpdate, unsentSpends } from './familySync';
 import { generateInsights } from './insights';
 import { nicePrice, premiumPrice, regionalTips } from './region';
 import { billOccurrences, nextBillDate } from './recurring';
@@ -195,6 +195,16 @@ describe('family group codes', () => {
     const again = mergeTransactions(first.merged, upd.transactions, 'fw');
     expect(first.added).toBe(upd.transactions.length);
     expect(again.added).toBe(0);
+  });
+
+  it('counts the spends not sent to the organiser yet', () => {
+    const data = buildDemoData(d('2026-11-12'));
+    const t = (id: string, createdAt: string, type: 'expense' | 'transfer' = 'expense') => ({ id, type, amount: 100, date: '2026-11-10', accountId: 'cash', memberId: 'wife', createdAt });
+    data.transactions = [t('a', '2026-11-01T10:00:00Z'), t('b', '2026-11-05T10:00:00Z'), t('c', '2026-11-06T10:00:00Z', 'transfer')];
+    data.group = { id: 'g1', name: 'F', code: 'ABC234', isAdmin: false };
+    expect(unsentSpends(data, 'wife')).toEqual({ count: 2, total: 200 });
+    data.group.sentAt = '2026-11-03T00:00:00Z';
+    expect(unsentSpends(data, 'wife')).toEqual({ count: 1, total: 100 });
   });
 });
 
