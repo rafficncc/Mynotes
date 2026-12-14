@@ -8,9 +8,9 @@ import { useShallow } from 'zustand/react/shallow';
 import { Pressable } from '../components/Tap';
 import { Icon, styles } from '../components/ui';
 import { type Answer, answerQuestion, isQuestion } from '../logic/ask';
-import { type ChatEntry, entryTxns, readEntry, smallTalk, spokenCurrency } from '../logic/chat';
+import { categoryNamed, type ChatCommand, type ChatEntry, entryDate, entryTxns, listLines, perMonth, readCommand, readEntry, smallTalk, spokenCurrency } from '../logic/chat';
 import { curOf, twoCurrency, viewCode } from '../logic/currencyView';
-import { today } from '../logic/dates';
+import { formatDate, today } from '../logic/dates';
 import { personBalances } from '../logic/money2';
 import { normalize } from '../logic/text';
 import { fmtIn, useAllData, useAppData, useMoney } from '../store/hooks';
@@ -19,7 +19,9 @@ import { colors } from '../theme';
 
 type Speech = typeof import('expo-speech-recognition');
 type Reply = { kind: 'saved'; ids: string[]; entry: ChatEntry; undone?: boolean } | { kind: 'answer'; answer: Answer } | { kind: 'hint'; text: string; transfer?: boolean; chips?: string[] }
-  | { kind: 'bot'; text: string; chips?: string[] };
+  | { kind: 'bot'; text: string; chips?: string[] }
+  | { kind: 'list'; groups: string[][]; skipped: string[]; undone?: boolean }
+  | { kind: 'cmd'; cmd: ChatCommand; state: 'ask' | 'done' | 'cancelled' | 'undone'; prevLimit?: number; newId?: string };
 type Msg = { id: number; me: string } & Reply;
 
 const HINTS: Partial<Record<ChatEntry['kind'], string>> = {
@@ -42,6 +44,8 @@ export default function Voice() {
   const [error, setError] = useState('');
   const scroll = useRef<ComponentRef<typeof ScrollView>>(null);
   const nextId = useRef(0);
+  const heard = useRef('');
+  const [check, setCheck] = useState(false);
   const view = viewCode(all.settings);
 
   // Examples to try, grouped; they use a person already on file and the user's second currency.
@@ -51,35 +55,93 @@ export default function Voice() {
     ['Add an expense', ['Fuel 100 cash', 'Lunch 250 at Cafe', 'Got salary 45000']],
     ['Ask a question', ['Food spend this month?', 'How much is in my bank?', 'Bills due this week', 'Budget left for shopping']],
     ['Split & lend', [`Dinner 1200 split with ${person}`, `Lent 500 to ${person}`, 'Who owes me money?']],
+    ['Set up & move', ['Grocery 250, Fuel 300', 'Budget dining 800', 'Moved 500 from bank to cash', 'Goal holiday 10000 by Dec 2027', 'Add account Cash']],
     ...(other ? ([['Other currency', [`500 ${spokenCurrency(other)} groceries`, 'Sent 2000 home']]] as [string, string[]][]) : []),
   ];
+
+  /** Saves one entry; null when it can't be saved (the reply explains why). */
+  const save = (line: string): { entry: ChatEntry; ids: string[] } | null => {
+    const s = useStore.getState();
+    const entry = readEntry(line, all, view);
+    const txns = entryTxns(entry, entryDate(line, today()), s.settings.currentMemberId);
+    if (!txns.length) return null;
+    if (txns.some((t) => t.person)) s.ensurePeopleAccount();
+    return { entry, ids: txns.map((t) => s.addTransaction(t)) };
+  };
 
   const send = (raw: string) => {
     const said = raw.trim();
     if (!said) return;
     setText('');
     setError('');
+    setCheck(false);
     const s = useStore.getState();
     let reply: Reply;
     const me = s.members.find((x) => x.id === s.settings.currentMemberId)?.name.split(' ')[0];
     const talk = smallTalk(said, me, msgs.filter((m) => m.kind === 'saved' && !m.undone).length);
+    const cmd = talk || isQuestion(said) ? null : readCommand(said, all, view, today());
+    const list = talk || cmd ? null : listLines(said);
     if (talk) {
-      const chips = talk.topic === 'hi' ? [groups[0][1][0], groups[1][1][0], groups[2][1][2]] : talk.topic === 'help' ? [groups[2][1][0], groups[1][1][2]] : undefined;
+      const chips = talk.topic === 'hi' ? [groups[0][1][0], groups[1][1][0], groups[2][1][2]] : talk.topic === 'help' ? ['Grocery 250, Fuel 300', 'Budget dining 800', 'Moved 500 from bank to cash', groups[1][1][2]] : undefined;
       reply = { kind: 'bot', text: talk.text, chips };
+    } else if (cmd) {
+      if (cmd.kind === 'unclear') reply = { kind: 'hint', text: cmd.text };
+      else if (cmd.kind === 'budget') {
+        const prevLimit = s.budgets.find((b) => b.categoryId === cmd.categoryId)?.monthlyLimit;
+        s.setBudget({ categoryId: cmd.categoryId, monthlyLimit: cmd.limit });
+        reply = { kind: 'cmd', cmd, state: 'done', prevLimit };
+      } else if (cmd.kind === 'category') {
+        const same = s.categories.find((c) => normalize(c.name) === normalize(cmd.name));
+        reply = same
+          ? { kind: 'hint', text: `You already have “${same.name}”.` }
+          : { kind: 'cmd', cmd, state: 'done', newId: s.addCategory({ name: cmd.name, icon: 'pricetag-outline', color: '#6D4C41', kind: 'want' }) };
+      } else reply = { kind: 'cmd', cmd, state: 'ask' };
     } else if (isQuestion(said)) {
       const a = answerQuestion(said, data, money);
       reply = a ? { kind: 'answer', answer: a } : { kind: 'hint', text: 'I can answer from what you have recorded in FamilyFin: spending, balances, bills due, budgets, who owes you, income and loans. Try “Food spend this month?”' };
-    } else {
-      const entry = readEntry(said, all, view);
-      const txns = entryTxns(entry, today(), s.settings.currentMemberId);
-      if (!txns.length) reply = { kind: 'hint', text: HINTS[entry.kind] ?? '', transfer: entry.kind === 'transfer', chips: entry.kind === 'noAmount' ? [groups[0][1][0], groups[1][1][0]] : undefined };
+    } else if (list) {
+      // A whole list is one free use.
+      const readable = list.items.filter((x) => entryTxns(readEntry(x, all, view), today()).length);
+      if (!readable.length) reply = { kind: 'hint', text: HINTS.noAccount ?? '' };
       else if (!takeFreeUse('voice')) return setText(said);
       else {
-        if (txns.some((t) => t.person)) s.ensurePeopleAccount();
-        reply = { kind: 'saved', entry, ids: txns.map((t) => s.addTransaction(t)) };
+        const groups = readable.map((x) => save(x)!.ids);
+        reply = { kind: 'list', groups, skipped: [...list.skipped, ...list.items.filter((x) => !readable.includes(x))] };
       }
+    } else {
+      const entry = readEntry(said, all, view);
+      if (!entryTxns(entry, today()).length) reply = { kind: 'hint', text: HINTS[entry.kind] ?? '', transfer: entry.kind === 'transfer', chips: entry.kind === 'noAmount' ? [groups[0][1][0], groups[1][1][0]] : undefined };
+      else if (!takeFreeUse('voice')) return setText(said);
+      else reply = { kind: 'saved', ...save(said)! };
     }
     setMsgs((m) => [...m, { id: nextId.current++, me: said, ...reply }]);
+  };
+
+  const setCmd = (id: number, patch: Partial<Extract<Msg, { kind: 'cmd' }>>) => setMsgs((m) => m.map((x) => (x.id === id && x.kind === 'cmd' ? { ...x, ...patch } : x)));
+
+  /** Confirms, cancels or undoes a set-up message. */
+  const act = (m: Extract<Msg, { kind: 'cmd' }>, what: 'add' | 'cancel' | 'undo' | 'edit') => {
+    const s = useStore.getState();
+    const c = m.cmd;
+    if (what === 'cancel') return setCmd(m.id, { state: 'cancelled' });
+    if (what === 'edit' && c.kind === 'account') {
+      setCmd(m.id, { state: 'cancelled' });
+      return router.push({ pathname: '/account-form', params: { type: c.type, name: c.name, balance: c.balance ? String(c.balance) : undefined } });
+    }
+    if (what === 'add') {
+      if (c.kind === 'account') setCmd(m.id, { state: 'done', newId: s.addAccount({ name: c.name, type: c.type, currency: c.currency, openingBalance: c.type === 'credit_card' ? 0 : (c.balance ?? 0), creditLimit: c.type === 'credit_card' ? c.balance : undefined }) });
+      if (c.kind === 'goal') {
+        s.addGoal({ name: c.name, target: c.target, saved: 0, deadline: c.deadline, currency: c.currency });
+        setCmd(m.id, { state: 'done', newId: useStore.getState().goals.at(-1)?.id });
+      }
+      return;
+    }
+    // undo
+    if (c.kind === 'budget') s.setBudget({ categoryId: c.categoryId, monthlyLimit: m.prevLimit ?? 0 });
+    if (c.kind === 'category' && m.newId) s.deleteCategory(m.newId);
+    if (c.kind === 'account' && m.newId) s.deleteAccount(m.newId);
+    if (c.kind === 'goal' && m.newId) s.deleteGoal(m.newId);
+    setCmd(m.id, { state: 'undone' });
   };
 
   const listen = async () => {
@@ -90,8 +152,24 @@ export default function Voice() {
     const perm = await m.requestPermissionsAsync();
     if (!perm.granted) return setError('Allow microphone access for FamilyFin in your phone settings.');
     setText('');
+    heard.current = '';
     setListening(true);
-    m.start({ lang: getLocales()[0]?.languageTag ?? 'en-IN', interimResults: true, continuous: false });
+    const st = useStore.getState();
+    m.start({
+      lang: getLocales()[0]?.languageTag ?? 'en-IN',
+      interimResults: true,
+      maxAlternatives: 3,
+      // Keep listening until the mic is tapped again (Android 13+ and iOS); older Android stops after a pause.
+      continuous: Platform.OS === 'ios' || Number(Platform.Version) >= 33,
+      // Words the recogniser should expect: your categories, accounts, people and money words.
+      contextualStrings: [
+        ...st.categories.map((c) => c.name),
+        ...st.accounts.filter((a) => !a.archived && a.type !== 'people').map((a) => a.name),
+        ...personBalances(st.transactions).map((p) => p.person),
+        ...['dirhams', 'rupees', 'split with', 'lent', 'borrowed', 'paid back', 'salary', 'yesterday', 'budget', 'goal', 'transfer', 'cash', 'card'],
+      ].slice(0, 100),
+      androidIntentOptions: { EXTRA_SPEECH_INPUT_COMPLETE_SILENCE_LENGTH_MILLIS: 2500, EXTRA_SPEECH_INPUT_POSSIBLY_COMPLETE_SILENCE_LENGTH_MILLIS: 2500 },
+    });
   };
 
   // Opened from Siri / Google Assistant with familyfin://voice?text=…, or from the mic on Home (?listen=1)
@@ -112,11 +190,17 @@ export default function Voice() {
     const m = speech.ExpoSpeechRecognitionModule;
     const subs = [
       m.addListener('result', (ev) => {
-        const said = ev.results[0]?.transcript ?? '';
+        // Prefer a hearing with an amount in it ("fuel 300" over "fuel three hundred" misheard).
+        const best = (ev.results.find((x) => /\d/.test(x.transcript)) ?? ev.results[0])?.transcript.trim() ?? '';
+        const said = [heard.current, best].filter(Boolean).join(heard.current.includes('\n') ? '\n' : ' ');
         setText(said);
-        if (ev.isFinal && said) send(said);
+        // Nothing is saved until you check it and tap send.
+        if (ev.isFinal) heard.current = said;
       }),
-      m.addListener('end', () => setListening(false)),
+      m.addListener('end', () => {
+        setListening(false);
+        setCheck(true);
+      }),
       m.addListener('error', (ev) => {
         setListening(false);
         if (ev.error !== 'no-speech' && ev.error !== 'aborted') setError('Could not hear that. Try again or type it.');
@@ -131,7 +215,7 @@ export default function Voice() {
     setMsgs((m) => m.map((x) => (x.id === id ? { ...x, undone: true } : x)));
   };
 
-  const saved = msgs.filter((m) => m.kind === 'saved' && !m.undone).length;
+  const saved = msgs.reduce((n, m) => n + ('undone' in m && m.undone ? 0 : m.kind === 'saved' ? 1 : m.kind === 'list' ? m.groups.length : 0), 0);
 
   return (
     <KeyboardAvoidingView style={{ flex: 1, backgroundColor: colors.bg }} behavior={Platform.OS === 'ios' ? 'padding' : undefined} keyboardVerticalOffset={Platform.OS === 'ios' ? 90 : 0}>
@@ -164,6 +248,19 @@ export default function Voice() {
             </View>
             {m.kind === 'saved' ? <SavedCard ids={m.ids} entry={m.entry} undone={m.undone} onUndo={() => undo(m.id, m.ids)} /> : null}
             {m.kind === 'answer' ? <AnswerCard a={m.answer} money={money} /> : null}
+            {m.kind === 'list' ? (
+              <ListCard
+                groups={m.groups}
+                skipped={m.skipped}
+                undone={m.undone}
+                onFix={(x) => setText(`${x} `)}
+                onUndo={() => {
+                  for (const x of m.groups.flat()) useStore.getState().deleteTransaction(x);
+                  setMsgs((all) => all.map((x) => (x.id === m.id ? { ...x, undone: true } : x)));
+                }}
+              />
+            ) : null}
+            {m.kind === 'cmd' ? <CmdCard m={m} onAct={(what) => act(m, what)} /> : null}
             {m.kind === 'hint' ? (
               <View style={{ alignSelf: 'flex-start', maxWidth: '90%', backgroundColor: colors.warningSoft, borderRadius: 12, padding: 11, gap: 6 }}>
                 <Text style={{ color: colors.text, fontSize: 13.5 }}>{m.text}</Text>
@@ -187,6 +284,7 @@ export default function Voice() {
         ) : null}
       </ScrollView>
       {error ? <Text style={{ color: colors.danger, textAlign: 'center', paddingHorizontal: 16 }}>{error}</Text> : null}
+      {listening ? <Text style={[styles.itemSub, { textAlign: 'center', paddingTop: 6 }]}>Listening… tap the red button when you finish.</Text> : check && text ? <Text style={[styles.itemSub, { textAlign: 'center', paddingTop: 6 }]}>Check it, then tap the arrow to save.</Text> : null}
       <View style={{ flexDirection: 'row', gap: 8, alignItems: 'center', paddingHorizontal: 12, paddingTop: 8, paddingBottom: 8 + insets.bottom, backgroundColor: colors.card, borderTopWidth: 1, borderTopColor: colors.border }}>
         <TextInput
           value={text}
@@ -194,11 +292,10 @@ export default function Voice() {
           placeholder={listening ? 'Listening…' : 'Add or ask anything…'}
           placeholderTextColor={colors.muted}
           autoFocus={!params.listen && !params.text}
-          onSubmitEditing={() => send(text)}
-          returnKeyType="send"
-          blurOnSubmit={false}
+          multiline
+          // Lists are one per line; Enter adds a new line, the arrow sends.
           accessibilityLabel="Describe an expense or ask a question"
-          style={[styles.input, { flex: 1, borderRadius: 22, marginBottom: 0, borderWidth: 1, borderColor: listening ? colors.primary : colors.border }]}
+          style={[styles.input, { flex: 1, borderRadius: 22, marginBottom: 0, maxHeight: 140, textAlignVertical: 'center', borderWidth: 1, borderColor: listening ? colors.primary : colors.border }]}
         />
         <Pressable onPress={listen} accessibilityRole="button" accessibilityLabel={listening ? 'Stop listening' : 'Speak'} style={{ width: 44, height: 44, borderRadius: 22, alignItems: 'center', justifyContent: 'center', backgroundColor: listening ? colors.danger : colors.primarySoft }}>
           <Icon name={listening ? 'stop' : 'mic'} size={20} color={listening ? '#fff' : colors.primary} />
@@ -240,13 +337,17 @@ function SavedCard({ ids, entry, undone, onUndo }: { ids: string[]; entry: ChatE
   const catName = cat?.name ?? 'Other';
   // "Groceries · Groceries" reads twice: show the shop only when it adds something.
   let title = t.merchant && !normalize(catName).includes(normalize(t.merchant)) ? `${catName} · ${t.merchant}` : catName;
-  let sub = `${acc?.name ?? ''} · Today`;
+  let sub = `${acc?.name ?? ''} · ${dayLabel(t.date)}`;
   let amount = `−${fmt(t.amount)}`;
   let tone = colors.danger;
   let icon = cat?.icon ?? 'pricetag-outline';
   let tint = cat?.color ?? colors.primary;
   const pills: { text: string; good: boolean }[] = [];
   if (t.type === 'income') [amount, tone] = [`+${fmt(t.amount)}`, colors.success];
+  if (entry.kind === 'move') {
+    const to = useStore.getState().accounts.find((a) => a.id === entry.toAccountId);
+    [title, sub, amount, tone, icon, tint] = [`${acc?.name ?? ''} → ${to?.name ?? ''}`, `Transfer · ${dayLabel(t.date)} · both balances updated`, fmt(t.amount), colors.text, 'swap-horizontal', colors.primary];
+  }
   if (entry.kind === 'split') {
     sub = `Your share of ${fmt(entry.total)} · ${sub}`;
     for (const x of txns.filter((y) => y.person)) pills.push({ text: `${x.person} owes ${fmt(x.amount)}`, good: true });
@@ -297,6 +398,128 @@ function SavedCard({ ids, entry, undone, onUndo }: { ids: string[]; entry: ChatE
         <Pressable onPress={onUndo} accessibilityRole="button">
           <Text style={{ color: colors.primary, fontWeight: '600', fontSize: 12.5 }}>Undo</Text>
         </Pressable>
+      </View>
+    </View>
+  );
+}
+
+/** "Today", "Yesterday" or the date. */
+function dayLabel(date: string) {
+  const t = today();
+  return date === t ? 'Today' : date === entryDate('yesterday', t) ? 'Yesterday' : formatDate(date);
+}
+
+/** A list saved from one message: a row per line, one Undo for all. */
+function ListCard({ groups, skipped, undone, onUndo, onFix }: { groups: string[][]; skipped: string[]; undone?: boolean; onUndo: () => void; onFix: (line: string) => void }) {
+  const firsts = groups.map((g) => g[0]);
+  const txns = useStore(useShallow((s) => firsts.map((id) => s.transactions.find((x) => x.id === id)).filter((x) => !!x)));
+  const cats = useStore((s) => s.categories);
+  const accounts = useStore((s) => s.accounts);
+  const settings = useStore((s) => s.settings);
+  if (undone || !txns.length) return <Text style={[styles.itemSub, { paddingLeft: 4 }]}>Undone – none of these were saved.</Text>;
+  const code = curOf(accounts.find((a) => a.id === txns[0].accountId), settings);
+  const fmt = (n: number) => fmtIn(n, code, settings.hideAmounts, settings.currency, settings.currencyCode, settings.locale);
+  const spent = txns.filter((t) => t.type === 'expense').reduce((n, t) => n + t.amount, 0);
+  const days = [...new Set(txns.map((t) => dayLabel(t.date)))].join(', ');
+  const accs = [...new Set(txns.map((t) => accounts.find((a) => a.id === t.accountId)?.name ?? ''))].join(', ');
+  return (
+    <View style={{ alignSelf: 'flex-start', width: '92%', backgroundColor: colors.card, borderRadius: 14, padding: 12, gap: 2, borderWidth: 1, borderColor: colors.border }}>
+      <Text style={{ fontWeight: '800', fontSize: 15, color: colors.success }}>
+        ✓ Saved {txns.length} {txns.length === 1 ? 'entry' : 'entries'}{spent ? ` · ${fmt(spent)} spent` : ''}
+      </Text>
+      <Text style={styles.itemSub}>{`${days} · ${accs}`}</Text>
+      {txns.map((t) => {
+        const cat = cats.find((c) => c.id === t.categoryId);
+        const shop = t.merchant && !normalize(cat?.name ?? '').includes(normalize(t.merchant)) && categoryNamed(t.merchant, cats, t.type === 'income') !== t.categoryId ? t.merchant : '';
+        const name = t.type === 'transfer' ? (t.person ?? t.note ?? 'Transfer') : (cat?.name ?? 'Other');
+        return (
+          <Pressable key={t.id} onPress={() => router.push(`/add?id=${t.id}`)} accessibilityRole="button" accessibilityLabel={`Edit ${name}`} style={{ flexDirection: 'row', alignItems: 'center', gap: 8, paddingVertical: 6, borderBottomWidth: 1, borderBottomColor: colors.border }}>
+            <Icon name={(cat?.icon ?? 'pricetag-outline') as never} size={16} color={cat?.color ?? colors.primary} />
+            <Text style={{ flex: 1, color: colors.text, fontSize: 13.5 }} numberOfLines={1}>
+              {name}
+              {shop ? <Text style={styles.itemSub}>{` · ${shop}`}</Text> : null}
+            </Text>
+            <Text style={{ fontWeight: '700', fontSize: 13.5, color: t.type === 'income' ? colors.success : colors.text }}>{`${t.type === 'income' ? '+' : ''}${fmt(t.amount)}`}</Text>
+          </Pressable>
+        );
+      })}
+      {skipped.length ? (
+        <View style={{ gap: 6, paddingTop: 8 }}>
+          <Text style={{ color: colors.danger, fontSize: 12.5 }}>{`Couldn't read ${skipped.length === 1 ? '1 line' : `${skipped.length} lines`} – add the amount and send:`}</Text>
+          <Chips items={skipped} onPick={onFix} />
+        </View>
+      ) : null}
+      <View style={{ flexDirection: 'row', gap: 16, paddingTop: 8 }}>
+        <Text style={styles.itemSub}>Tap a row to edit</Text>
+        <Pressable onPress={onUndo} accessibilityRole="button">
+          <Text style={{ color: colors.primary, fontWeight: '700', fontSize: 12.5 }}>{`Undo all ${txns.length}`}</Text>
+        </Pressable>
+      </View>
+    </View>
+  );
+}
+
+/** A set-up message: account, budget, goal or category. */
+function CmdCard({ m, onAct }: { m: Extract<Msg, { kind: 'cmd' }>; onAct: (what: 'add' | 'cancel' | 'undo' | 'edit') => void }) {
+  const cats = useStore((s) => s.categories);
+  const txns = useStore((s) => s.transactions);
+  const settings = useStore((s) => s.settings);
+  const spentNow = useAppData();
+  const c = m.cmd;
+  const code = 'currency' in c && c.currency ? c.currency : viewCode(settings);
+  const fmt = (n: number) => fmtIn(n, code, settings.hideAmounts, settings.currency, settings.currencyCode, settings.locale);
+  if (m.state === 'cancelled') return <Text style={[styles.itemSub, { paddingLeft: 4 }]}>Not added.</Text>;
+  if (m.state === 'undone') return <Text style={[styles.itemSub, { paddingLeft: 4 }]}>Undone.</Text>;
+  let head = '';
+  const rows: [string, string][] = [];
+  let note = '';
+  let extra: { label: string; onPress: () => void } | undefined;
+  if (c.kind === 'account') {
+    const kind = { bank: 'bank account', cash: 'cash account', credit_card: 'credit card', debit_card: 'debit card', wallet: 'wallet' }[c.type as string] ?? 'account';
+    head = m.state === 'ask' ? `New ${kind}` : `✓ ${c.name} added`;
+    rows.push(['Name', c.name]);
+    if (c.balance) rows.push([c.type === 'credit_card' ? 'Credit limit' : 'Balance today', fmt(c.balance)]);
+  }
+  if (c.kind === 'goal') {
+    head = m.state === 'ask' ? 'New goal' : `✓ Goal “${c.name}” added`;
+    rows.push([c.name, fmt(c.target)]);
+    if (c.deadline) rows.push([`By ${formatDate(c.deadline)}`, `≈ ${fmt(perMonth(c.target, c.deadline, today()))}/month`]);
+  }
+  if (c.kind === 'budget') {
+    const name = cats.find((x) => x.id === c.categoryId)?.name ?? '';
+    const start = today().slice(0, 7);
+    const spent = spentNow.transactions.filter((t) => t.type === 'expense' && t.categoryId === c.categoryId && t.date.startsWith(start)).reduce((n, t) => n + t.amount, 0);
+    head = `✓ ${name} budget set · ${fmt(c.limit)}/month`;
+    note = `Spent so far this month: ${fmt(spent)}`;
+  }
+  if (c.kind === 'category') {
+    head = `✓ Category “${c.name}” added`;
+    // Earlier entries filed under Other with this name ("Camping 250") can move across.
+    const earlier = txns.filter((t) => t.categoryId === 'other' && t.merchant && normalize(t.merchant).includes(normalize(c.name)));
+    if (earlier.length && m.newId) {
+      note = `${earlier.length} earlier “${c.name}” ${earlier.length === 1 ? 'entry is' : 'entries are'} in Other.`;
+      extra = { label: `Move ${earlier.length === 1 ? 'it' : 'them'} to ${c.name}`, onPress: () => earlier.forEach((t) => useStore.getState().updateTransaction(t.id, { categoryId: m.newId })) };
+    }
+  }
+  const btn = (label: string, onPress: () => void, solid = false) => (
+    <Pressable key={label} onPress={onPress} accessibilityRole="button" style={{ borderRadius: 16, paddingHorizontal: 14, paddingVertical: 7, backgroundColor: solid ? colors.primary : 'transparent', borderWidth: solid ? 0 : 1, borderColor: colors.border }}>
+      <Text style={{ color: solid ? '#fff' : colors.primary, fontWeight: '700', fontSize: 13 }}>{label}</Text>
+    </Pressable>
+  );
+  return (
+    <View style={{ alignSelf: 'flex-start', width: '92%', backgroundColor: colors.card, borderRadius: 14, padding: 12, gap: 4, borderWidth: 1, borderColor: colors.border }}>
+      <Text style={{ fontWeight: '800', fontSize: 15, color: m.state === 'ask' ? colors.text : colors.success }}>{head}</Text>
+      {rows.map(([a, b]) => (
+        <View key={a} style={{ flexDirection: 'row', justifyContent: 'space-between', gap: 10, paddingTop: 2 }}>
+          <Text style={{ color: colors.text, fontSize: 13.5, flex: 1 }}>{a}</Text>
+          <Text style={{ color: colors.text, fontWeight: '700', fontSize: 13.5 }}>{b}</Text>
+        </View>
+      ))}
+      {note ? <Text style={styles.itemSub}>{note}</Text> : null}
+      <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 8, paddingTop: 6, alignItems: 'center' }}>
+        {m.state === 'ask'
+          ? [btn(c.kind === 'goal' ? 'Add goal' : 'Add account', () => onAct('add'), true), c.kind === 'account' ? btn('Edit', () => onAct('edit')) : btn('Cancel', () => onAct('cancel'))]
+          : [extra ? btn(extra.label, extra.onPress, true) : null, btn('Undo', () => onAct('undo'))]}
       </View>
     </View>
   );

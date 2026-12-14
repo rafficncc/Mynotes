@@ -36,20 +36,20 @@ const validDay = (s: string) => {
 /** A new SIP starts from its next debit day: one whose day has passed this month starts next month. */
 
 export default function AccountForm() {
-  const params = useLocalSearchParams<{ id?: string; type?: AccountType }>();
+  const params = useLocalSearchParams<{ id?: string; type?: AccountType; name?: string; balance?: string }>();
   const store = useStore();
   const existing = params.id ? store.accounts.find((a) => a.id === params.id) : undefined;
 
   const [type, setType] = useState<AccountType>(existing?.type ?? params.type ?? 'bank');
   const [group, setGroup] = useState(ACCOUNT_GROUP_OF[existing?.type ?? params.type ?? 'bank']);
-  const [name, setName] = useState(existing?.name ?? '');
+  const [name, setName] = useState(existing?.name ?? params.name ?? '');
   const isCard = type === 'credit_card';
   const owed = isLiability(type);
   // The field shows today's balance (opening + recorded transactions); saving maps it back to an opening balance
   const balances = useBalances();
   const moved = existing ? (balances[existing.id] ?? existing.openingBalance) - existing.openingBalance : 0;
   const [balance, setBalance] = useState(() => {
-    if (!existing) return '';
+    if (!existing) return params.balance ?? '';
     const now = existing.openingBalance + moved;
     // Owed amounts (and a chit after its payout) are shown as a positive amount
     return String(isLiability(existing.type) ? Math.max(0, -now) : existing.chitPayout ? Math.abs(now) : now);

@@ -1,9 +1,10 @@
 import { SPENDABLE_TYPES } from './balances';
 import { curOf, twoCurrency } from './currencyView';
 import { PEOPLE_ACCOUNT_ID, personBalances, sharedBill } from './money2';
+import { addDays, parseDate, toISODate } from './dates';
 import { defaultPayAccount } from './payments';
 import { normalize } from './text';
-import type { Account, AppData, Transaction, TxnType } from './types';
+import type { Account, AccountType, AppData, Category, Transaction, TxnType } from './types';
 import { parseSpoken } from './voice';
 
 export type NewTxn = Omit<Transaction, 'id' | 'createdAt'>;
@@ -14,6 +15,7 @@ export type ChatEntry =
   | { kind: 'split'; total: number; people: string[]; accountId: string; categoryId?: string; merchant: string }
   | { kind: 'lend'; dir: 'lent' | 'borrowed' | 'paidMe' | 'iPaid'; person: string; amount: number; accountId: string }
   | { kind: 'remit'; amount: number; accountId: string }
+  | { kind: 'move'; amount: number; accountId: string; toAccountId: string }
   | { kind: 'transfer' }
   | { kind: 'noAmount' }
   | { kind: 'noAccount' };
@@ -83,11 +85,18 @@ function namedAccount(text: string, accounts: Account[]): Account | undefined {
  */
 export function readEntry(text: string, data: AppData, view: string): ChatEntry {
   const s = data.settings;
-  const live = data.accounts.filter((a) => !a.archived && a.type !== 'people');
+  // "Shopping 900" is the Shopping category, not a "Shopping Card" account, unless it says "from/via/card".
+  const plainText = ` ${normalize(text.replace(/[^\p{L}\p{N}\s]/gu, ' '))} `;
+  const cue = /\b(from|via|using|by|card|account|wallet)\b/i.test(text);
+  const onlyCategory = (a: Account) => {
+    const hits = normalize(a.name).split(' ').filter((w) => w.length > 2 && plainText.includes(` ${w} `));
+    return !cue && hits.length > 0 && hits.every((w) => categoryNamed(w, data.categories, false));
+  };
+  const live = data.accounts.filter((a) => !a.archived && a.type !== 'people' && !onlyCategory(a));
   const codes = twoCurrency(s) ? [s.currencyCode, s.homeCurrency!] : [s.currencyCode];
-  const named = namedAccount(text, live);
-  const code = named ? curOf(named, s) : (currencyIn(text, codes) ?? view);
-  const pool = named ? [named] : live.filter((a) => curOf(a, s) === code);
+  const byName = namedAccount(text, live);
+  const code = byName ? curOf(byName, s) : (currencyIn(text, codes) ?? view);
+  const pool = byName ? [byName] : live.filter((a) => curOf(a, s) === code);
   const e = parseSpoken(text, pool, data.transactions);
   const accountId = e.accountId ?? defaultPayAccount(pool);
   const known = personBalances(data.transactions).map((p) => p.person);
@@ -133,10 +142,19 @@ export function readEntry(text: string, data: AppData, view: string): ChatEntry 
     if (!amount) return { kind: 'noAmount' };
     return accountId ? { kind: 'remit', amount, accountId } : { kind: 'noAccount' };
   }
-  if (/\b(transfer|move|moved)\b/.test(t) && /\bto\b/.test(t)) return { kind: 'transfer' };
+  if (/\b(transfer|transferred|move|moved|shift|shifted)\b/.test(t) && /\bto\b/.test(t)) {
+    // "Moved 2000 from NBD to Cash": both sides must be your own accounts in the same currency.
+    const [head, to] = text.split(/\bto\b/i);
+    const fromId = parseSpoken(head.split(/\bfrom\b/i)[1] ?? head.replace(/\d[\d,.]*/g, ' '), live).accountId;
+    const toId = parseSpoken(to ?? '', live).accountId;
+    const [a, b] = [live.find((x) => x.id === fromId), live.find((x) => x.id === toId)];
+    if (amount && a && b && a.id !== b.id && curOf(a, s) === curOf(b, s)) return { kind: 'move', amount, accountId: a.id, toAccountId: b.id };
+    return { kind: 'transfer' };
+  }
   if (!amount) return { kind: 'noAmount' };
   if (!accountId) return { kind: 'noAccount' };
-  return { kind: 'txn', type: e.type, amount, accountId, categoryId: e.categoryId ?? (e.type === 'income' ? 'other_income' : 'other'), merchant: e.merchant };
+  const named = categoryNamed(e.merchant ?? '', data.categories, e.type === 'income');
+  return { kind: 'txn', type: e.type, amount, accountId, categoryId: named ?? e.categoryId ?? (e.type === 'income' ? 'other_income' : 'other'), merchant: e.merchant };
 }
 
 /** The transactions to save for an entry (a split is your share plus one entry per person). */
@@ -145,6 +163,8 @@ export function entryTxns(e: ChatEntry, date: string, memberId?: string): NewTxn
   switch (e.kind) {
     case 'txn':
       return [{ type: e.type, amount: e.amount, date, accountId: e.accountId, categoryId: e.categoryId, merchant: e.merchant, ...who }];
+    case 'move':
+      return [{ type: 'transfer', amount: e.amount, date, accountId: e.accountId, toAccountId: e.toAccountId, ...who }];
     case 'remit':
       return [{ type: 'expense', amount: e.amount, date, accountId: e.accountId, categoryId: 'remittance', merchant: 'Money sent home', ...who }];
     case 'split':
@@ -160,6 +180,117 @@ export function entryTxns(e: ChatEntry, date: string, memberId?: string): NewTxn
   }
 }
 
+// Words in category names too general to pick one ("Money sent home", "Personal care").
+const VAGUE = new Set(['other', 'money', 'sent', 'home', 'delivery', 'care', 'personal', 'rewards', 'income', 'business']);
+
+/** A category the words name ("Education 1200" → Education & Fees, "Camping 250" → a custom Camping). */
+export function categoryNamed(words: string, categories: Category[], income: boolean): string | undefined {
+  const said = normalize(words.replace(/[^\p{L}\s]/gu, ' ')).split(' ').filter((w) => w.length > 3);
+  if (!said.length) return undefined;
+  const same = (a: string, b: string) => a === b || `${a}s` === b || a === `${b}s` || `${a}es` === b || a.replace(/y$/, 'ies') === b;
+  return categories.find(
+    (c) => (c.kind === 'income') === income && normalize(c.name.replace(/[^\p{L}\s]/gu, ' ')).split(' ').some((w) => w.length > 3 && !VAGUE.has(w) && said.some((x) => same(x, w))),
+  )?.id;
+}
+
+const BULLET = /^\s*(?:[-–—•*·▪●>]+|\d{1,2}[.)](?!\d))\s*/;
+const CONTEXT = /\b(yesterday|today|from|via|using|paid|cash|card|upi|bank|wallet)\b/i;
+
+/**
+ * A list of entries in one message, one per line ("Grocery 250⏎Fuel 300", bullets and numbers fine),
+ * or "Grocery 250, Fuel 300" or "Grocery 250 Fuel 300". A first line without an amount like
+ * "Yesterday from Cash" applies to every line. Null when it is a single entry.
+ */
+export function listLines(text: string): { items: string[]; skipped: string[] } | null {
+  let lines = text.split(/\r?\n/).map((l) => l.replace(BULLET, '').trim()).filter(Boolean);
+  if (lines.length === 1) {
+    const parts = lines[0].split(/\s*[;,]\s*(?=\D)/).filter(Boolean);
+    // Only "words amount" pieces: "Rent 5000 for 2 months" or "Dinner 1200 split with Ravi, Anita" stay one entry.
+    const spaced = lines[0].replace(/(\d)\s+(?=\p{L})/gu, '$1\n').split('\n');
+    const shaped = (xs: string[]) => xs.length > 1 && xs.every((x) => /^(?:and\s+)?\p{L}[^\d]*\d[\d,.]*\s*(k|lakh)?$/iu.test(x.trim()));
+    lines = shaped(parts) ? parts : shaped(spaced) ? spaced : lines;
+  }
+  lines = lines.map((l) => l.replace(/^and\s+/i, '').replace(/:$/, '').trim());
+  const priced = lines.filter((l) => /\d/.test(l));
+  if (priced.length < 2) return null;
+  const context = !/\d/.test(lines[0]) && CONTEXT.test(lines[0]) ? lines[0] : '';
+  return { items: priced.map((l) => (context ? `${l} ${context}` : l)), skipped: lines.filter((l) => l !== context && !/\d/.test(l)) };
+}
+
+/** The day an entry is for: "yesterday" or "day before yesterday", else today. */
+export function entryDate(text: string, todayISO: string): string {
+  const back = /\bday before yesterday\b/i.test(text) ? 2 : /\byesterday\b/i.test(text) ? 1 : 0;
+  return back ? toISODate(addDays(parseDate(todayISO), -back)) : todayISO;
+}
+
+/** Things to set up by chat; null for anything else. Accounts and goals are confirmed by a tap before saving. */
+export type ChatCommand =
+  | { kind: 'account'; name: string; type: AccountType; balance?: number; currency?: string }
+  | { kind: 'budget'; categoryId: string; limit: number }
+  | { kind: 'goal'; name: string; target: number; deadline?: string; currency?: string }
+  | { kind: 'category'; name: string }
+  | { kind: 'unclear'; text: string };
+
+const MONTHS = ['jan', 'feb', 'mar', 'apr', 'may', 'jun', 'jul', 'aug', 'sep', 'oct', 'nov', 'dec'];
+const amountOf = (text: string) => parseSpoken(text, []).amount;
+const title = (x: string) => x.replace(/\s+/g, ' ').trim().replace(/^\p{L}/u, (c) => c.toUpperCase());
+
+export function readCommand(text: string, data: AppData, view: string, todayISO: string): ChatCommand | null {
+  const s = data.settings;
+  const code = currencyIn(text, twoCurrency(s) ? [s.currencyCode, s.homeCurrency!] : [s.currencyCode]) ?? view;
+  const currency = code !== s.currencyCode ? code : undefined;
+  const t = text.trim();
+
+  const acc = t.match(/^(?:add|new|create|open)\s+(?:an?\s+|new\s+|my\s+)?((?:(?:bank|cash|savings|current|salary|credit|debit|joint|upi)\s+)*)(account|card|wallet)\b(.*)$/i);
+  if (acc) {
+    const kinds = acc[1].toLowerCase();
+    const type: AccountType = /credit/.test(kinds) ? 'credit_card' : acc[2].toLowerCase() === 'card' ? 'debit_card' : /cash/.test(kinds) ? 'cash' : acc[2].toLowerCase() === 'wallet' || /upi/.test(kinds) ? 'wallet' : 'bank';
+    const name = title(
+      acc[3].replace(/\d[\d,.]*\s*(k|lakh)?/gi, ' ').replace(/\b(with|balance|opening|of|limit|is|has|called|named|in|it|aed|inr|rs|dirhams?|rupees?|dollars?)\b/gi, ' ').replace(/[^\p{L}\p{N}\s&'-]/gu, ' '),
+    );
+    const fallback = { cash: 'Cash', credit_card: 'Credit card', debit_card: 'Debit card', wallet: 'Wallet' }[type as string] ?? 'Bank account';
+    return { kind: 'account', name: name || fallback, type, balance: amountOf(acc[3]), currency };
+  }
+
+  const cat = t.match(/^(?:add|new|create)\s+(?:a\s+)?(?:new\s+)?category\s+(?:called\s+|named\s+|for\s+)?([\p{L}][\p{L}\s&'-]*)$/iu);
+  if (cat) return { kind: 'category', name: title(cat[1]) };
+
+  const budget = t.match(/^(?:set\s+)?(?:a\s+|my\s+|the\s+|monthly\s+)?budget\s+(?:for\s+|of\s+|on\s+)?(.*)$/i) ?? t.match(/^(?:set\s+)?(.*?)\s+budget\b(.*)$/i);
+  if (budget) {
+    const rest = budget.slice(1).join(' ');
+    const limit = amountOf(rest);
+    const words = rest.replace(/\d[\d,.]*\s*(k|lakh)?/gi, ' ').replace(/\b(a|per|month|monthly|to|is|of|for|on|aed|inr|rs|dirhams?|rupees?)\b/gi, ' ');
+    const categoryId = categoryNamed(words, data.categories, false) ?? parseSpoken(words, []).categoryId;
+    if (!limit || !categoryId) return { kind: 'unclear', text: 'Say the category and the amount, like “Budget groceries 1500”.' };
+    return { kind: 'budget', categoryId, limit };
+  }
+
+  const goal = t.match(/^(?:add\s+|new\s+|set\s+|create\s+|save\s+for\s+)?(?:an?\s+)?(?:new\s+)?(?:savings?\s+)?goal\b[:\s]*(.*)$/i);
+  if (goal) {
+    let rest = goal[1];
+    let deadline: string | undefined;
+    const by = rest.match(/\b(?:by|before|in)\s+(?:([a-z]{3,9})\s+)?((?:19|20)\d\d)\b/i);
+    if (by) {
+      const m = by[1] ? MONTHS.indexOf(by[1].slice(0, 3).toLowerCase()) : 11;
+      if (m >= 0) deadline = toISODate(new Date(Number(by[2]), m + 1, 0));
+      rest = rest.replace(by[0], ' ');
+    }
+    const target = amountOf(rest);
+    const name = title(rest.replace(/\d[\d,.]*\s*(k|lakh)?/gi, ' ').replace(/\b(of|for|to|save|saving|aed|inr|rs|dirhams?|rupees?|target)\b/gi, ' '));
+    if (!target || !name) return { kind: 'unclear', text: 'Say what it is for and how much, like “Goal new car 50000 by Dec 2027”.' };
+    if (deadline && deadline <= todayISO) deadline = undefined;
+    return { kind: 'goal', name, target, deadline, currency };
+  }
+  return null;
+}
+
+/** Monthly saving needed to reach a goal by its deadline (whole months left, at least one). */
+export function perMonth(target: number, deadline: string, todayISO: string): number {
+  const [a, b] = [parseDate(todayISO), parseDate(deadline)];
+  const months = (b.getFullYear() - a.getFullYear()) * 12 + b.getMonth() - a.getMonth();
+  return Math.ceil(target / Math.max(1, months));
+}
+
 /** Friendly replies to "hi", "thanks", "help" and "bye"; null for anything else. Nothing is saved for these. */
 export function smallTalk(text: string, name?: string, saved = 0): { text: string; topic: 'hi' | 'thanks' | 'help' | 'bye' } | null {
   const t = text.toLowerCase().replace(/[^\p{L}\s']/gu, ' ').replace(/\s+/g, ' ').trim();
@@ -172,7 +303,7 @@ export function smallTalk(text: string, name?: string, saved = 0): { text: strin
   if (/^(help|what can you do|what do you do|how does (this|it) work|how (to|do i) use( this| it)?|what can i (ask|type|say)|commands|options|menu)$/.test(t))
     return {
       topic: 'help',
-      text: 'I can add expenses and income, split bills, record money lent or borrowed, and answer questions about spending, balances, bills, budgets, who owes you and loans. Everything stays on your phone.',
+      text: 'I can add expenses and income (one or a whole list, one per line), split bills, record money lent or borrowed, move money between your accounts, and set up accounts, budgets, goals and categories. Ask me about spending, balances, bills, budgets, who owes you and loans. Everything stays on your phone.',
     };
   if (/^(bye|goodbye|good bye|see you|see ya|done|exit|close|that's all|thats all)$/.test(t)) return { topic: 'bye', text: 'Bye! Tap Done to close.' };
   return null;
