@@ -1,5 +1,6 @@
 import { useState } from 'react';
-import { KeyboardAvoidingView, Modal, Platform, ScrollView, Text, View } from 'react-native';
+import { Modal, ScrollView, Text, View } from 'react-native';
+import { KeyboardAvoidingView } from 'react-native-keyboard-controller';
 import { DateField } from './DateField';
 import { Button, Chip, ChipRow, Field, styles } from './ui';
 import { canPayFrom } from '../logic/balances';
@@ -26,7 +27,7 @@ export function PlanConfirm({ item, accounts, balances, money, onClose, onConfir
   const amt = parseNum(amount) || 0;
   return (
     <Modal transparent visible animationType="fade" onRequestClose={onClose}>
-      <KeyboardAvoidingView behavior={Platform.OS === 'ios' ? 'padding' : undefined} style={{ flex: 1, backgroundColor: '#0008', justifyContent: 'center', padding: spacing.lg }}>
+      <KeyboardAvoidingView behavior="padding" style={{ flex: 1, backgroundColor: '#0008', justifyContent: 'center', padding: spacing.lg }}>
         <ScrollView contentContainerStyle={{ flexGrow: 1, justifyContent: 'center' }} keyboardShouldPersistTaps="handled">
           <View style={{ backgroundColor: colors.card, borderRadius: radius.lg, padding: spacing.lg, gap: spacing.sm, width: '100%', maxWidth: 420, alignSelf: 'center' }}>
             <Text style={{ fontSize: 17, fontWeight: '800', color: colors.text }}>{item.title}</Text>

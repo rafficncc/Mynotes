@@ -2,7 +2,8 @@ import { FreeUsesLeft, takeFreeUse } from '../components/PremiumGate';
 import { getLocales } from 'expo-localization';
 import { router, Stack, useLocalSearchParams } from 'expo-router';
 import { type ComponentRef, useEffect, useRef, useState } from 'react';
-import { KeyboardAvoidingView, Platform, ScrollView, Text, TextInput, View } from 'react-native';
+import { Platform, ScrollView, Text, TextInput, View } from 'react-native';
+import { KeyboardAvoidingView } from 'react-native-keyboard-controller';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { useShallow } from 'zustand/react/shallow';
 import { Pressable } from '../components/Tap';
@@ -218,7 +219,7 @@ export default function Voice() {
   const saved = msgs.reduce((n, m) => n + ('undone' in m && m.undone ? 0 : m.kind === 'saved' ? 1 : m.kind === 'list' ? m.groups.length : 0), 0);
 
   return (
-    <KeyboardAvoidingView style={{ flex: 1, backgroundColor: colors.bg }} behavior={Platform.OS === 'ios' ? 'padding' : undefined} keyboardVerticalOffset={Platform.OS === 'ios' ? 90 : 0}>
+    <KeyboardAvoidingView style={{ flex: 1, backgroundColor: colors.bg }} behavior="padding" automaticOffset>
       <Stack.Screen
         options={{
           headerRight: () => (

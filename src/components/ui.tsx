@@ -2,7 +2,8 @@ import { numericOnly } from '../logic/money';
 import { Ionicons } from '@expo/vector-icons';
 import { router } from 'expo-router';
 import { createContext, useCallback, useContext, useEffect, useId, useMemo, useState, type ComponentProps, type ReactNode } from 'react';
-import { ScrollView, StyleSheet, Text, TextInput, View, type StyleProp, type TextInputProps, type ViewStyle } from 'react-native';
+import { StyleSheet, Text, TextInput, View, type StyleProp, type TextInputProps, type ViewStyle } from 'react-native';
+import { KeyboardAwareScrollView } from 'react-native-keyboard-controller';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { Pressable } from './Tap';
 import { colors, radius, severityStyle, spacing } from '../theme';
@@ -19,14 +20,16 @@ export function Icon({ name, size = 20, color = colors.text }: { name: string; s
 /** Number boxes on a screen that hold letters: while any do, the screen's main button is off. */
 const FormErrors = createContext<{ count: number; mark: (id: string, bad: boolean) => void } | null>(null);
 
-export function Screen({ children, padded = true }: { children: ReactNode; padded?: boolean }) {
+/** A scrolling page; the field being typed in scrolls up above the keyboard (`keyboardGap` = room for a bar sitting on the keyboard). */
+export function Screen({ children, padded = true, keyboardGap = 24 }: { children: ReactNode; padded?: boolean; keyboardGap?: number }) {
   const insets = useSafeAreaInsets();
   const [bad, setBad] = useState<string[]>([]);
   const mark = useCallback((id: string, isBad: boolean) => setBad((b) => (isBad ? (b.includes(id) ? b : [...b, id]) : b.filter((x) => x !== id))), []);
   const form = useMemo(() => ({ count: bad.length, mark }), [bad.length, mark]);
   return (
     <FormErrors.Provider value={form}>
-    <ScrollView
+    <KeyboardAwareScrollView
+      bottomOffset={keyboardGap}
       style={{ flex: 1, backgroundColor: colors.bg }}
       // Centred, readable width on tablets; full width on phones.
       contentContainerStyle={{ padding: padded ? spacing.lg : 0, paddingBottom: 100 + insets.bottom, gap: spacing.md, width: '100%', maxWidth: 760, alignSelf: 'center' }}
@@ -34,7 +37,7 @@ export function Screen({ children, padded = true }: { children: ReactNode; padde
     >
       {/* Every page's cards rise in one after another, like Home. */}
       <Stagger>{children}</Stagger>
-    </ScrollView>
+    </KeyboardAwareScrollView>
     </FormErrors.Provider>
   );
 }

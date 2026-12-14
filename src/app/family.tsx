@@ -3,6 +3,7 @@ import { premiumOnly } from '../components/PremiumGate';
 import { ask } from '../components/Dialog';
 import { useEffect, useMemo, useState } from 'react';
 import { Modal, Pressable, ScrollView, Share, Text, TextInput, View } from 'react-native';
+import { KeyboardAvoidingView } from 'react-native-keyboard-controller';
 import { Button, Card, Chip, ChipRow, Field, Icon, ProgressBar, Row, Screen, SectionTitle, styles, HeaderAdd } from '../components/ui';
 import { expenses, inMonth } from '../logic/analytics';
 import { diffDays, formatDate, toISODate } from '../logic/dates';
@@ -255,7 +256,7 @@ function Family() {
       </Card>
 
       <Modal transparent visible={pickWho} animationType="fade" onRequestClose={() => setPickWho(false)}>
-        <View style={{ flex: 1, backgroundColor: '#0008', justifyContent: 'center', padding: 16 }}>
+        <KeyboardAvoidingView behavior="padding" style={{ flex: 1, backgroundColor: '#0008', justifyContent: 'center', padding: 16 }}>
           <ScrollView contentContainerStyle={{ flexGrow: 1, justifyContent: 'center' }}>
             <View style={{ backgroundColor: colors.card, borderRadius: 18, padding: 16, gap: 10, width: '100%', maxWidth: 420, alignSelf: 'center' }}>
               <Text style={{ fontSize: 17, fontWeight: '800', color: colors.text }}>{data.group && !data.settings.currentMemberId ? `👋 Joined ${data.group.name}` : 'Who uses this phone?'}</Text>
@@ -277,7 +278,7 @@ function Family() {
               <Button title="Later" variant="secondary" onPress={() => setPickWho(false)} />
             </View>
           </ScrollView>
-        </View>
+        </KeyboardAvoidingView>
       </Modal>
     </Screen>
   );

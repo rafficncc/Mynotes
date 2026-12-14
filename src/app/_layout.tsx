@@ -6,6 +6,7 @@ import { t } from '../i18n';
 import { DarkTheme, DefaultTheme, Stack, ThemeProvider } from 'expo-router';
 import { AppState, Platform } from 'react-native';
 import { StatusBar } from 'expo-status-bar';
+import { KeyboardProvider } from 'react-native-keyboard-controller';
 import { useEffect, useRef } from 'react';
 import { DialogHost } from '../components/Dialog';
 import { runAutoBackup } from '../components/GoogleBackup';
@@ -153,6 +154,7 @@ const screens: [string, string, boolean?][] = [
 
 export default function RootLayout() {
   return (
+    <KeyboardProvider>
     <ThemeProvider value={navTheme}>
       <StatusBar style={isDark ? 'light' : 'dark'} />
       <ReminderSync />
@@ -180,5 +182,6 @@ export default function RootLayout() {
       <LockGate />
       <DialogHost />
     </ThemeProvider>
+    </KeyboardProvider>
   );
 }

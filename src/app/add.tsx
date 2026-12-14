@@ -7,6 +7,7 @@ import { router, useLocalSearchParams, useNavigation } from 'expo-router';
 import { useEffect, useMemo, useState, type ReactNode } from 'react';
 import { challengeAtRisk } from '../logic/motivation';
 import { Animated, Image, Modal, Platform, ScrollView, Switch, Text, TextInput, View } from 'react-native';
+import { KeyboardAvoidingView, KeyboardStickyView } from 'react-native-keyboard-controller';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { Pressable } from '../components/Tap';
 import { DateField } from '../components/DateField';
@@ -441,7 +442,7 @@ export default function AddTransaction() {
 
   return (
     <View style={{ flex: 1, backgroundColor: colors.bg }}>
-      <Screen>
+      <Screen keyboardGap={110}>
         {receipt ? (
           <Card style={{ backgroundColor: colors.infoSoft, padding: 12 }}>
             <Row style={{ alignItems: 'flex-start' }}>
@@ -882,13 +883,15 @@ export default function AddTransaction() {
           <Text style={{ color: colors.text, fontSize: 13, fontWeight: '700' }}>☂️ {dipText}</Text>
         </View>
       ) : null}
-      {/* Save stays in view, above Android's navigation bar */}
+      {/* Save stays in view: above Android's navigation bar, and on top of the keyboard while typing */}
+      <KeyboardStickyView offset={{ closed: 0, opened: insets.bottom }}>
       <View style={{ flexDirection: 'row', gap: 8, padding: 12, paddingBottom: 16 + insets.bottom, backgroundColor: colors.bg, borderTopWidth: 1, borderTopColor: colors.border }}>
         {simple && type !== 'transfer' ? (
           <View style={{ flex: 1 }}><Button title="Save & add another" variant="secondary" onPress={() => save(true)} /></View>
         ) : null}
         <View style={{ flex: 1 }}><Button title={existing ? 'Save changes' : 'Save'} icon="checkmark" onPress={() => save()} /></View>
       </View>
+      </KeyboardStickyView>
 
       <Sheet
         visible={sheet === 'category'}
@@ -1061,6 +1064,7 @@ function Sheet({ visible, title, items, selected, onPick, onClose, footer }: { v
   const insets = useSafeAreaInsets();
   return (
     <Modal visible={visible} transparent animationType="slide" onRequestClose={onClose}>
+      <KeyboardAvoidingView behavior="padding" style={{ flex: 1 }}>
       <Pressable noFeedback style={{ flex: 1, backgroundColor: '#0007' }} onPress={onClose} accessibilityLabel="Close" />
       <View style={{ backgroundColor: colors.card, borderTopLeftRadius: 20, borderTopRightRadius: 20, maxHeight: '75%', paddingBottom: 16 + insets.bottom }}>
         <Row style={{ justifyContent: 'space-between', padding: 16, paddingBottom: 8 }}>
@@ -1083,6 +1087,7 @@ function Sheet({ visible, title, items, selected, onPick, onClose, footer }: { v
         </ScrollView>
         {footer ? <View style={{ paddingHorizontal: 16, paddingTop: 10 }}>{footer}</View> : null}
       </View>
+      </KeyboardAvoidingView>
     </Modal>
   );
 }

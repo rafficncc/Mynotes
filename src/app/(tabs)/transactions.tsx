@@ -3,6 +3,7 @@ import { CurrencySwitch } from '../../components/CurrencyBits';
 import { router, useLocalSearchParams } from 'expo-router';
 import { useMemo, useState } from 'react';
 import { FlatList, Modal, ScrollView, Text, TextInput, View } from 'react-native';
+import { KeyboardAvoidingView } from 'react-native-keyboard-controller';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { Pressable } from '../../components/Tap';
 import { GradientBg } from '../../components/GradientBg';
@@ -696,6 +697,7 @@ function FilterSheet({ visible, value, onChange, onClose, categories, members, s
   const insets = useSafeAreaInsets();
   return (
     <Modal visible={visible} transparent animationType="slide" onRequestClose={onClose}>
+      <KeyboardAvoidingView behavior="padding" style={{ flex: 1 }}>
       <Pressable noFeedback style={{ flex: 1, backgroundColor: '#0007' }} onPress={onClose} accessibilityLabel="Close" />
       <View style={{ backgroundColor: colors.card, borderTopLeftRadius: 20, borderTopRightRadius: 20, padding: 16, paddingBottom: 16 + insets.bottom, gap: 12, maxHeight: '82%' }}>
         <Row style={{ justifyContent: 'space-between' }}>
@@ -745,6 +747,7 @@ function FilterSheet({ visible, value, onChange, onClose, categories, members, s
         </ScrollView>
         <Button title={`Show ${shown} ${shown === 1 ? 'entry' : 'entries'}`} icon="checkmark" onPress={onClose} />
       </View>
+      </KeyboardAvoidingView>
     </Modal>
   );
 }
