@@ -86,6 +86,11 @@ describe('heardEntry', () => {
     expect(heard('haircut in beauty')).toMatchObject({ amount: undefined, merchant: 'Haircut', categoryId: 'personal', short: null });
     expect(heard('um yesterday I just paid like 40 dirhams for my lunch okay')).toMatchObject({ accountId: undefined, date: '2026-12-13', short: 'Lunch 40 in Dining & Food delivery yesterday' });
   });
+  it('keeps the currency said when you have two', () => {
+    const two = { ...adib, accounts: [...adib.accounts, acc('sbi', 'SBI Savings', 'bank')].map((a) => (a.id === 'sbi' ? { ...a, currency: 'INR' } : a)), settings: { ...adib.settings, homeCurrency: 'INR' } } as unknown as AppData;
+    expect(heard('um so I spent like 500 rupees on groceries please', two)).toMatchObject({ currency: 'INR', accountId: undefined, short: 'Groceries 500 rupees' });
+    expect(heard('um I spent like 40 on lunch today please', two)).toMatchObject({ currency: 'AED', short: 'Lunch 40 in Dining & Food delivery' });
+  });
   it('leaves questions and short entries alone', () => {
     expect(heard('Food spend this month?')).toBeNull();
     expect(heard('Lunch 40')?.short ?? null).toBeNull();

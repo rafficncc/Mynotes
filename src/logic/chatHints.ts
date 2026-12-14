@@ -1,7 +1,7 @@
 import { isQuestion } from './ask';
 import { ACCOUNT_TYPE_LABEL } from './balances';
-import { type ChatEntry, listLines, readCommand, readEdit, readEntry, splitDate, spokenNumbers } from './chat';
-import { curOf } from './currencyView';
+import { type ChatEntry, listLines, readCommand, readEdit, readEntry, splitDate, spokenCurrency, spokenNumbers } from './chat';
+import { curOf, twoCurrency } from './currencyView';
 import { formatDate } from './dates';
 import { personBalances } from './money2';
 import { normalize } from './text';
@@ -167,6 +167,8 @@ export interface Heard {
   categoryId?: string;
   /** Only when an account was said; otherwise the usual one is used. */
   accountId?: string;
+  /** The currency it will be saved in (the account's, or the one said: "500 rupees"). */
+  currency: string;
   date: string;
   /** "Haircut 250 in Personal care from Adib": reads back as the same entry; null when it wouldn't. */
   short: string | null;
@@ -187,14 +189,15 @@ export function heardEntry(text: string, data: AppData, todayISO: string, view: 
   if (e.kind !== 'txn') return null;
   const live = data.accounts.filter((a) => !a.archived && a.type !== 'people');
   const accountId = parseSpoken(d.text, live).accountId ? e.accountId : undefined;
-  const heard: Heard = { amount: noAmount ? undefined : e.amount, merchant: e.merchant, categoryId: e.categoryId, accountId, date, short: null };
+  const currency = curOf(live.find((a) => a.id === e.accountId), data.settings);
+  const heard: Heard = { amount: noAmount ? undefined : e.amount, merchant: e.merchant, categoryId: e.categoryId, accountId, currency, date, short: null };
   if (noAmount) return heard;
 
   const cat = data.categories.find((c) => c.id === e.categoryId);
   const acc = live.find((a) => a.id === accountId);
   const day = date === todayISO ? '' : DAY_WORDS.find((w) => splitDate(w, todayISO).date === date);
   if (day === undefined) return heard;
-  const short = [e.type === 'income' ? 'Got' : '', e.merchant, String(e.amount), cat && !cat.id.startsWith('other') ? `in ${cat.name}` : '', acc ? `from ${acc.name}` : '', day]
+  const short = [e.type === 'income' ? 'Got' : '', e.merchant, String(e.amount), !acc && twoCurrency(data.settings) && currency !== view ? spokenCurrency(currency) : '', cat && !cat.id.startsWith('other') && !normalize(cat.name).includes(normalize(e.merchant ?? '-')) ? `in ${cat.name}` : '', acc ? `from ${acc.name}` : '', day]
     .filter(Boolean)
     .join(' ');
   // Only offered when it reads back as exactly the same entry.

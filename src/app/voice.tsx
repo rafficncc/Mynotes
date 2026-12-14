@@ -472,7 +472,8 @@ function Assist({ text, onFill, spoken }: { text: string; onFill: (x: string) =>
   }
   // After speaking with no account named: ask for it, your most used accounts first (instead of the "from …" chips).
   const heard = useMemo(() => (spoken ? heardEntry(text, all, day, view) : null), [spoken, text, all, day, view]);
-  const askAccount = heard && heard.amount && !heard.accountId ? usedAccounts(all).slice(0, 3) : [];
+  // Only accounts in the currency it will be saved in: "500 rupees" can't land in an AED account.
+  const askAccount = heard && heard.amount && !heard.accountId ? usedAccounts(all).filter((a) => curOf(a, s) === heard.currency).slice(0, 3) : [];
   const next = askAccount.length ? hints.next.filter((x) => !x.label.startsWith('from ')) : hints.next;
   if (!hints.sections.length && !next.length && !card && !askAccount.length) return null;
 
@@ -555,7 +556,7 @@ function HeardCard({ text }: { text: string }) {
   const acc = all.accounts.find((a) => a.id === h.accountId);
   const cat = h.categoryId && !h.categoryId.startsWith('other') ? all.categories.find((c) => c.id === h.categoryId) : undefined;
   const rows: [string, string | undefined, string][] = [
-    ['Amount', h.amount ? fmtIn(h.amount, acc ? curOf(acc, s) : view, s.hideAmounts, s.currency, s.currencyCode, s.locale) : undefined, 'say the amount'],
+    ['Amount', h.amount ? fmtIn(h.amount, h.currency, s.hideAmounts, s.currency, s.currencyCode, s.locale) : undefined, 'say the amount'],
     ['For', h.merchant, 'say what it was for'],
     ['Category', cat?.name, 'say the category'],
     ['From', acc?.name, 'say the account'],
@@ -580,11 +581,18 @@ function HeardCard({ text }: { text: string }) {
 function SayItShort() {
   const all = useAllData();
   const acc = usedAccounts(all)[0]?.name ?? 'Cash';
+  const s = all.settings;
+  const other = twoCurrency(s) ? (viewCode(s) === s.currencyCode ? s.homeCurrency! : s.currencyCode) : undefined;
   return (
     <View style={{ marginHorizontal: 12, marginBottom: 4, padding: 10, borderRadius: 14, backgroundColor: colors.primarySoft, maxWidth: 760, width: '100%', alignSelf: 'center' }}>
       <Text style={{ color: colors.text, fontSize: 13.5 }}>
         Say it short: <Text style={{ fontWeight: '800' }}>“250 haircut beauty {acc}”</Text>
       </Text>
+      {other ? (
+        <Text style={{ color: colors.text, fontSize: 13.5 }}>
+          Other currency: <Text style={{ fontWeight: '800' }}>“500 {spokenCurrency(other)} groceries”</Text>
+        </Text>
+      ) : null}
       <Text style={styles.itemSub}>Amount · what · category · account</Text>
     </View>
   );
