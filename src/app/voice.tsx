@@ -60,9 +60,11 @@ export default function Voice() {
   const person = personBalances(all.transactions)[0]?.person.split(' ')[0] ?? 'Ravi';
   const other = twoCurrency(all.settings) ? (view === all.settings.currencyCode ? all.settings.homeCurrency! : all.settings.currencyCode) : undefined;
   // What you add most often, one tap away (only worked out while the chat is empty).
-  const usual = msgs.length ? [] : usualEntries(all, view, today());
+  const usual = msgs.length ? [] : usualEntries(all, view, today(), 3);
+  const [moreExamples, setMoreExamples] = useState(false);
+  // Three to try on an empty chat; the rest behind "More examples".
+  const tryFirst = ['Add 45 for Lunch in Dining', 'Food spend this month?', `Lent 500 to ${person}`];
   const groups: [string, string[]][] = [
-    ...(usual.length ? ([['Again?', usual]] as [string, string[]][]) : []),
     ['Add an expense', ['Fuel 100 cash', 'Lunch 250 at Cafe', 'Got salary 45000']],
     ['Ask a question', ['Food spend this month?', 'How much is in my bank?', 'Bills due this week', 'Budget left for shopping']],
     ['Split & lend', [`Dinner 1200 split with ${person}`, `Lent 500 to ${person}`, 'Who owes me money?']],
@@ -305,13 +307,23 @@ export default function Voice() {
         <FreeUsesLeft kind="voice" />
         {!msgs.length && !text.trim() ? (
           <View style={{ gap: 6, paddingTop: 4 }}>
-            <Text style={[styles.itemSub, { textAlign: 'center' }]}>Type or speak like a message.{'\n'}Tap an example to try it.</Text>
-            {groups.map(([title, items]) => (
+            <Text style={[styles.itemSub, { textAlign: 'center', marginVertical: 8 }]}>Type or speak like a message.{'\n'}Suggestions appear as you type.</Text>
+            {usual.length ? (
+              <View style={{ gap: 7, marginTop: 6 }}>
+                <Text style={chipTitle}>Again?</Text>
+                {/* Your repeats fill the box (the "Will save" card shows the account) instead of saving at once. */}
+                <Chips items={usual} onPick={setText} label={(x) => x.replace(/ from .*$/, '')} />
+              </View>
+            ) : null}
+            {(moreExamples ? groups : ([['Try', tryFirst]] as [string, string[]][])).map(([title, items]) => (
               <View key={title} style={{ gap: 7, marginTop: 6 }}>
-                <Text style={{ fontSize: 11.5, fontWeight: '800', letterSpacing: 0.8, color: colors.muted, textTransform: 'uppercase' }}>{title}</Text>
+                <Text style={chipTitle}>{title}</Text>
                 <Chips items={items} onPick={send} />
               </View>
             ))}
+            <Pressable onPress={() => setMoreExamples((x) => !x)} accessibilityRole="button" style={{ marginTop: 8, alignSelf: 'flex-start' }}>
+              <Text style={{ color: colors.primary, fontWeight: '700', fontSize: 13.5 }}>{moreExamples ? 'Fewer examples ‹' : 'More examples ›'}</Text>
+            </Pressable>
           </View>
         ) : null}
         {msgs.map((m) => (
@@ -476,13 +488,15 @@ function Assist({ text, onFill }: { text: string; onFill: (x: string) => void })
   );
 }
 
+const chipTitle = { fontSize: 11.5, fontWeight: '800', letterSpacing: 0.8, color: colors.muted, textTransform: 'uppercase' } as const;
+
 /** Example lines to tap; tapping sends one like a message. */
-function Chips({ items, onPick }: { items: string[]; onPick: (x: string) => void }) {
+function Chips({ items, onPick, label = (x) => x }: { items: string[]; onPick: (x: string) => void; label?: (x: string) => string }) {
   return (
     <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 7 }}>
       {items.map((x) => (
         <Pressable key={x} onPress={() => onPick(x)} accessibilityRole="button" style={{ backgroundColor: colors.card, borderWidth: 1, borderColor: colors.border, borderRadius: 15, paddingHorizontal: 11, paddingVertical: 7 }}>
-          <Text style={{ color: colors.primary, fontSize: 13 }}>{x}</Text>
+          <Text style={{ color: colors.primary, fontSize: 13 }}>{label(x)}</Text>
         </Pressable>
       ))}
     </View>

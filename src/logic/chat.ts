@@ -180,7 +180,9 @@ export function readEntry(said: string, data: AppData, view: string): ChatEntry 
   const accWords = normalize(live.find((a) => a.id === accountId)?.name ?? '').replace(/\s+/g, '');
   const merchant = e.merchant?.split(' ').filter((w) => !(w.length <= 3 && accWords.includes(normalize(w)))).join(' ') || undefined;
   const named = categoryNamed(merchant ?? '', data.categories, e.type === 'income');
-  return { kind: 'txn', type: e.type, amount, accountId, categoryId: saidCategory ?? named ?? e.categoryId ?? (e.type === 'income' ? 'other_income' : 'other'), merchant };
+  // A shop you've used before keeps the category you gave it ("School fees" → Education, not "…Govt fees").
+  const before = merchant ? data.transactions.find((t) => t.type === e.type && t.merchant && normalize(t.merchant) === normalize(merchant))?.categoryId : undefined;
+  return { kind: 'txn', type: e.type, amount, accountId, categoryId: saidCategory ?? before ?? named ?? e.categoryId ?? (e.type === 'income' ? 'other_income' : 'other'), merchant };
 }
 
 /** The transactions to save for an entry (a split is your share plus one entry per person). */

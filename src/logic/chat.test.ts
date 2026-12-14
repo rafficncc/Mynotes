@@ -137,6 +137,14 @@ describe('spoken entries', () => {
   });
 });
 
+describe('shops used before', () => {
+  it('keep the category you gave them', () => {
+    const d = data([{ id: 'x', type: 'expense', merchant: 'School fees', amount: 945, date: '2026-12-01', accountId: 'nbd', categoryId: 'education' }]);
+    expect(read('School fees 945', d)).toMatchObject({ categoryId: 'education' });
+    expect(read('School fees 945 category groceries', d)).toMatchObject({ categoryId: 'groceries' });
+  });
+});
+
 describe('splitDate', () => {
   // 14 Dec 2026 is a Monday.
   const on = (x: string) => splitDate(x, '2026-12-14');
