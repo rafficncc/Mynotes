@@ -68,6 +68,8 @@ describe('readEntry fixes', () => {
   };
   it('does not take "Ravi" as the Vi telecom or "home" as the home loan', () => {
     expect(readEntry('Dinner 120 split with Ravi', d(), 'AED')).toMatchObject({ kind: 'split', categoryId: 'dining' });
+    // "Split" first: the category still comes from "dinner"
+    expect(readEntry('Split dinner 240 with Ravi and Anita', d(), 'AED')).toMatchObject({ kind: 'split', total: 240, people: ['Ravi', 'Anita'], categoryId: 'dining' });
     expect(readEntry('Sent 2000 home', d(), 'AED')).toMatchObject({ kind: 'remit', accountId: 'nbd' });
   });
 });

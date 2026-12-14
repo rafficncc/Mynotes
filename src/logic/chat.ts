@@ -123,7 +123,8 @@ export function readEntry(text: string, data: AppData, view: string): ChatEntry 
     if (people.length) {
       if (!amount) return { kind: 'noAmount' };
       if (!accountId) return { kind: 'noAccount' };
-      const before = parseSpoken(text.split(/\b(split|shared?)\b/i)[0], pool, data.transactions);
+      // What it was for: everything but the word "split" and the names ("Split dinner 2400 with…" works too)
+      const before = parseSpoken(text.replace(/\b(split|shared?)\b/gi, ' ').split(/\bwith\s+/i)[0], pool, data.transactions);
       return { kind: 'split', total: amount, people, accountId, categoryId: before.categoryId ?? 'other', merchant: before.merchant ?? 'Shared bill' };
     }
   }
