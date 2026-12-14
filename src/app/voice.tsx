@@ -3,7 +3,8 @@ import { getLocales } from 'expo-localization';
 import { router, Stack, useLocalSearchParams } from 'expo-router';
 import { type ComponentRef, useEffect, useRef, useState } from 'react';
 import { Platform, ScrollView, Text, TextInput, View } from 'react-native';
-import { KeyboardAvoidingView } from 'react-native-keyboard-controller';
+import { useReanimatedKeyboardAnimation } from 'react-native-keyboard-controller';
+import Animated, { useAnimatedStyle } from 'react-native-reanimated';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { useShallow } from 'zustand/react/shallow';
 import { Pressable } from '../components/Tap';
@@ -280,7 +281,7 @@ export default function Voice() {
   const saved = msgs.reduce((n, m) => n + ('undone' in m && m.undone ? 0 : m.kind === 'saved' ? 1 : m.kind === 'list' ? m.groups.length : 0), 0);
 
   return (
-    <KeyboardAvoidingView style={{ flex: 1, backgroundColor: colors.bg }} behavior="padding" automaticOffset>
+    <View style={{ flex: 1, backgroundColor: colors.bg }}>
       <Stack.Screen
         options={{
           headerRight: () => (
@@ -290,7 +291,7 @@ export default function Voice() {
           ),
         }}
       />
-      <ScrollView ref={scroll} style={{ flex: 1 }} contentContainerStyle={{ padding: 14, gap: 10, maxWidth: 760, width: '100%', alignSelf: 'center' }} onContentSizeChange={() => scroll.current?.scrollToEnd({ animated: true })} keyboardShouldPersistTaps="handled">
+      <ScrollView ref={scroll} style={{ flex: 1 }} contentContainerStyle={{ padding: 14, gap: 10, maxWidth: 760, width: '100%', alignSelf: 'center' }} onContentSizeChange={() => scroll.current?.scrollToEnd({ animated: true })} onLayout={() => scroll.current?.scrollToEnd({ animated: false })} keyboardShouldPersistTaps="handled">
         <FreeUsesLeft kind="voice" />
         {!msgs.length ? (
           <View style={{ gap: 6, paddingTop: 4 }}>
@@ -370,8 +371,20 @@ export default function Voice() {
           <Icon name="arrow-up" size={22} color="#fff" />
         </Pressable>
       </View>
-    </KeyboardAvoidingView>
+      <KeyboardSpace bottomInset={insets.bottom} />
+    </View>
   );
+}
+
+/**
+ * Room for the keyboard under the message bar, as tall as the keyboard itself. Measuring the screen
+ * (KeyboardAvoidingView) left the bar behind the keyboard on some Android phones.
+ */
+function KeyboardSpace({ bottomInset }: { bottomInset: number }) {
+  const { height } = useReanimatedKeyboardAnimation();
+  // The bar already pads for the navigation bar, which the keyboard covers.
+  const style = useAnimatedStyle(() => ({ height: Math.max(-height.value - bottomInset, 0) }));
+  return <Animated.View style={[style, { backgroundColor: colors.card }]} />;
 }
 
 /** Example lines to tap; tapping sends one like a message. */
