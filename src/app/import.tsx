@@ -8,7 +8,7 @@ import { GradientBg } from '../components/GradientBg';
 import { toast } from '../components/Toast';
 import { Button, Card, Chip, ChipRow, Row, Screen, SectionTitle, styles } from '../components/ui';
 import { canPayFrom } from '../logic/balances';
-import { autoMatchAccounts, buildImport, fileAccounts, findHeader, guessMapping, SKIP, type Field, type Mapping, type Sign } from '../logic/csvImport';
+import { autoMatchAccounts, buildImport, similarAccounts, fileAccounts, findHeader, guessMapping, SKIP, type Field, type Mapping, type Sign } from '../logic/csvImport';
 import { readImportFile } from '../logic/xlsx';
 import { formatDate } from '../logic/dates';
 import { pickFileBytes } from '../services/files';
@@ -73,12 +73,16 @@ function Import() {
   const matchable = data.accounts.filter((a) => a.type !== 'people');
   const names = useMemo(() => fileAccounts(body, map), [rows, map]); // eslint-disable-line react-hooks/exhaustive-deps
   const auto = useMemo(() => autoMatchAccounts(names.map((n) => n.name), matchable), [names, data.accounts]); // eslint-disable-line react-hooks/exhaustive-deps
-  const accountMap = { ...auto, ...acctPick };
+  const similar = useMemo(() => similarAccounts(names.map((n) => n.name).filter((n) => !auto[n]), matchable), [names, auto]); // eslint-disable-line react-hooks/exhaustive-deps
+  const accountMap = { ...Object.fromEntries(Object.entries(similar).map(([n, v]) => [n, v.id])), ...auto, ...acctPick };
   const unmatched = names.filter((n) => !accountMap[n.name]);
   const accountLabel = (id?: string) =>
     !id ? 'Choose' : id === SKIP ? 'Skipped' : id.startsWith('new:') ? (id.startsWith('new:credit_card') ? 'New closed card' : 'New closed account') : (data.accounts.find((a) => a.id === id)?.name ?? 'Choose');
-  const nameOf = (id?: string) => (id?.startsWith('new:') ? id.split(':').slice(2).join(':') : (data.accounts.find((a) => a.id === id)?.name ?? ''));
-  const result = rows && accountId ? buildImport(body, map, { accountId, sign, categories: data.categories, existing: data.transactions, currency: view, accountMap: names.length ? accountMap : undefined }) : null;
+  const nameOf = (id?: string) => (id?.startsWith('?:') ? `Choose account for “${id.slice(2)}”` : id?.startsWith('new:') ? id.split(':').slice(2).join(':') : (data.accounts.find((a) => a.id === id)?.name ?? ''));
+  // Rows of a file account not matched yet show as "Choose account" in the preview (saving waits for a match).
+  const previewMap = { ...Object.fromEntries(unmatched.map((n) => [n.name, `?:${n.name}`])), ...accountMap };
+  const result = rows && accountId ? buildImport(body, map, { accountId, sign, categories: data.categories, existing: data.transactions, currency: view, accountMap: names.length ? previewMap : undefined }) : null;
+  const [showAll, setShowAll] = useState(false);
   // The sign choice only matters for a single amount column without an income/expense column.
   const needsSign = map.amount !== undefined && map.type === undefined && map.debit === undefined && map.credit === undefined;
   const ready = map.date !== undefined && (map.amount !== undefined || map.debit !== undefined || map.credit !== undefined);
@@ -148,9 +152,12 @@ function Import() {
             <>
               <SectionTitle title="Accounts" />
               <Card style={{ gap: 8 }}>
-                <Text style={styles.hint}>Match each account from your old app to one in FamilyFin. Same names are matched for you.</Text>
+                <Text style={styles.hint}>Match each account from your old app to one in FamilyFin. Same and similar names are matched for you – check any marked “best guess”.</Text>
                 {names.map(({ name, rows: n }) => {
                   const cur = accountMap[name];
+                  const how = acctPick[name] ? '' : auto[name] ? '✓ same name' : similar[name]?.sure ? '✓ similar name' : similar[name] ? 'best guess – check' : cur ? '' : 'not in FamilyFin';
+                  const guess = how === 'best guess – check';
+                  const quick = /card|visa|master|amex|\bcc\b|credit/i.test(name) ? `new:credit_card:${name}` : `new:bank:${name}`;
                   const pick = (v: string) => {
                     setAcctPick({ ...acctPick, [name]: v });
                     setEditingAcct(null);
@@ -160,10 +167,20 @@ function Import() {
                       <Row>
                         <View style={{ flex: 1 }}>
                           <Text style={styles.itemTitle}>{name}</Text>
-                          <Text style={styles.hint}>{n ? `${n} row${n === 1 ? '' : 's'}` : 'transfers only'}</Text>
+                          <Text style={styles.hint}>
+                            {n ? `${n} row${n === 1 ? '' : 's'}` : 'transfers only'}
+                            {how ? <Text style={{ color: guess ? colors.warning : how.startsWith('✓') ? colors.success : colors.muted }}>{` · ${how}`}</Text> : null}
+                          </Text>
                         </View>
-                        <Chip label={`${accountLabel(cur)} ▾`} selected={editingAcct === name} onPress={() => setEditingAcct(editingAcct === name ? null : name)} />
+                        <View style={guess ? { borderWidth: 1.5, borderColor: colors.warning, borderRadius: 20 } : undefined}>
+                          <Chip label={`${accountLabel(cur)} ▾`} selected={editingAcct === name} onPress={() => setEditingAcct(editingAcct === name ? null : name)} />
+                        </View>
                       </Row>
+                      {!cur && editingAcct !== name ? (
+                        <ChipRow>
+                          <Chip label={`＋ Closed ${quick.startsWith('new:credit_card') ? 'card' : 'account'} “${name}”`} selected={false} onPress={() => pick(quick)} />
+                        </ChipRow>
+                      ) : null}
                       {editingAcct === name ? (
                         <ChipRow>
                           {matchable.map((a) => (
@@ -216,17 +233,25 @@ function Import() {
               })}
               <SectionTitle title={`Preview · ${result.txns.length} to import${two ? ` (${view})` : ''}`} />
               <Card style={{ gap: 0, paddingVertical: 6 }}>
-                {result.txns.slice(0, 6).map((t, i) => (
-                  <Row key={i} style={{ paddingVertical: 8, borderBottomWidth: i < Math.min(5, result.txns.length - 1) ? 1 : 0, borderColor: colors.border }}>
+                {result.txns.slice(0, showAll ? undefined : 6).map((t, i, shown) => (
+                  <Row key={i} style={{ paddingVertical: 8, borderBottomWidth: i < shown.length - 1 || result.txns.length > shown.length ? 1 : 0, borderColor: colors.border }}>
                     <View style={{ flex: 1 }}>
                       <Text style={styles.itemTitle} numberOfLines={1}>{t.merchant ?? t.note ?? 'No description'}</Text>
-                      <Text style={styles.hint}>
+                      <Text style={[styles.hint, t.accountId.startsWith('?:') ? { color: colors.warning } : null]}>
                         {formatDate(t.date)} · {t.type === 'transfer' ? `${nameOf(t.accountId)} → ${nameOf(t.toAccountId)}` : `${nameOf(t.accountId)} · ${data.categories.find((c) => c.id === t.categoryId)?.name ?? ''}`}
                       </Text>
                     </View>
                     <Text style={{ fontWeight: '800', color: t.type === 'income' ? colors.success : t.type === 'transfer' ? colors.text : colors.danger }}>{t.type === 'income' ? '+' : t.type === 'transfer' ? '' : '−'}{money(t.amount)}</Text>
                   </Row>
                 ))}
+                {result.txns.length > 6 ? (
+                  <Row style={{ paddingVertical: 10 }}>
+                    <Text style={[styles.hint, { flex: 1 }]}>{showAll ? `Showing all ${result.txns.length}` : `Showing 6 of ${result.txns.length}`}</Text>
+                    <Text onPress={() => setShowAll(!showAll)} accessibilityRole="button" style={{ color: colors.primary, fontWeight: '800' }}>
+                      {showAll ? 'Show fewer' : `Show all ${result.txns.length} ›`}
+                    </Text>
+                  </Row>
+                ) : null}
                 {result.txns.length === 0 ? <Text style={[styles.hint, { paddingVertical: 8 }]}>Nothing new to import.</Text> : null}
               </Card>
               {result.duplicates || result.transfers || result.bad || result.skipped ? (

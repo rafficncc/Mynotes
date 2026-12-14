@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { strToU8, zipSync } from 'fflate';
-import { autoMatchAccounts, buildImport, fileAccounts, findHeader, guessMapping, parseAmount, parseCsv, parseDateText, SKIP } from './csvImport';
+import { autoMatchAccounts, buildImport, similarAccounts, fileAccounts, findHeader, guessMapping, parseAmount, parseCsv, parseDateText, SKIP } from './csvImport';
 import { readImportFile } from './xlsx';
 import { DEFAULT_CATEGORIES } from './defaults';
 import type { Account, Transaction } from './types';
@@ -123,6 +123,20 @@ describe('Excel export from another money app', () => {
       { name: 'Cash wallet', rows: 1 },
     ].sort((a, b) => b.rows - a.rows));
     expect(autoMatchAccounts(['Adib', 'NBD', 'Rak bank cc', 'Cash wallet', 'Dubai First'], accounts)).toEqual({ Adib: 'adib', NBD: 'nbd', 'Rak bank cc': 'rak', 'Dubai First': 'old' });
+  });
+
+  it('suggests similar names, sure or a guess to check', () => {
+    const mine = [
+      { id: 'cash', name: 'Cash wallet', type: 'cash' },
+      { id: 'hdfc', name: 'HDFC Bank', type: 'bank' },
+      { id: 'ef', name: 'Emergency fund – savings', type: 'bank' },
+      { id: 'closed', name: 'Old Visa', type: 'credit_card', archived: true },
+    ] as Account[];
+    expect(similarAccounts(['Cash', 'HDFC', 'ENBD Savings', 'Old Visa Card', 'Mashreq card'], mine)).toEqual({
+      Cash: { id: 'cash', sure: true },
+      HDFC: { id: 'hdfc', sure: true },
+      'ENBD Savings': { id: 'ef', sure: false },
+    });
   });
 
   it('reads the sheet, maps its columns and puts each row in its own account', () => {

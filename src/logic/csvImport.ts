@@ -151,6 +151,36 @@ export function autoMatchAccounts(names: string[], accounts: Account[]): Record<
   return out;
 }
 
+const GENERIC = new Set(['account', 'acc', 'ac', 'bank', 'card', 'the', 'my', 'main', 'new', 'old']);
+const wordsOf = (s: string) => s.toLowerCase().split(/[^\p{L}\p{N}]+/u).filter(Boolean);
+
+/**
+ * For file accounts with no same-name match: an open account whose name holds every word of the
+ * other ("Cash" ↔ "Cash wallet", "HDFC" ↔ "HDFC Bank") is `sure`; one sharing a telling word
+ * ("ENBD Savings" ↔ "Emergency fund – savings") is a guess for the user to check.
+ */
+export function similarAccounts(names: string[], accounts: Account[]): Record<string, { id: string; sure: boolean }> {
+  const open = accounts.filter((a) => !a.archived);
+  const out: Record<string, { id: string; sure: boolean }> = {};
+  for (const n of names) {
+    const w = wordsOf(n);
+    const within = (a: Account) => {
+      const x = wordsOf(a.name);
+      const [short, long] = w.length <= x.length ? [w, x] : [x, w];
+      return short.length > 0 && short.every((y) => long.includes(y));
+    };
+    const sure = open.filter(within);
+    if (sure.length === 1) {
+      out[n] = { id: sure[0].id, sure: true };
+      continue;
+    }
+    const telling = w.filter((y) => y.length > 2 && !GENERIC.has(y));
+    const guess = open.find((a) => wordsOf(a.name).some((y) => telling.includes(y)));
+    if (guess) out[n] = { id: guess.id, sure: false };
+  }
+  return out;
+}
+
 /** Account-match value meaning "leave this account's rows out". */
 export const SKIP = 'skip';
 
