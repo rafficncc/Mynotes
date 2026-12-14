@@ -65,7 +65,7 @@ export function takeFreeUse(kind: UseKind): boolean {
   if (settings.premium) return true;
   const now = new Date();
   if (usesLeft(settings.usage, kind, now) <= 0) {
-    ask(`You've used your ${FREE_MONTHLY} free ${kind === 'scans' ? 'bill scans' : 'voice entries'} this month`, 'Get Premium for unlimited use, or add this one by hand. Free uses come back next month.', [
+    ask(`You've used your ${FREE_MONTHLY} free ${kind === 'scans' ? 'bill scans' : 'voice entries'} this month`, kind === 'voice' ? 'Get Premium for unlimited voice, or type it instead – typing is always free. Free uses come back next month.' : 'Get Premium for unlimited use, or add this one by hand. Free uses come back next month.', [
       { text: 'Not now', style: 'cancel' },
       { text: 'See Premium', onPress: () => router.push('/premium') },
     ]);
@@ -103,7 +103,7 @@ export function FreeUsesLeft({ kind }: { kind: UseKind }) {
   const left = usesLeft(settings.usage, kind, new Date());
   return (
     <Text style={[styles.hint, { textAlign: 'center', color: left ? colors.muted : colors.danger }]}>
-      <Icon name="diamond-outline" size={12} color={colors.accent} /> {left} of {FREE_MONTHLY} free {kind === 'scans' ? 'scans' : 'voice entries'} left this month
+      <Icon name="diamond-outline" size={12} color={colors.accent} /> {left} of {FREE_MONTHLY} free {kind === 'scans' ? 'scans' : 'voice entries'} left this month{kind === 'voice' ? ' · typing is free' : ''}
     </Text>
   );
 }

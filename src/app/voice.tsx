@@ -46,6 +46,7 @@ export default function Voice() {
   const scroll = useRef<ComponentRef<typeof ScrollView>>(null);
   const nextId = useRef(0);
   const heard = useRef('');
+  const viaMic = useRef(false);
   const [check, setCheck] = useState(false);
   const view = viewCode(all.settings);
 
@@ -70,9 +71,17 @@ export default function Voice() {
     return { entry, ids: txns.map((t) => s.addTransaction(t)) };
   };
 
-  const send = (raw: string) => {
+  // Only what came from the mic counts towards the free plan's monthly limit; typing is always free.
+  const send = (raw: string, spoken = viaMic.current) => {
     const said = raw.trim();
     if (!said) return;
+    viaMic.current = false;
+    const allowed = () => !spoken || takeFreeUse('voice');
+    // Out of free voice uses: the spoken text stays in the box (and still counts as spoken).
+    const keep = (x: string) => {
+      viaMic.current = true;
+      setText(x);
+    };
     setText('');
     setError('');
     setCheck(false);
@@ -104,7 +113,7 @@ export default function Voice() {
       // A whole list is one free use.
       const readable = list.items.filter((x) => entryTxns(readEntry(x, all, view), today()).length);
       if (!readable.length) reply = { kind: 'hint', text: HINTS.noAccount ?? '' };
-      else if (!takeFreeUse('voice')) return setText(said);
+      else if (!allowed()) return keep(said);
       else {
         const groups = readable.map((x) => save(x)!.ids);
         reply = { kind: 'list', groups, skipped: [...list.skipped, ...list.items.filter((x) => !readable.includes(x))] };
@@ -112,7 +121,7 @@ export default function Voice() {
     } else {
       const entry = readEntry(said, all, view);
       if (!entryTxns(entry, today()).length) reply = { kind: 'hint', text: HINTS[entry.kind] ?? '', transfer: entry.kind === 'transfer', chips: entry.kind === 'noAmount' ? [groups[0][1][0], groups[1][1][0]] : undefined };
-      else if (!takeFreeUse('voice')) return setText(said);
+      else if (!allowed()) return keep(said);
       else reply = { kind: 'saved', ...save(said)! };
     }
     setMsgs((m) => [...m, { id: nextId.current++, me: said, ...reply }]);
@@ -177,7 +186,7 @@ export default function Voice() {
   useEffect(() => {
     // Runs once on open; the reply has to be added after the first render.
     // eslint-disable-next-line react-hooks/set-state-in-effect
-    if (params.text) send(params.text);
+    if (params.text) send(params.text, true);
   }, []); // eslint-disable-line react-hooks/exhaustive-deps
 
   // The speech module is native-only (not in the browser preview or Expo Go).
@@ -195,6 +204,7 @@ export default function Voice() {
         const best = (ev.results.find((x) => /\d/.test(x.transcript)) ?? ev.results[0])?.transcript.trim() ?? '';
         const said = [heard.current, best].filter(Boolean).join(heard.current.includes('\n') ? '\n' : ' ');
         setText(said);
+        viaMic.current = true;
         // Nothing is saved until you check it and tap send.
         if (ev.isFinal) heard.current = said;
       }),
@@ -289,7 +299,10 @@ export default function Voice() {
       <View style={{ flexDirection: 'row', gap: 8, alignItems: 'center', paddingHorizontal: 12, paddingTop: 8, paddingBottom: 8 + insets.bottom, backgroundColor: colors.card, borderTopWidth: 1, borderTopColor: colors.border }}>
         <TextInput
           value={text}
-          onChangeText={setText}
+          onChangeText={(x) => {
+            if (!x) viaMic.current = false;
+            setText(x);
+          }}
           placeholder={listening ? 'Listening…' : 'Add or ask anything…'}
           placeholderTextColor={colors.muted}
           autoFocus={!params.listen && !params.text}
