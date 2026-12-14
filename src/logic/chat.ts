@@ -83,8 +83,21 @@ function namedAccount(text: string, accounts: Account[]): Account | undefined {
  * Reads one chat line. `view` is the currency the app is showing: entries go there unless the line
  * names an account or a currency word for the other currency ("500 rupees groceries").
  */
-export function readEntry(text: string, data: AppData, view: string): ChatEntry {
+export function readEntry(said: string, data: AppData, view: string): ChatEntry {
   const s = data.settings;
+  // "…in category Beauty" names the category; those words aren't the shop name.
+  const cat = said.match(/(?:\b(?:in|into|under|to)\s+)?(?:\bthe\s+)?\bcategor(?:y|ies)\s+((?:[\p{L}&']+\s*){1,3})/iu);
+  let saidCategory: string | undefined;
+  // "Add haircut 250": the verb asks to save it; it isn't part of the shop name.
+  let text = said.replace(/^\s*(?:please\s+)?(?:add|added|log|record|enter)\s+(?=\S)/i, '');
+  // The longest run of words after "category" that names one ("Food delivery" before "Food").
+  for (let n = 3; cat && !saidCategory && n > 0; n--) {
+    const words = cat[1].trim().split(/\s+/).slice(0, n);
+    if (words.length < n) continue;
+    const name = words.join(' ');
+    saidCategory = data.categories.find((c) => normalize(c.name) === normalize(name))?.id ?? (n === 1 ? (categoryNamed(name, data.categories, false) ?? categoryNamed(name, data.categories, true)) : undefined);
+    if (saidCategory) text = text.replace(new RegExp(`${cat[0].slice(0, cat[0].length - cat[1].length).replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}${words.map((w) => w.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')).join('\\s+')}`, 'i'), ' ').replace(/\s+/g, ' ').trim();
+  }
   // "Shopping 900" is the Shopping category, not a "Shopping Card" account, unless it says "from/via/card".
   const plainText = ` ${normalize(text.replace(/[^\p{L}\p{N}\s]/gu, ' '))} `;
   const cue = /\b(from|via|using|by|card|account|wallet)\b/i.test(text);
@@ -153,8 +166,11 @@ export function readEntry(text: string, data: AppData, view: string): ChatEntry 
   }
   if (!amount) return { kind: 'noAmount' };
   if (!accountId) return { kind: 'noAccount' };
-  const named = categoryNamed(e.merchant ?? '', data.categories, e.type === 'income');
-  return { kind: 'txn', type: e.type, amount, accountId, categoryId: named ?? e.categoryId ?? (e.type === 'income' ? 'other_income' : 'other'), merchant: e.merchant };
+  // Bits of the account name heard apart ("Emirates N BD") are not the shop either.
+  const accWords = normalize(live.find((a) => a.id === accountId)?.name ?? '').replace(/\s+/g, '');
+  const merchant = e.merchant?.split(' ').filter((w) => !(w.length <= 3 && accWords.includes(normalize(w)))).join(' ') || undefined;
+  const named = categoryNamed(merchant ?? '', data.categories, e.type === 'income');
+  return { kind: 'txn', type: e.type, amount, accountId, categoryId: saidCategory ?? named ?? e.categoryId ?? (e.type === 'income' ? 'other_income' : 'other'), merchant };
 }
 
 /** The transactions to save for an entry (a split is your share plus one entry per person). */
@@ -301,6 +317,8 @@ function wordsValue(words: string[]): number | null {
  */
 export function spokenNumbers(text: string): string {
   let t = text.replace(/\b(\d{1,2}):([1-9]0)\b/g, '$1$2').replace(/\b(\d+(?:\.\d+)?) and a half\s*(k|thousand|lakh|lac)\b/gi, (_, n: string, u: string) => `${+n + 0.5}${u}`);
+  // "250" heard as "25 0": a lone 0 is the end of the number before it.
+  t = t.replace(/\b(\d+) 0\b(?![.,]\d)/g, '$10');
   // "Petrol 2 50" when that is all the numbers there are.
   if ((t.match(/\d+/g) ?? []).length === 2) t = t.replace(/\b([1-9]|1\d) ([1-9]0)\b/, '$1$2');
   if (/\d/.test(t)) return t;

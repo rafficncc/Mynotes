@@ -120,6 +120,19 @@ describe('lists, dates and categories by name', () => {
   });
 });
 
+describe('spoken entries', () => {
+  it('reads "category X" and ignores bits of the account name', () => {
+    const d = data();
+    d.categories = [...d.categories, { id: 'beauty', name: 'Beauty', icon: 'x', color: '#000', kind: 'want' } as never];
+    d.accounts = [acc('cash', 'Cash', 'cash'), acc('nbd', 'Emirates NBD', 'bank')] as never;
+    for (const x of ['Haircut 250 into the category Beauty in Emirates NBD', 'Haircut 25 0 category beauty in Emirates N BD', 'Haircut 250 category beauty Emirates NBD']) {
+      expect(read(spokenNumbers(x), d)).toMatchObject({ kind: 'txn', amount: 250, accountId: 'nbd', categoryId: 'beauty', merchant: 'Haircut' });
+    }
+    expect(read('Add haircut 250 category beauty Emirates NBD', d)).toMatchObject({ amount: 250, accountId: 'nbd', categoryId: 'beauty', merchant: 'Haircut' });
+    expect(read('Lunch 40 category dining from cash', d)).toMatchObject({ amount: 40, accountId: 'cash', categoryId: 'dining', merchant: 'Lunch' });
+  });
+});
+
 describe('splitDate', () => {
   // 14 Dec 2026 is a Monday.
   const on = (x: string) => splitDate(x, '2026-12-14');
