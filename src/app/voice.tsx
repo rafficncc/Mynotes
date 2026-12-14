@@ -49,6 +49,8 @@ export default function Voice() {
   const scroll = useRef<ComponentRef<typeof ScrollView>>(null);
   const nextId = useRef(0);
   const heard = useRef('');
+  // True from send until the mic is started again: late results must not refill the box.
+  const sent = useRef(false);
   const viaMic = useRef(false);
   const [check, setCheck] = useState(false);
   const view = viewCode(all.settings);
@@ -86,6 +88,11 @@ export default function Voice() {
     // "Petrol two fifty" is read as "Petrol 250"; the bubble shows what was said.
     const plain = spokenNumbers(said);
     viaMic.current = false;
+    // Sending ends listening (it keeps going on newer phones until stopped).
+    if (listening) speech?.ExpoSpeechRecognitionModule.abort();
+    sent.current = true;
+    heard.current = '';
+    setListening(false);
     const allowed = () => !spoken || takeFreeUse('voice');
     // Out of free voice uses: the spoken text stays in the box (and still counts as spoken).
     const keep = (x: string) => {
@@ -215,6 +222,7 @@ export default function Voice() {
     if (!perm.granted) return setError('Allow microphone access for FamilyFin in your phone settings.');
     setText('');
     heard.current = '';
+    sent.current = false;
     setListening(true);
     const st = useStore.getState();
     m.start({
@@ -252,6 +260,7 @@ export default function Voice() {
     const m = speech.ExpoSpeechRecognitionModule;
     const subs = [
       m.addListener('result', (ev) => {
+        if (sent.current) return;
         // Prefer a hearing with an amount in it ("fuel 300" over "fuel three hundred" misheard).
         const best = (ev.results.find((x) => /\d/.test(x.transcript)) ?? ev.results[0])?.transcript.trim() ?? '';
         const said = [heard.current, best].filter(Boolean).join(heard.current.includes('\n') ? '\n' : ' ');
