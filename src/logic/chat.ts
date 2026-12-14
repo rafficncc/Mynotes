@@ -11,11 +11,33 @@ import { parseSpoken } from './voice';
 export type NewTxn = Omit<Transaction, 'id' | 'createdAt'>;
 
 /** What one chat line means. Questions are handled separately (see ask.ts). */
+/** A category or account named in the line that you don't have yet ("in Camping", "from Mashreq bank"). */
+export interface NewName {
+  name: string;
+  /** The words as typed, so a pick can replace them. */
+  phrase: string;
+  card?: boolean;
+}
+
+// Words that end a name ("from Mashreq bank for…") or aren't one ("in cash", "in rupees").
+const NAME_STOP = /^(?:from|via|using|by|with|for|on|at|to|and|in|into|today|yesterday|cash|card|bank|account|wallet|credit|debit|upi|gpay|category|rupees?|dirhams?|aed|inr|total|full|my|the|a)$/i;
+
+/** The words after `at` up to one that ends a name (at most 3). */
+function nameAfter(rest: string): string {
+  const out: string[] = [];
+  for (const w of rest.trim().split(/\s+/)) {
+    if (!/^[\p{L}&'-]+$/u.test(w) || NAME_STOP.test(w) || out.length === 3) break;
+    out.push(w);
+  }
+  return out.join(' ');
+}
+const titleCase = (x: string) => x.replace(/\b\p{L}/gu, (c) => c.toUpperCase());
+
 export type ChatEntry =
-  | { kind: 'txn'; type: TxnType; amount: number; accountId: string; accountSaid?: boolean; categoryId?: string; merchant?: string }
-  | { kind: 'split'; total: number; people: string[]; accountId: string; accountSaid?: boolean; categoryId?: string; merchant: string }
+  | { kind: 'txn'; type: TxnType; amount: number; accountId: string; accountSaid?: boolean; newCategory?: NewName; newAccount?: NewName; categoryId?: string; merchant?: string }
+  | { kind: 'split'; total: number; people: string[]; accountId: string; accountSaid?: boolean; newAccount?: NewName; categoryId?: string; merchant: string }
   | { kind: 'lend'; dir: 'lent' | 'borrowed' | 'paidMe' | 'iPaid'; person: string; amount: number; accountId: string; accountSaid?: boolean }
-  | { kind: 'remit'; amount: number; accountId: string; accountSaid?: boolean }
+  | { kind: 'remit'; amount: number; accountId: string; accountSaid?: boolean; newAccount?: NewName }
   | { kind: 'move'; amount: number; accountId: string; toAccountId: string }
   | { kind: 'transfer' }
   | { kind: 'noAmount' }
@@ -109,6 +131,33 @@ export function readEntry(said: string, data: AppData, view: string): ChatEntry 
     }
     if (saidCategory) break;
   }
+  const known = personBalances(data.transactions).map((p) => p.person);
+  const isPerson = (x: string) => known.some((p) => normalize(p).split(' ')[0] === normalize(x).split(' ')[0]);
+  // "…in Camping" with no such category: ask to create it (the words aren't the shop name either).
+  let newCategory: NewName | undefined;
+  const catWord = saidCategory ? null : text.match(/\b(category|into|under|in)\s+(?:the\s+)?(?=\p{L})/iu);
+  if (catWord) {
+    const name = nameAfter(text.slice(catWord.index! + catWord[0].length));
+    const taken = !name || isPerson(name) || accountNames.some((a) => a.split(' ').includes(normalize(name).split(' ')[0]));
+    if (!taken) {
+      const phrase = text.slice(catWord.index!).match(new RegExp(`^${esc(catWord[0])}${name.split(' ').map(esc).join('\\s+')}(?:\\s+category)?`, 'i'))![0];
+      newCategory = { name: titleCase(name), phrase };
+      text = text.replace(phrase, ' ').replace(/\s+/g, ' ').trim();
+    }
+  }
+  // "from Mashreq bank" with no such account: ask to add it, instead of using your own bank.
+  let newAccount: NewName | undefined;
+  const accWord = /\b(lent|lend|borrow|borrowed|back|got|received|salary|income|earned|credited|refund|moved?|transfer\w*|shift\w*)\b/i.test(text) ? null : text.match(/\b(?:from|via|using)\s+(?:my\s+|the\s+)?(?=\p{L})/iu);
+  if (accWord) {
+    const name = nameAfter(text.slice(accWord.index! + accWord[0].length));
+    const words = normalize(name).split(' ').filter((w) => w.length > 2);
+    const have = data.accounts.some((a) => !a.archived && normalize(a.name).split(' ').some((w) => words.includes(w)));
+    if (name && words.length && !have && !isPerson(name)) {
+      const phrase = text.slice(accWord.index!).match(new RegExp(`^${esc(accWord[0])}${name.split(' ').map(esc).join('\\s+')}(?:\\s+(?:credit card|debit card|bank|card|account|wallet))?`, 'i'))![0];
+      newAccount = { name: titleCase(name), phrase, card: /card/i.test(phrase) };
+      text = text.replace(phrase, ' ').replace(/\s+/g, ' ').trim();
+    }
+  }
   // "Shopping 900" is the Shopping category, not a "Shopping Card" account, unless it says "from/via/card".
   const plainText = ` ${normalize(text.replace(/[^\p{L}\p{N}\s]/gu, ' '))} `;
   const cue = /\b(from|via|using|by|card|account|wallet)\b/i.test(text);
@@ -124,8 +173,7 @@ export function readEntry(said: string, data: AppData, view: string): ChatEntry 
   const e = parseSpoken(text, pool, data.transactions);
   const accountId = e.accountId ?? defaultPayAccount(pool);
   // Named in the line (or the only account you have): the chat asks for one otherwise.
-  const accountSaid = !!byName || !!e.accountId || live.length === 1;
-  const known = personBalances(data.transactions).map((p) => p.person);
+  const accountSaid = !newAccount && (!!byName || !!e.accountId || live.length === 1);
   const amount = e.amount;
   const t = text.toLowerCase();
 
@@ -160,13 +208,13 @@ export function readEntry(said: string, data: AppData, view: string): ChatEntry 
       if (!accountId) return { kind: 'noAccount' };
       // What it was for: everything but the word "split" and the names ("Split dinner 2400 with…" works too)
       const before = parseSpoken(text.replace(/\b(split|shared?)\b/gi, ' ').split(/\bwith\s+/i)[0], pool, data.transactions);
-      return { kind: 'split', total: amount, people, accountId, accountSaid, categoryId: before.categoryId ?? 'other', merchant: before.merchant ?? 'Shared bill' };
+      return { kind: 'split', total: amount, people, accountId, accountSaid, newAccount, categoryId: before.categoryId ?? 'other', merchant: before.merchant ?? 'Shared bill' };
     }
   }
 
   if (/\b(sent|send|transferred)\b.*\bhome\b|\bremit/.test(t)) {
     if (!amount) return { kind: 'noAmount' };
-    return accountId ? { kind: 'remit', amount, accountId, accountSaid } : { kind: 'noAccount' };
+    return accountId ? { kind: 'remit', amount, accountId, accountSaid, newAccount } : { kind: 'noAccount' };
   }
   if (/\b(transfer|transferred|move|moved|shift|shifted)\b/.test(t) && /\bto\b/.test(t)) {
     // "Moved 2000 from NBD to Cash": both sides must be your own accounts in the same currency.
@@ -185,7 +233,7 @@ export function readEntry(said: string, data: AppData, view: string): ChatEntry 
   const named = categoryNamed(merchant ?? '', data.categories, e.type === 'income');
   // A shop you've used before keeps the category you gave it ("School fees" → Education, not "…Govt fees").
   const before = merchant ? data.transactions.find((t) => t.type === e.type && t.merchant && normalize(t.merchant) === normalize(merchant))?.categoryId : undefined;
-  return { kind: 'txn', type: e.type, amount, accountId, accountSaid, categoryId: saidCategory ?? before ?? named ?? e.categoryId ?? (e.type === 'income' ? 'other_income' : 'other'), merchant };
+  return { kind: 'txn', type: e.type, amount, accountId, accountSaid, newCategory, newAccount, categoryId: saidCategory ?? before ?? named ?? e.categoryId ?? (e.type === 'income' ? 'other_income' : 'other'), merchant };
 }
 
 /** The transactions to save for an entry (a split is your share plus one entry per person). */

@@ -1,6 +1,6 @@
 import { isQuestion } from './ask';
 import { ACCOUNT_TYPE_LABEL } from './balances';
-import { type ChatEntry, currencyIn, listLines, readCommand, readEdit, readEntry, splitDate, spokenCurrency, spokenNumbers } from './chat';
+import { type ChatEntry, currencyIn, type NewName, listLines, readCommand, readEdit, readEntry, splitDate, spokenCurrency, spokenNumbers } from './chat';
 import { curOf, twoCurrency } from './currencyView';
 import { formatDate } from './dates';
 import { personBalances } from './money2';
@@ -169,6 +169,9 @@ export interface Heard {
   accountId?: string;
   /** The currency it will be saved in (the account's, or the one said: "500 rupees"). */
   currency: string;
+  /** Named but not on file yet ("in Camping", "from Mashreq bank"). */
+  newCategory?: string;
+  newAccount?: string;
   date: string;
   /** "Haircut 250 in Personal care from Adib": reads back as the same entry; null when it wouldn't. */
   short: string | null;
@@ -190,8 +193,9 @@ export function heardEntry(text: string, data: AppData, todayISO: string, view: 
   const live = data.accounts.filter((a) => !a.archived && a.type !== 'people');
   const accountId = e.accountSaid ? e.accountId : undefined;
   const currency = curOf(live.find((a) => a.id === e.accountId), data.settings);
-  const heard: Heard = { amount: noAmount ? undefined : e.amount, merchant: e.merchant, categoryId: e.categoryId, accountId, currency, date, short: null };
-  if (noAmount) return heard;
+  const heard: Heard = { amount: noAmount ? undefined : e.amount, merchant: e.merchant, categoryId: e.categoryId, accountId, currency, newCategory: e.newCategory?.name, newAccount: e.newAccount?.name, date, short: null };
+  // A new name would be lost in the short form: keep what was said.
+  if (noAmount || e.newCategory || e.newAccount) return heard;
 
   const cat = data.categories.find((c) => c.id === e.categoryId);
   const acc = live.find((a) => a.id === accountId);
@@ -218,6 +222,11 @@ export interface AccountAsk {
   lastId?: string;
   /** A list ("Grocery 250, Fuel 300"): one account for every line. */
   items?: string[];
+  /** False when only a new category is in question (the account was named). */
+  needAccount: boolean;
+  /** Named but not on file: offer to add it. */
+  newAccount?: NewName;
+  newCategory?: NewName & { suggestedId: string };
 }
 
 const MOVES: ChatEntry['kind'][] = ['txn', 'split', 'lend', 'remit'];
@@ -232,10 +241,12 @@ export function accountAsk(text: string, data: AppData, view: string, todayISO: 
   const list = listLines(t.includes('\n') ? t : splitDate(t, todayISO).text);
   if (list) {
     const ask = list.items.some((x) => unsaid(readEntry(splitDate(x, todayISO).text, data, view)));
-    return ask ? { currency, items: list.items } : null;
+    return ask ? { currency, items: list.items, needAccount: true } : null;
   }
   const e = readEntry(splitDate(t, todayISO).text, data, view);
-  if (!unsaid(e)) return null;
+  const newAccount = 'newAccount' in e ? e.newAccount : undefined;
+  const newCategory = e.kind === 'txn' && e.newCategory ? { ...e.newCategory, suggestedId: e.categoryId ?? 'other' } : undefined;
+  if (!unsaid(e) && !newCategory) return null;
   const shop = 'merchant' in e && e.merchant ? normalize(e.merchant) : '';
   const live = (id: string) => data.accounts.some((a) => a.id === id && !a.archived && (!currency || curOf(a, s) === currency));
   const last = shop
@@ -243,5 +254,5 @@ export function accountAsk(text: string, data: AppData, view: string, todayISO: 
         .filter((x) => x.merchant && normalize(x.merchant) === shop && x.type !== 'transfer' && live(x.accountId))
         .sort((a, b) => b.date.localeCompare(a.date))[0]?.accountId
     : undefined;
-  return { currency, lastId: last };
+  return { currency, lastId: last, needAccount: unsaid(e), newAccount, newCategory };
 }

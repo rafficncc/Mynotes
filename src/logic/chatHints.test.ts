@@ -119,3 +119,15 @@ describe('accountAsk', () => {
     expect(accountAsk('Groceries 500', one, 'AED', '2026-12-14')).toBeNull();
   });
 });
+
+describe('names you don\'t have yet in the chat', () => {
+  it('asks to create a category, or pick one, even with the account named', () => {
+    expect(accountAsk('Lunch 40 in Camping from Cash', data, 'AED', '2026-12-14')).toMatchObject({ needAccount: false, newCategory: { name: 'Camping', suggestedId: 'dining' } });
+  });
+  it('asks to add an account it does not know', () => {
+    expect(accountAsk('groceries 200 from Mashreq bank', data, 'AED', '2026-12-14')).toMatchObject({ needAccount: true, newAccount: { name: 'Mashreq', phrase: 'from Mashreq bank' } });
+  });
+  it('keeps the long form when a name is new', () => {
+    expect(heardEntry('um so I spent like 40 on lunch today please put it in Camping from Cash', data, '2026-12-14', 'AED')).toMatchObject({ newCategory: 'Camping', short: null });
+  });
+});

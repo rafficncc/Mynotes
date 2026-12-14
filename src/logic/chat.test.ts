@@ -237,3 +237,20 @@ describe('accounts named like income', () => {
     expect(read('Got salary 45000', d)).toMatchObject({ kind: 'txn', type: 'income' });
   });
 });
+
+describe('names you don\'t have yet', () => {
+  it('a category: asks, and keeps it out of the shop name', () => {
+    expect(read('Lunch 40 in Camping from Cash')).toMatchObject({ merchant: 'Lunch', accountId: 'cash', newCategory: { name: 'Camping', phrase: 'in Camping' } });
+    expect(read('Tent 300 category camping cash')).toMatchObject({ merchant: 'Tent', newCategory: { name: 'Camping' } });
+    expect(read('Lunch 40 in Dining cash')).toMatchObject({ categoryId: 'dining', newCategory: undefined });
+    expect(read('Lunch 40 in cash')).toMatchObject({ newCategory: undefined });
+    expect(read('Groceries 300 in Emirates NBD')).toMatchObject({ accountId: 'nbd', newCategory: undefined });
+  });
+  it('an account: asks instead of using your own bank', () => {
+    expect(read('groceries 200 from Mashreq bank')).toMatchObject({ merchant: 'Groceries', accountSaid: false, newAccount: { name: 'Mashreq', phrase: 'from Mashreq bank' } });
+    expect(read('Lunch 40 from HSBC card')).toMatchObject({ newAccount: { name: 'HSBC', card: true } });
+    expect(read('Lunch 40 from Emirates NBD')).toMatchObject({ accountSaid: true, newAccount: undefined });
+    expect(read('Lunch 40 from my bank')).toMatchObject({ newAccount: undefined });
+    expect(read('Borrowed 500 from Ravi')).toMatchObject({ kind: 'lend' });
+  });
+});

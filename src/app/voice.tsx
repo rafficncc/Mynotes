@@ -483,13 +483,19 @@ function Assist({ text, onFill }: { text: string; onFill: (x: string) => void })
   }
   // No account named: ask for one (its currency decides the entry's). Last time's account for this shop first, then the most used.
   const ask = useMemo(() => accountAsk(text, all, view, day), [text, all, view, day]);
-  const askAccount = ask ? [...usedAccounts(all)].filter((a) => !ask.currency || curOf(a, s) === ask.currency).sort((a, b) => Number(b.id === ask.lastId) - Number(a.id === ask.lastId)).slice(0, 3) : [];
-  const pick = (name: string) => (ask?.items ? `from ${name}\n${ask.items.join('\n')}` : `${text.trim()} from ${name}`);
+  const askAccount = ask?.needAccount ? [...usedAccounts(all)].filter((a) => !ask.currency || curOf(a, s) === ask.currency).sort((a, b) => Number(b.id === ask.lastId) - Number(a.id === ask.lastId)).slice(0, 3) : [];
+  // Puts a pick where the unknown words were ("from Mashreq bank" → "from Emirates NBD").
+  const swap = (phrase: string, to: string) => text.replace(new RegExp(phrase.replace(/[.*+?^${}()|[\]\\]/g, '\\$&'), 'i'), to);
+  const pick = (name: string) => (ask?.items ? `from ${name}\n${ask.items.join('\n')}` : ask?.newAccount ? swap(ask.newAccount.phrase, `from ${name}`) : `${text.trim()} from ${name}`);
+  const newCat = ask?.newCategory;
+  const suggested = newCat && all.categories.find((c) => c.id === newCat.suggestedId && !c.id.startsWith('other'));
   const next = askAccount.length ? hints.next.filter((x) => !x.label.startsWith('from ')) : hints.next;
-  if (askAccount.length && card?.good) card = null;
-  if (!hints.sections.length && !next.length && !card && !askAccount.length) return null;
+  if ((askAccount.length || newCat) && card?.good) card = null;
+  if (!hints.sections.length && !next.length && !card && !askAccount.length && !newCat) return null;
   const pending = preview && 'entry' in preview ? preview.entry : undefined;
-  const summary = ask?.items ? `${ask.items.length} entries · one account for all` : pending && 'amount' in pending ? [pending.kind === 'txn' ? (pending.merchant ?? '') : pending.kind === 'lend' ? pending.person : '', String(pending.amount)].filter(Boolean).join(' · ') : pending?.kind === 'split' ? `${pending.merchant} · ${pending.total}` : '';
+  const summary0 = ask?.items ? `${ask.items.length} entries · one account for all` : pending && 'amount' in pending ? [pending.kind === 'txn' ? (pending.merchant ?? '') : pending.kind === 'lend' ? pending.person : '', String(pending.amount)].filter(Boolean).join(' · ') : pending?.kind === 'split' ? `${pending.merchant} · ${pending.total}` : '';
+  const summary = pending && 'accountSaid' in pending && pending.accountSaid && !ask?.needAccount ? `${summary0} · ${accName(pending.accountId)}` : summary0;
+  const chip = (strong: boolean) => ({ backgroundColor: strong ? colors.primary : colors.card, borderWidth: 1, borderColor: strong ? colors.primary : colors.border, borderRadius: 15, paddingHorizontal: 11, paddingVertical: 6 });
 
   return (
     <View style={{ paddingHorizontal: 12, paddingBottom: 8, gap: 8, maxWidth: 760, width: '100%', alignSelf: 'center' }}>
@@ -517,11 +523,39 @@ function Assist({ text, onFill }: { text: string; onFill: (x: string) => void })
           ))}
         </ScrollView>
       ) : null}
-      {askAccount.length ? (
+      {newCat ? (
         <View style={{ borderRadius: 12, padding: 9, gap: 6, borderWidth: 1, backgroundColor: colors.warningSoft, borderColor: `${colors.warning}66` }}>
-          <Text style={{ fontSize: 10.5, fontWeight: '800', letterSpacing: 0.6, color: colors.warning }}>NOT READY · WHICH ACCOUNT?</Text>
+          <Text style={{ fontSize: 10.5, fontWeight: '800', letterSpacing: 0.6, color: colors.warning }}>NOT READY · NO CATEGORY “{newCat.name.toUpperCase()}”</Text>
           {summary ? <Text style={{ color: colors.text, fontSize: 13.5 }}>{summary}</Text> : null}
           <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 6 }}>
+            <Pressable
+              onPress={() => useStore.getState().addCategory({ name: newCat.name, icon: 'pricetag-outline', color: '#6D4C41', kind: pending?.kind === 'txn' && pending.type === 'income' ? 'income' : 'want' })}
+              accessibilityRole="button"
+              style={chip(true)}
+            >
+              <Text style={{ color: '#fff', fontSize: 13, fontWeight: '700' }}>+ Create “{newCat.name}”</Text>
+            </Pressable>
+            {suggested ? (
+              <Pressable onPress={() => onFill(swap(newCat.phrase, `in ${suggested.name}`))} accessibilityRole="button" style={chip(false)}>
+                <Text style={{ color: colors.primary, fontSize: 13 }}>{suggested.name} · suggested</Text>
+              </Pressable>
+            ) : null}
+            <Pressable onPress={() => onFill(swap(newCat.phrase, 'in Other'))} accessibilityRole="button" style={chip(false)}>
+              <Text style={{ color: colors.primary, fontSize: 13 }}>Other</Text>
+            </Pressable>
+          </View>
+        </View>
+      ) : null}
+      {askAccount.length ? (
+        <View style={{ borderRadius: 12, padding: 9, gap: 6, borderWidth: 1, backgroundColor: colors.warningSoft, borderColor: `${colors.warning}66` }}>
+          <Text style={{ fontSize: 10.5, fontWeight: '800', letterSpacing: 0.6, color: colors.warning }}>{ask?.newAccount ? `NOT READY · NO ACCOUNT “${ask.newAccount.name.toUpperCase()}”` : 'NOT READY · WHICH ACCOUNT?'}</Text>
+          {summary && !newCat ? <Text style={{ color: colors.text, fontSize: 13.5 }}>{summary}</Text> : null}
+          <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 6 }}>
+            {ask?.newAccount ? (
+              <Pressable onPress={() => router.push({ pathname: '/account-form', params: { type: ask.newAccount!.card ? 'credit_card' : 'bank', name: ask.newAccount!.name } })} accessibilityRole="button" style={chip(true)}>
+                <Text style={{ color: '#fff', fontSize: 13, fontWeight: '700' }}>+ Add {ask.newAccount.name} account</Text>
+              </Pressable>
+            ) : null}
             {askAccount.map((a) => {
               const last = a.id === ask?.lastId;
               return (
@@ -580,8 +614,8 @@ function HeardCard({ text }: { text: string }) {
   const rows: [string, string | undefined, string][] = [
     ['Amount', h.amount ? fmtIn(h.amount, h.currency, s.hideAmounts, s.currency, s.currencyCode, s.locale) : undefined, 'say the amount'],
     ['For', h.merchant, 'say what it was for'],
-    ['Category', cat?.name, 'say the category'],
-    ['From', acc?.name, 'say the account (needed)'],
+    ['Category', h.newCategory ? undefined : cat?.name, h.newCategory ? `“${h.newCategory}” is new` : 'say the category'],
+    ['From', acc?.name, h.newAccount ? `“${h.newAccount}” is new` : 'say the account (needed)'],
     ['When', dayLabel(h.date), ''],
   ];
   return (
