@@ -1,7 +1,7 @@
 import { FreeUsesLeft, takeFreeUse } from '../components/PremiumGate';
 import { getLocales } from 'expo-localization';
 import { router, Stack, useLocalSearchParams } from 'expo-router';
-import { type ComponentRef, useEffect, useRef, useState } from 'react';
+import { type ComponentRef, useEffect, useMemo, useRef, useState } from 'react';
 import { Platform, ScrollView, Text, TextInput, View } from 'react-native';
 import { useReanimatedKeyboardAnimation } from 'react-native-keyboard-controller';
 import Animated, { useAnimatedStyle } from 'react-native-reanimated';
@@ -11,6 +11,7 @@ import { Pressable } from '../components/Tap';
 import { Icon, styles } from '../components/ui';
 import { type Answer, answerQuestion, isQuestion } from '../logic/ask';
 import { categoryNamed, type ChatCommand, type ChatEdit, type ChatEntry, entryTxns, listLines, perMonth, readCommand, readEdit, readEntry, smallTalk, splitDate, spokenCurrency, spokenNumbers, usualEntries } from '../logic/chat';
+import { chatHints, chatPreview } from '../logic/chatHints';
 import { curOf, twoCurrency, viewCode } from '../logic/currencyView';
 import { formatDate, today } from '../logic/dates';
 import { personBalances } from '../logic/money2';
@@ -302,7 +303,7 @@ export default function Voice() {
       />
       <ScrollView ref={scroll} style={{ flex: 1 }} contentContainerStyle={{ padding: 14, gap: 10, maxWidth: 760, width: '100%', alignSelf: 'center' }} onContentSizeChange={() => scroll.current?.scrollToEnd({ animated: true })} onLayout={() => scroll.current?.scrollToEnd({ animated: false })} keyboardShouldPersistTaps="handled">
         <FreeUsesLeft kind="voice" />
-        {!msgs.length ? (
+        {!msgs.length && !text.trim() ? (
           <View style={{ gap: 6, paddingTop: 4 }}>
             <Text style={[styles.itemSub, { textAlign: 'center' }]}>Type or speak like a message.{'\n'}Tap an example to try it.</Text>
             {groups.map(([title, items]) => (
@@ -356,6 +357,7 @@ export default function Voice() {
           <Text style={{ alignSelf: 'center', backgroundColor: colors.primarySoft, color: colors.primary, fontWeight: '700', fontSize: 12.5, paddingHorizontal: 12, paddingVertical: 5, borderRadius: 12, overflow: 'hidden' }}>{saved} saved</Text>
         ) : null}
       </ScrollView>
+      {!listening && text.trim() ? <Assist text={text} onFill={setText} /> : null}
       {error ? <Text style={{ color: colors.danger, textAlign: 'center', paddingHorizontal: 16 }}>{error}</Text> : null}
       {listening ? <Text style={[styles.itemSub, { textAlign: 'center', paddingTop: 6 }]}>Listening… tap the red button when you finish.</Text> : check && text ? <Text style={[styles.itemSub, { textAlign: 'center', paddingTop: 6 }]}>Check it, then tap the arrow to save.</Text> : null}
       <View style={{ flexDirection: 'row', gap: 8, alignItems: 'center', paddingHorizontal: 12, paddingTop: 8, paddingBottom: 8 + insets.bottom, backgroundColor: colors.card, borderTopWidth: 1, borderTopColor: colors.border }}>
@@ -394,6 +396,84 @@ function KeyboardSpace({ bottomInset }: { bottomInset: number }) {
   // The bar already pads for the navigation bar, which the keyboard covers.
   const style = useAnimatedStyle(() => ({ height: Math.max(-height.value - bottomInset, 0) }));
   return <Animated.View style={[style, { backgroundColor: colors.card }]} />;
+}
+
+/** While typing: your past entries, the right word after "from" / "category", sentence shapes, and a preview. */
+function Assist({ text, onFill }: { text: string; onFill: (x: string) => void }) {
+  const all = useAllData();
+  const view = viewCode(all.settings);
+  const day = today();
+  const hints = useMemo(() => chatHints(text, all, view, day), [text, all, view, day]);
+  const preview = useMemo(() => chatPreview(text, all, view, day), [text, all, view, day]);
+  const s = all.settings;
+  const accName = (id?: string) => all.accounts.find((a) => a.id === id)?.name ?? '';
+  const fmt = (n: number, accountId?: string) => fmtIn(n, curOf(all.accounts.find((a) => a.id === accountId), s), s.hideAmounts, s.currency, s.currencyCode, s.locale);
+
+  let card: { good: boolean; icon: string; tint: string; title: string; amount?: string; sub?: string } | null = null;
+  if (preview && !preview.ok && !(preview.soft && hints.sections.length)) card = { good: false, icon: 'alert-circle-outline', tint: colors.warning, title: preview.text };
+  else if (preview && 'count' in preview) card = { good: true, icon: 'list-outline', tint: colors.success, title: `${preview.count} entries, one per line` };
+  else if (preview && 'entry' in preview) {
+    const e = preview.entry;
+    const when = dayLabel(preview.date);
+    if (e.kind === 'txn') {
+      const cat = all.categories.find((c) => c.id === e.categoryId);
+      const shop = e.merchant && !normalize(cat?.name ?? '').includes(normalize(e.merchant)) ? ` · ${e.merchant}` : '';
+      card = { good: true, icon: cat?.icon ?? 'pricetag-outline', tint: cat?.color ?? colors.primary, title: `${cat?.name ?? 'Other'}${shop}`, amount: `${e.type === 'income' ? '+' : '−'}${fmt(e.amount, e.accountId)}`, sub: `${accName(e.accountId)} · ${when}` };
+    } else if (e.kind === 'remit') card = { good: true, icon: 'home-outline', tint: colors.primary, title: 'Money sent home', amount: fmt(e.amount, e.accountId), sub: `${accName(e.accountId)} · ${when}` };
+    else if (e.kind === 'split') card = { good: true, icon: 'people-outline', tint: colors.primary, title: `Split with ${e.people.join(', ')}`, amount: fmt(e.total, e.accountId), sub: `${accName(e.accountId)} · ${when}` };
+    else if (e.kind === 'lend') card = { good: true, icon: 'people-outline', tint: colors.primary, title: entryTxns(e, preview.date)[0]?.note ?? e.person, amount: fmt(e.amount, e.accountId), sub: `${accName(e.accountId)} · ${when}` };
+    else if (e.kind === 'move') card = { good: true, icon: 'swap-horizontal', tint: colors.primary, title: `${accName(e.accountId)} → ${accName(e.toAccountId)}`, amount: fmt(e.amount, e.accountId), sub: when };
+  }
+  if (!hints.sections.length && !hints.next.length && !card) return null;
+
+  return (
+    <View style={{ paddingHorizontal: 12, paddingBottom: 8, gap: 8, maxWidth: 760, width: '100%', alignSelf: 'center' }}>
+      {hints.sections.length ? (
+        <ScrollView style={{ maxHeight: 220, backgroundColor: colors.card, borderRadius: 14, borderWidth: 1, borderColor: colors.border }} keyboardShouldPersistTaps="always">
+          {hints.sections.map((sec) => (
+            <View key={sec.title}>
+              <Text style={{ fontSize: 11, fontWeight: '800', letterSpacing: 0.8, color: colors.muted, textTransform: 'uppercase', paddingHorizontal: 12, paddingTop: 9, paddingBottom: 3 }}>{sec.title}</Text>
+              {sec.items.map((x) => {
+                const cat = x.categoryId ? all.categories.find((c) => c.id === x.categoryId) : undefined;
+                const icon = cat?.icon ?? (x.accountId ? 'wallet-outline' : sec.kind === 'template' ? 'create-outline' : sec.title === 'Person' ? 'person-outline' : 'time-outline');
+                return (
+                  <Pressable key={x.fill + x.title} onPress={() => onFill(x.fill)} accessibilityRole="button" accessibilityLabel={`Use ${x.title}`} style={{ flexDirection: 'row', alignItems: 'center', gap: 10, paddingHorizontal: 12, paddingVertical: 8, borderTopWidth: 1, borderTopColor: colors.border }}>
+                    <View style={{ width: 28, height: 28, borderRadius: 8, alignItems: 'center', justifyContent: 'center', backgroundColor: `${cat?.color ?? colors.primary}22` }}>
+                      <Icon name={icon as never} size={16} color={cat?.color ?? colors.primary} />
+                    </View>
+                    <View style={{ flex: 1 }}>
+                      <Text style={{ color: colors.text, fontSize: 14 }} numberOfLines={sec.kind === 'template' ? 2 : 1}>{x.title}</Text>
+                      {x.sub ? <Text style={styles.itemSub} numberOfLines={1}>{x.sub}</Text> : null}
+                    </View>
+                  </Pressable>
+                );
+              })}
+            </View>
+          ))}
+        </ScrollView>
+      ) : null}
+      {hints.next.length ? (
+        <ScrollView horizontal keyboardShouldPersistTaps="always" showsHorizontalScrollIndicator={false} contentContainerStyle={{ gap: 6 }}>
+          {hints.next.map((x) => (
+            <Pressable key={x.label} onPress={() => onFill(x.fill)} accessibilityRole="button" style={{ backgroundColor: colors.card, borderWidth: 1, borderColor: colors.border, borderRadius: 15, paddingHorizontal: 11, paddingVertical: 6 }}>
+              <Text style={{ color: colors.primary, fontSize: 13 }}>{x.label}</Text>
+            </Pressable>
+          ))}
+        </ScrollView>
+      ) : null}
+      {card ? (
+        <View style={{ flexDirection: 'row', alignItems: 'center', gap: 10, borderRadius: 12, padding: 9, borderWidth: 1, backgroundColor: card.good ? colors.successSoft : colors.warningSoft, borderColor: card.good ? `${colors.success}55` : `${colors.warning}66` }}>
+          <Icon name={card.icon as never} size={18} color={card.tint} />
+          <View style={{ flex: 1 }}>
+            <Text style={{ fontSize: 10.5, fontWeight: '800', letterSpacing: 0.6, color: card.good ? colors.success : colors.warning }}>{card.good ? '✓ WILL SAVE' : 'NOT READY YET'}</Text>
+            <Text style={{ color: colors.text, fontSize: 13.5, fontWeight: card.good ? '700' : '400' }} numberOfLines={2}>{card.title}</Text>
+            {card.sub ? <Text style={styles.itemSub} numberOfLines={1}>{card.sub}</Text> : null}
+          </View>
+          {card.amount ? <Text style={{ fontWeight: '800', color: colors.text, fontSize: 14 }}>{card.amount}</Text> : null}
+        </View>
+      ) : null}
+    </View>
+  );
 }
 
 /** Example lines to tap; tapping sends one like a message. */

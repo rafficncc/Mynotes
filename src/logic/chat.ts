@@ -86,17 +86,27 @@ function namedAccount(text: string, accounts: Account[]): Account | undefined {
 export function readEntry(said: string, data: AppData, view: string): ChatEntry {
   const s = data.settings;
   // "…in category Beauty" names the category; those words aren't the shop name.
-  const cat = said.match(/(?:\b(?:in|into|under|to)\s+)?(?:\bthe\s+)?\bcategor(?:y|ies)\s+((?:[\p{L}&']+\s*){1,3})/iu);
-  let saidCategory: string | undefined;
   // "Add haircut 250": the verb asks to save it; it isn't part of the shop name.
   let text = said.replace(/^\s*(?:please\s+)?(?:add|added|log|record|enter)\s+(?=\S)/i, '');
-  // The longest run of words after "category" that names one ("Food delivery" before "Food").
-  for (let n = 3; cat && !saidCategory && n > 0; n--) {
-    const words = cat[1].trim().split(/\s+/).slice(0, n);
-    if (words.length < n) continue;
-    const name = words.join(' ');
-    saidCategory = data.categories.find((c) => normalize(c.name) === normalize(name))?.id ?? (n === 1 ? (categoryNamed(name, data.categories, false) ?? categoryNamed(name, data.categories, true)) : undefined);
-    if (saidCategory) text = text.replace(new RegExp(`${cat[0].slice(0, cat[0].length - cat[1].length).replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}${words.map((w) => w.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')).join('\\s+')}`, 'i'), ' ').replace(/\s+/g, ' ').trim();
+  // "…category Beauty" or "…into Fuel" names the category; those words aren't the shop name.
+  // Without the word "category", it must not be the start of an account name ("in Shopping card").
+  const esc = (x: string) => x.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+  const accountNames = data.accounts.filter((a) => !a.archived).map((a) => normalize(a.name));
+  let saidCategory: string | undefined;
+  for (const re of [/(?:\b(?:in|into|under|to|as)\s+)?(?:\bthe\s+)?\bcategor(?:y|ies)\s+((?:[\p{L}&']+\s*){1,5})/iu, /\b(?:into|in|under|as)\s+(?:the\s+)?((?:[\p{L}&']+\s*){1,5})/giu]) {
+    for (const cat of said.matchAll(new RegExp(re.source, re.flags.includes('g') ? re.flags : `${re.flags}g`))) {
+      // The longest run of words that names one ("Food delivery" before "Food").
+      for (let n = 5; !saidCategory && n > 0; n--) {
+        const words = cat[1].trim().split(/\s+/).slice(0, n);
+        if (words.length < n) continue;
+        const name = words.join(' ');
+        if (!/categor/i.test(cat[0]) && accountNames.some((a) => a.startsWith(normalize(name)))) continue;
+        saidCategory = data.categories.find((c) => normalize(c.name) === normalize(name))?.id ?? (n === 1 ? (categoryNamed(name, data.categories, false) ?? categoryNamed(name, data.categories, true)) : undefined);
+        if (saidCategory) text = text.replace(new RegExp(`${esc(cat[0].slice(0, cat[0].length - cat[1].length))}${words.map(esc).join('\\s+')}`, 'i'), ' ').replace(/\s+/g, ' ').trim();
+      }
+      if (saidCategory) break;
+    }
+    if (saidCategory) break;
   }
   // "Shopping 900" is the Shopping category, not a "Shopping Card" account, unless it says "from/via/card".
   const plainText = ` ${normalize(text.replace(/[^\p{L}\p{N}\s]/gu, ' '))} `;

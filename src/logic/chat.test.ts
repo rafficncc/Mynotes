@@ -129,6 +129,10 @@ describe('spoken entries', () => {
       expect(read(spokenNumbers(x), d)).toMatchObject({ kind: 'txn', amount: 250, accountId: 'nbd', categoryId: 'beauty', merchant: 'Haircut' });
     }
     expect(read('Add haircut 250 category beauty Emirates NBD', d)).toMatchObject({ amount: 250, accountId: 'nbd', categoryId: 'beauty', merchant: 'Haircut' });
+    d.accounts.push(acc('adib', 'Adib', 'bank') as never, acc('shop', 'Shopping Card', 'credit_card') as never);
+    expect(read('add 500 ADNOC into fuel in Adib', d)).toMatchObject({ amount: 500, accountId: 'adib', categoryId: 'transport', merchant: 'ADNOC' });
+    expect(read('Shoes 300 in Shopping card', d)).toMatchObject({ accountId: 'shop' });
+    expect(read('Lunch 40 under dining', d)).toMatchObject({ categoryId: 'dining', merchant: 'Lunch' });
     expect(read('Lunch 40 category dining from cash', d)).toMatchObject({ amount: 40, accountId: 'cash', categoryId: 'dining', merchant: 'Lunch' });
   });
 });
