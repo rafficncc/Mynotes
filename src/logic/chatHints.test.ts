@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { chatHints, chatPreview, heardEntry } from './chatHints';
+import { accountAsk, chatHints, chatPreview, heardEntry } from './chatHints';
 import { DEFAULT_CATEGORIES } from './defaults';
 import type { AppData, Transaction } from './types';
 
@@ -94,5 +94,28 @@ describe('heardEntry', () => {
   it('leaves questions and short entries alone', () => {
     expect(heard('Food spend this month?')).toBeNull();
     expect(heard('Lunch 40')?.short ?? null).toBeNull();
+  });
+});
+
+describe('accountAsk', () => {
+  const ask = (x: string) => accountAsk(x, data, 'AED', '2026-12-14');
+  it('asks for an account until one is named', () => {
+    expect(ask('Groceries 500')).toMatchObject({ lastId: undefined });
+    expect(ask('Groceries 500 cash')).toBeNull();
+    expect(ask('Groceries 500 from Emirates NBD')).toBeNull();
+    expect(ask('Lent 500 to Ravi')).not.toBeNull();
+  });
+  it('puts last time\'s account for the same shop first', () => {
+    expect(ask('petrol 90')).toMatchObject({ lastId: 'cash' });
+  });
+  it('asks once for a whole list, and not for questions or commands', () => {
+    expect(ask('Grocery 250, Fuel 300')).toMatchObject({ items: ['Grocery 250', 'Fuel 300'] });
+    expect(ask('from Cash\nGrocery 250\nFuel 300')).toBeNull();
+    expect(ask('Food spend this month?')).toBeNull();
+    expect(ask('Budget dining 800')).toBeNull();
+  });
+  it('needs nothing when you have one account', () => {
+    const one = { ...data, accounts: [acc('nbd', 'Emirates NBD', 'bank')] } as unknown as AppData;
+    expect(accountAsk('Groceries 500', one, 'AED', '2026-12-14')).toBeNull();
   });
 });

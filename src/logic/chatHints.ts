@@ -1,6 +1,6 @@
 import { isQuestion } from './ask';
 import { ACCOUNT_TYPE_LABEL } from './balances';
-import { type ChatEntry, listLines, readCommand, readEdit, readEntry, splitDate, spokenCurrency, spokenNumbers } from './chat';
+import { type ChatEntry, currencyIn, listLines, readCommand, readEdit, readEntry, splitDate, spokenCurrency, spokenNumbers } from './chat';
 import { curOf, twoCurrency } from './currencyView';
 import { formatDate } from './dates';
 import { personBalances } from './money2';
@@ -188,7 +188,7 @@ export function heardEntry(text: string, data: AppData, todayISO: string, view: 
   if (noAmount) e = read(`${d.text} 1`);
   if (e.kind !== 'txn') return null;
   const live = data.accounts.filter((a) => !a.archived && a.type !== 'people');
-  const accountId = parseSpoken(d.text, live).accountId ? e.accountId : undefined;
+  const accountId = e.accountSaid ? e.accountId : undefined;
   const currency = curOf(live.find((a) => a.id === e.accountId), data.settings);
   const heard: Heard = { amount: noAmount ? undefined : e.amount, merchant: e.merchant, categoryId: e.categoryId, accountId, currency, date, short: null };
   if (noAmount) return heard;
@@ -208,4 +208,40 @@ export function heardEntry(text: string, data: AppData, todayISO: string, view: 
     normalize(again.merchant ?? '') === normalize(e.merchant ?? '') && (back.date ?? todayISO) === date;
   heard.short = same && short.length < plain.length ? short : null;
   return heard;
+}
+
+/** The chat needs an account for an entry that moves money; the one you used last time for the same shop goes first. */
+export interface AccountAsk {
+  /** Said "500 rupees": only accounts in that currency. */
+  currency?: string;
+  /** The account you used for this shop before ("last time"). */
+  lastId?: string;
+  /** A list ("Grocery 250, Fuel 300"): one account for every line. */
+  items?: string[];
+}
+
+const MOVES: ChatEntry['kind'][] = ['txn', 'split', 'lend', 'remit'];
+const unsaid = (e: ChatEntry) => MOVES.includes(e.kind) && !('accountSaid' in e && e.accountSaid);
+
+/** Null when no account is needed (questions, commands, unreadable lines) or one was named. */
+export function accountAsk(text: string, data: AppData, view: string, todayISO: string): AccountAsk | null {
+  const t = spokenNumbers(text.trim());
+  if (!t || isQuestion(t) || readEdit(t, data, todayISO) || readCommand(t, data, view, todayISO)) return null;
+  const s = data.settings;
+  const currency = twoCurrency(s) ? currencyIn(t, [s.currencyCode, s.homeCurrency!]) : undefined;
+  const list = listLines(t.includes('\n') ? t : splitDate(t, todayISO).text);
+  if (list) {
+    const ask = list.items.some((x) => unsaid(readEntry(splitDate(x, todayISO).text, data, view)));
+    return ask ? { currency, items: list.items } : null;
+  }
+  const e = readEntry(splitDate(t, todayISO).text, data, view);
+  if (!unsaid(e)) return null;
+  const shop = 'merchant' in e && e.merchant ? normalize(e.merchant) : '';
+  const live = (id: string) => data.accounts.some((a) => a.id === id && !a.archived && (!currency || curOf(a, s) === currency));
+  const last = shop
+    ? data.transactions
+        .filter((x) => x.merchant && normalize(x.merchant) === shop && x.type !== 'transfer' && live(x.accountId))
+        .sort((a, b) => b.date.localeCompare(a.date))[0]?.accountId
+    : undefined;
+  return { currency, lastId: last };
 }

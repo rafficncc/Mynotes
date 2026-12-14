@@ -11,7 +11,7 @@ import { Pressable } from '../components/Tap';
 import { Icon, styles } from '../components/ui';
 import { type Answer, answerQuestion, isQuestion } from '../logic/ask';
 import { categoryNamed, type ChatCommand, type ChatEdit, type ChatEntry, entryTxns, listLines, perMonth, readCommand, readEdit, readEntry, smallTalk, splitDate, spokenCurrency, spokenNumbers, usualEntries } from '../logic/chat';
-import { chatHints, chatPreview, heardEntry } from '../logic/chatHints';
+import { accountAsk, chatHints, chatPreview, heardEntry } from '../logic/chatHints';
 import { curOf, twoCurrency, viewCode } from '../logic/currencyView';
 import { formatDate, today } from '../logic/dates';
 import { personBalances } from '../logic/money2';
@@ -92,6 +92,14 @@ export default function Voice() {
     if (!said) return;
     // "Petrol two fifty" is read as "Petrol 250"; the bubble shows what was said.
     const plain = spokenNumbers(said);
+    // No account yet (an example tapped, or sent while listening): it waits in the box for Which account?.
+    if (accountAsk(said, all, view, today())) {
+      if (listening) speech?.ExpoSpeechRecognitionModule.abort();
+      sent.current = true;
+      setListening(false);
+      setText(said);
+      return;
+    }
     viaMic.current = false;
     // Sending ends listening (it keeps going on newer phones until stopped).
     if (listening) speech?.ExpoSpeechRecognitionModule.abort();
@@ -299,6 +307,9 @@ export default function Voice() {
     setText(h.short);
   }, [check]); // eslint-disable-line react-hooks/exhaustive-deps
 
+  // An entry that moves money needs an account; the arrow waits for one (Which account? under the box).
+  const needAccount = useMemo(() => !listening && !!text.trim() && !!accountAsk(text, all, view, today()), [listening, text, all, view]);
+
   const undo = (id: number, ids: string[]) => {
     for (const x of ids) useStore.getState().deleteTransaction(x);
     setMsgs((m) => m.map((x) => (x.id === id ? { ...x, undone: true } : x)));
@@ -399,10 +410,10 @@ export default function Voice() {
           </Text>
         </Text>
       ) : null}
-      {!listening && text.trim() ? <Assist text={text} onFill={setText} spoken={check} /> : null}
+      {!listening && text.trim() ? <Assist text={text} onFill={setText} /> : null}
       {error ? <Text style={{ color: colors.danger, textAlign: 'center', paddingHorizontal: 16 }}>{error}</Text> : null}
       {listening && !text.trim() ? <SayItShort /> : null}
-      {listening ? <Text style={[styles.itemSub, { textAlign: 'center', paddingTop: 6 }]}>Listening… tap the red button when you finish.</Text> : check && text ? <Text style={[styles.itemSub, { textAlign: 'center', paddingTop: 6 }]}>Check it, then tap the arrow to save.</Text> : null}
+      {listening ? <Text style={[styles.itemSub, { textAlign: 'center', paddingTop: 6 }]}>Listening… tap the red button when you finish.</Text> : check && text ? <Text style={[styles.itemSub, { textAlign: 'center', paddingTop: 6 }]}>{needAccount ? 'Pick an account, then tap the arrow to save.' : 'Check it, then tap the arrow to save.'}</Text> : null}
       <View style={{ flexDirection: 'row', gap: 8, alignItems: 'center', paddingHorizontal: 12, paddingTop: 8, paddingBottom: 8 + insets.bottom, backgroundColor: colors.card, borderTopWidth: 1, borderTopColor: colors.border }}>
         <TextInput
           value={text}
@@ -424,7 +435,7 @@ export default function Voice() {
         <Pressable onPress={listen} accessibilityRole="button" accessibilityLabel={listening ? 'Stop listening' : 'Speak'} style={{ width: 44, height: 44, borderRadius: 22, alignItems: 'center', justifyContent: 'center', backgroundColor: listening ? colors.danger : colors.primarySoft }}>
           <Icon name={listening ? 'stop' : 'mic'} size={20} color={listening ? '#fff' : colors.primary} />
         </Pressable>
-        <Pressable onPress={() => send(text)} disabled={!text.trim()} accessibilityRole="button" accessibilityLabel="Send" style={{ width: 44, height: 44, borderRadius: 22, alignItems: 'center', justifyContent: 'center', backgroundColor: colors.primary, opacity: text.trim() ? 1 : 0.5 }}>
+        <Pressable onPress={() => send(text)} disabled={!text.trim() || needAccount} accessibilityRole="button" accessibilityLabel={needAccount ? 'Send – pick an account first' : 'Send'} style={{ width: 44, height: 44, borderRadius: 22, alignItems: 'center', justifyContent: 'center', backgroundColor: colors.primary, opacity: text.trim() && !needAccount ? 1 : 0.5 }}>
           <Icon name="arrow-up" size={22} color="#fff" />
         </Pressable>
       </View>
@@ -445,7 +456,7 @@ function KeyboardSpace({ bottomInset }: { bottomInset: number }) {
 }
 
 /** While typing: your past entries, the right word after "from" / "category", sentence shapes, and a preview. */
-function Assist({ text, onFill, spoken }: { text: string; onFill: (x: string) => void; spoken?: boolean }) {
+function Assist({ text, onFill }: { text: string; onFill: (x: string) => void }) {
   const all = useAllData();
   const view = viewCode(all.settings);
   const day = today();
@@ -470,12 +481,15 @@ function Assist({ text, onFill, spoken }: { text: string; onFill: (x: string) =>
     else if (e.kind === 'lend') card = { good: true, icon: 'people-outline', tint: colors.primary, title: entryTxns(e, preview.date)[0]?.note ?? e.person, amount: fmt(e.amount, e.accountId), sub: `${accName(e.accountId)} · ${when}` };
     else if (e.kind === 'move') card = { good: true, icon: 'swap-horizontal', tint: colors.primary, title: `${accName(e.accountId)} → ${accName(e.toAccountId)}`, amount: fmt(e.amount, e.accountId), sub: when };
   }
-  // After speaking with no account named: ask for it, your most used accounts first (instead of the "from …" chips).
-  const heard = useMemo(() => (spoken ? heardEntry(text, all, day, view) : null), [spoken, text, all, day, view]);
-  // Only accounts in the currency it will be saved in: "500 rupees" can't land in an AED account.
-  const askAccount = heard && heard.amount && !heard.accountId ? usedAccounts(all).filter((a) => curOf(a, s) === heard.currency).slice(0, 3) : [];
+  // No account named: ask for one (its currency decides the entry's). Last time's account for this shop first, then the most used.
+  const ask = useMemo(() => accountAsk(text, all, view, day), [text, all, view, day]);
+  const askAccount = ask ? [...usedAccounts(all)].filter((a) => !ask.currency || curOf(a, s) === ask.currency).sort((a, b) => Number(b.id === ask.lastId) - Number(a.id === ask.lastId)).slice(0, 3) : [];
+  const pick = (name: string) => (ask?.items ? `from ${name}\n${ask.items.join('\n')}` : `${text.trim()} from ${name}`);
   const next = askAccount.length ? hints.next.filter((x) => !x.label.startsWith('from ')) : hints.next;
+  if (askAccount.length && card?.good) card = null;
   if (!hints.sections.length && !next.length && !card && !askAccount.length) return null;
+  const pending = preview && 'entry' in preview ? preview.entry : undefined;
+  const summary = ask?.items ? `${ask.items.length} entries · one account for all` : pending && 'amount' in pending ? [pending.kind === 'txn' ? (pending.merchant ?? '') : pending.kind === 'lend' ? pending.person : '', String(pending.amount)].filter(Boolean).join(' · ') : pending?.kind === 'split' ? `${pending.merchant} · ${pending.total}` : '';
 
   return (
     <View style={{ paddingHorizontal: 12, paddingBottom: 8, gap: 8, maxWidth: 760, width: '100%', alignSelf: 'center' }}>
@@ -505,13 +519,21 @@ function Assist({ text, onFill, spoken }: { text: string; onFill: (x: string) =>
       ) : null}
       {askAccount.length ? (
         <View style={{ borderRadius: 12, padding: 9, gap: 6, borderWidth: 1, backgroundColor: colors.warningSoft, borderColor: `${colors.warning}66` }}>
-          <Text style={{ fontSize: 13, fontWeight: '800', color: colors.warning }}>Which account?</Text>
+          <Text style={{ fontSize: 10.5, fontWeight: '800', letterSpacing: 0.6, color: colors.warning }}>NOT READY · WHICH ACCOUNT?</Text>
+          {summary ? <Text style={{ color: colors.text, fontSize: 13.5 }}>{summary}</Text> : null}
           <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 6 }}>
-            {askAccount.map((a) => (
-              <Pressable key={a.id} onPress={() => onFill(`${text.trim()} from ${a.name}`)} accessibilityRole="button" style={{ backgroundColor: colors.card, borderWidth: 1, borderColor: colors.border, borderRadius: 15, paddingHorizontal: 11, paddingVertical: 6 }}>
-                <Text style={{ color: colors.primary, fontSize: 13 }}>from {a.name}</Text>
-              </Pressable>
-            ))}
+            {askAccount.map((a) => {
+              const last = a.id === ask?.lastId;
+              return (
+                <Pressable key={a.id} onPress={() => onFill(pick(a.name))} accessibilityRole="button" accessibilityLabel={`From ${a.name}${last ? ', used last time' : ''}`} style={{ backgroundColor: last ? colors.primarySoft : colors.card, borderWidth: 1, borderColor: last ? colors.primary : colors.border, borderRadius: 15, paddingHorizontal: 11, paddingVertical: 6 }}>
+                  <Text style={{ color: colors.primary, fontSize: 13, fontWeight: last ? '700' : '400' }}>
+                    {a.name}
+                    {twoCurrency(s) ? ` · ${curOf(a, s)}` : ''}
+                    {last ? ' · last time' : ''}
+                  </Text>
+                </Pressable>
+              );
+            })}
           </View>
         </View>
       ) : null}
@@ -559,7 +581,7 @@ function HeardCard({ text }: { text: string }) {
     ['Amount', h.amount ? fmtIn(h.amount, h.currency, s.hideAmounts, s.currency, s.currencyCode, s.locale) : undefined, 'say the amount'],
     ['For', h.merchant, 'say what it was for'],
     ['Category', cat?.name, 'say the category'],
-    ['From', acc?.name, 'say the account'],
+    ['From', acc?.name, 'say the account (needed)'],
     ['When', dayLabel(h.date), ''],
   ];
   return (

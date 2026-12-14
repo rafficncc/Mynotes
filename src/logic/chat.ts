@@ -12,10 +12,10 @@ export type NewTxn = Omit<Transaction, 'id' | 'createdAt'>;
 
 /** What one chat line means. Questions are handled separately (see ask.ts). */
 export type ChatEntry =
-  | { kind: 'txn'; type: TxnType; amount: number; accountId: string; categoryId?: string; merchant?: string }
-  | { kind: 'split'; total: number; people: string[]; accountId: string; categoryId?: string; merchant: string }
-  | { kind: 'lend'; dir: 'lent' | 'borrowed' | 'paidMe' | 'iPaid'; person: string; amount: number; accountId: string }
-  | { kind: 'remit'; amount: number; accountId: string }
+  | { kind: 'txn'; type: TxnType; amount: number; accountId: string; accountSaid?: boolean; categoryId?: string; merchant?: string }
+  | { kind: 'split'; total: number; people: string[]; accountId: string; accountSaid?: boolean; categoryId?: string; merchant: string }
+  | { kind: 'lend'; dir: 'lent' | 'borrowed' | 'paidMe' | 'iPaid'; person: string; amount: number; accountId: string; accountSaid?: boolean }
+  | { kind: 'remit'; amount: number; accountId: string; accountSaid?: boolean }
   | { kind: 'move'; amount: number; accountId: string; toAccountId: string }
   | { kind: 'transfer' }
   | { kind: 'noAmount' }
@@ -41,7 +41,7 @@ const SPOKEN: Record<string, string> = { INR: 'rupees', AED: 'dirhams', USD: 'do
 /** How to say a currency in an example ("500 rupees groceries"). */
 export const spokenCurrency = (code: string) => SPOKEN[code] ?? code;
 
-function currencyIn(text: string, codes: string[]): string | undefined {
+export function currencyIn(text: string, codes: string[]): string | undefined {
   return codes.find((c) => (CURRENCY_WORDS[c] ?? new RegExp(`\\b${c}\\b`, 'i')).test(text));
 }
 
@@ -123,6 +123,8 @@ export function readEntry(said: string, data: AppData, view: string): ChatEntry 
   const pool = byName ? [byName] : live.filter((a) => curOf(a, s) === code);
   const e = parseSpoken(text, pool, data.transactions);
   const accountId = e.accountId ?? defaultPayAccount(pool);
+  // Named in the line (or the only account you have): the chat asks for one otherwise.
+  const accountSaid = !!byName || !!e.accountId || live.length === 1;
   const known = personBalances(data.transactions).map((p) => p.person);
   const amount = e.amount;
   const t = text.toLowerCase();
@@ -139,7 +141,7 @@ export function readEntry(said: string, data: AppData, view: string): ChatEntry 
   if (paidMe || gotBack) {
     const person = gotBack ? namesAfter(text, /\bfrom\s+/i, known, false)[0] : namesAfter(` ${text}`, /^\s*/, known, false)[0];
     if (!amount) return { kind: 'noAmount' };
-    if (person && accountId) return { kind: 'lend', dir: 'paidMe', person, amount, accountId };
+    if (person && accountId) return { kind: 'lend', dir: 'paidMe', person, amount, accountId, accountSaid };
   }
   for (const [verb, before, dir] of lend) {
     if (!verb.test(t)) continue;
@@ -147,7 +149,7 @@ export function readEntry(said: string, data: AppData, view: string): ChatEntry 
     if (!person || /^(back|me)$/i.test(person)) continue;
     if (!amount) return { kind: 'noAmount' };
     if (!accountId) return { kind: 'noAccount' };
-    return { kind: 'lend', dir, person, amount, accountId };
+    return { kind: 'lend', dir, person, amount, accountId, accountSaid };
   }
 
   // A bill shared equally ("Dinner 1200 split with Ravi and Priya")
@@ -158,13 +160,13 @@ export function readEntry(said: string, data: AppData, view: string): ChatEntry 
       if (!accountId) return { kind: 'noAccount' };
       // What it was for: everything but the word "split" and the names ("Split dinner 2400 with…" works too)
       const before = parseSpoken(text.replace(/\b(split|shared?)\b/gi, ' ').split(/\bwith\s+/i)[0], pool, data.transactions);
-      return { kind: 'split', total: amount, people, accountId, categoryId: before.categoryId ?? 'other', merchant: before.merchant ?? 'Shared bill' };
+      return { kind: 'split', total: amount, people, accountId, accountSaid, categoryId: before.categoryId ?? 'other', merchant: before.merchant ?? 'Shared bill' };
     }
   }
 
   if (/\b(sent|send|transferred)\b.*\bhome\b|\bremit/.test(t)) {
     if (!amount) return { kind: 'noAmount' };
-    return accountId ? { kind: 'remit', amount, accountId } : { kind: 'noAccount' };
+    return accountId ? { kind: 'remit', amount, accountId, accountSaid } : { kind: 'noAccount' };
   }
   if (/\b(transfer|transferred|move|moved|shift|shifted)\b/.test(t) && /\bto\b/.test(t)) {
     // "Moved 2000 from NBD to Cash": both sides must be your own accounts in the same currency.
@@ -183,7 +185,7 @@ export function readEntry(said: string, data: AppData, view: string): ChatEntry 
   const named = categoryNamed(merchant ?? '', data.categories, e.type === 'income');
   // A shop you've used before keeps the category you gave it ("School fees" → Education, not "…Govt fees").
   const before = merchant ? data.transactions.find((t) => t.type === e.type && t.merchant && normalize(t.merchant) === normalize(merchant))?.categoryId : undefined;
-  return { kind: 'txn', type: e.type, amount, accountId, categoryId: saidCategory ?? before ?? named ?? e.categoryId ?? (e.type === 'income' ? 'other_income' : 'other'), merchant };
+  return { kind: 'txn', type: e.type, amount, accountId, accountSaid, categoryId: saidCategory ?? before ?? named ?? e.categoryId ?? (e.type === 'income' ? 'other_income' : 'other'), merchant };
 }
 
 /** The transactions to save for an entry (a split is your share plus one entry per person). */
