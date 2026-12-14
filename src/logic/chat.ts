@@ -1,7 +1,7 @@
 import { SPENDABLE_TYPES } from './balances';
 import { curOf, twoCurrency } from './currencyView';
 import { PEOPLE_ACCOUNT_ID, personBalances, sharedBill } from './money2';
-import { addDays, parseDate, toISODate } from './dates';
+import { addDays, clampedDate, parseDate, toISODate } from './dates';
 import { defaultPayAccount } from './payments';
 import { normalize } from './text';
 import type { Account, AccountType, AppData, Category, Transaction, TxnType } from './types';
@@ -194,7 +194,7 @@ export function categoryNamed(words: string, categories: Category[], income: boo
 }
 
 const BULLET = /^\s*(?:[-–—•*·▪●>]+|\d{1,2}[.)](?!\d))\s*/;
-const CONTEXT = /\b(yesterday|today|from|via|using|paid|cash|card|upi|bank|wallet)\b/i;
+const CONTEXT = /\b(yesterday|today|last|monday|tuesday|wednesday|thursday|friday|saturday|sunday|from|via|using|paid|cash|card|upi|bank|wallet)\b/i;
 
 /**
  * A list of entries in one message, one per line ("Grocery 250⏎Fuel 300", bullets and numbers fine),
@@ -217,10 +217,149 @@ export function listLines(text: string): { items: string[]; skipped: string[] } 
   return { items: priced.map((l) => (context ? `${l} ${context}` : l)), skipped: lines.filter((l) => l !== context && !/\d/.test(l)) };
 }
 
-/** The day an entry is for: "yesterday" or "day before yesterday", else today. */
-export function entryDate(text: string, todayISO: string): string {
-  const back = /\bday before yesterday\b/i.test(text) ? 2 : /\byesterday\b/i.test(text) ? 1 : 0;
-  return back ? toISODate(addDays(parseDate(todayISO), -back)) : todayISO;
+const DAYS = ['sunday', 'monday', 'tuesday', 'wednesday', 'thursday', 'friday', 'saturday'];
+const WEEKDAY = '(sunday|monday|tuesday|wednesday|thursday|friday|saturday|sun|mon|tues?|wed|thur?s?|fri|sat)';
+const MONTH = '(jan(?:uary)?|feb(?:ruary)?|mar(?:ch)?|apr(?:il)?|may|june?|july?|aug(?:ust)?|sept?(?:ember)?|oct(?:ober)?|nov(?:ember)?|dec(?:ember)?)';
+
+/**
+ * The day an entry is for and the text without it: "yesterday", "day before yesterday", "last Friday",
+ * "on Monday", "on 5th", "12 Dec", "Dec 12 2025". Dates are never in the future. No date: `date` is undefined.
+ */
+export function splitDate(text: string, todayISO: string): { text: string; date?: string } {
+  const now = parseDate(todayISO);
+  const back = (n: number) => toISODate(addDays(now, -n));
+  const wd = (x: string) => DAYS.findIndex((d) => d.startsWith(x.slice(0, 3).toLowerCase()));
+  const onDay = (day: number, mon?: string, year?: string) => {
+    if (day < 1 || day > 31) return undefined;
+    const m = mon ? MONTHS.indexOf(mon.slice(0, 3).toLowerCase()) : now.getMonth();
+    const d = clampedDate(year ? +year : now.getFullYear(), m, day);
+    // Without a year, a day still to come is the last one that has passed.
+    return toISODate(d <= now || year ? d : mon ? clampedDate(now.getFullYear() - 1, m, day) : clampedDate(now.getFullYear(), m - 1, day));
+  };
+  const rules: [RegExp, (m: RegExpMatchArray) => string | undefined][] = [
+    [/\b(?:the\s+)?day before yesterday\b/i, () => back(2)],
+    [/\byesterday\b/i, () => back(1)],
+    [/\btoday\b/i, () => todayISO],
+    [new RegExp(`\\b(?:on\\s+)?last\\s+${WEEKDAY}\\b`, 'i'), (m) => back(((now.getDay() - wd(m[1]) + 6) % 7) + 1)],
+    // Short names only after "on" ("on sat"), so a shop like "Sun Pharmacy" isn't a Sunday.
+    [new RegExp(`\\b(?:(?:on|this)\\s+${WEEKDAY}|(?:on\\s+)?(${DAYS.join('|')}))\\b`, 'i'), (m) => back((now.getDay() - wd(m[1] ?? m[2]) + 7) % 7)],
+    [new RegExp(`\\b(?:on\\s+)?(?:the\\s+)?(\\d{1,2})(?:st|nd|rd|th)?(?:\\s+of)?\\s+${MONTH}\\b(?:,?\\s+(\\d{4})\\b)?`, 'i'), (m) => onDay(+m[1], m[2], m[3])],
+    [new RegExp(`\\b(?:on\\s+)?${MONTH}\\s+(\\d{1,2})(?:st|nd|rd|th)?\\b(?:,?\\s+(\\d{4})\\b)?`, 'i'), (m) => onDay(+m[2], m[1], m[3])],
+    [/\b(?:on\s+)?(?:the\s+)?(\d{1,2})(?:st|nd|rd|th)\b/i, (m) => onDay(+m[1])],
+  ];
+  for (const [re, when] of rules) {
+    const m = text.match(re);
+    const date = m && when(m);
+    if (date) return { text: text.replace(m[0], ' ').replace(/[ \t]+/g, ' ').trim(), date };
+  }
+  return { text };
+}
+
+const UNITS = ['zero', 'one', 'two', 'three', 'four', 'five', 'six', 'seven', 'eight', 'nine'];
+const TEENS = ['ten', 'eleven', 'twelve', 'thirteen', 'fourteen', 'fifteen', 'sixteen', 'seventeen', 'eighteen', 'nineteen'];
+const TENS = ['twenty', 'thirty', 'forty', 'fifty', 'sixty', 'seventy', 'eighty', 'ninety'];
+const SCALE: Record<string, number> = { hundred: 100, thousand: 1000, k: 1000, grand: 1000, lakh: 100000, lakhs: 100000, lac: 100000 };
+const NUMBER_WORD = `(?:${[...UNITS, ...TEENS, ...TENS, ...Object.keys(SCALE), 'and', 'a', 'an', 'half'].join('|')})`;
+const NUMBER_RUN = new RegExp(`\\b${NUMBER_WORD}(?:[\\s-]+${NUMBER_WORD})*\\b`, 'gi');
+
+/** One run of number words as a number ("two fifty" 250, "one and a half k" 1500); null when it isn't one. */
+function wordsValue(words: string[]): number | null {
+  let [total, cur, last, any] = [0, 0, '', false];
+  for (let i = 0; i < words.length; i++) {
+    const w = words[i];
+    const u = UNITS.indexOf(w), teen = TEENS.indexOf(w), tens = TENS.indexOf(w);
+    if (w === 'and') continue;
+    if (w === 'a' || w === 'an') {
+      if (!(words[i + 1] in SCALE) && words[i + 1] !== 'half') return null;
+      if (words[i + 1] in SCALE) [cur, last] = [cur || 1, 'unit'];
+      continue;
+    }
+    if (w === 'half') {
+      if (!cur) return null;
+      [cur, last] = [cur + 0.5, 'half'];
+    } else if (w in SCALE) {
+      if (!cur && !any) return null;
+      if (w === 'hundred') [cur, last] = [(cur || 1) * 100, 'hundred'];
+      else [total, cur, last] = [total + (cur || 1) * SCALE[w], 0, 'scale'];
+    } else {
+      const n = u >= 0 ? u : teen >= 0 ? 10 + teen : 20 + tens * 10;
+      // "two fifty" is 250 and "twelve fifty" 1250; "twenty five" is 25.
+      if ((last === 'unit' || last === 'teen') && u < 0) cur = cur * 100 + n;
+      else if (last === 'unit' || last === 'teen' || (last === 'tens' && u < 0)) return null;
+      else cur += n;
+      [last, any] = [u >= 0 ? 'unit' : teen >= 0 ? 'teen' : 'tens', true];
+    }
+  }
+  // A lone "two" ("lunch for two") is not an amount.
+  if (!any || (words.length === 1 && UNITS.includes(words[0]))) return null;
+  return total + cur;
+}
+
+/**
+ * Amounts said as words or heard oddly, as digits: "petrol two fifty" and "petrol 2:50" → "petrol 250",
+ * "one and a half k" → "1500", "1 and a half k" → "1.5k".
+ */
+export function spokenNumbers(text: string): string {
+  let t = text.replace(/\b(\d{1,2}):([1-9]0)\b/g, '$1$2').replace(/\b(\d+(?:\.\d+)?) and a half\s*(k|thousand|lakh|lac)\b/gi, (_, n: string, u: string) => `${+n + 0.5}${u}`);
+  // "Petrol 2 50" when that is all the numbers there are.
+  if ((t.match(/\d+/g) ?? []).length === 2) t = t.replace(/\b([1-9]|1\d) ([1-9]0)\b/, '$1$2');
+  if (/\d/.test(t)) return t;
+  return t.replace(NUMBER_RUN, (run) => {
+    const words = run.toLowerCase().split(/[\s-]+/);
+    // Leave "and" / "a" at the edges as words ("fuel two fifty and a coffee").
+    let [i, j] = [0, words.length];
+    while (i < j && words[i] === 'and') i++;
+    while (j > i && ['and', 'a', 'an'].includes(words[j - 1])) j--;
+    const n = i < j ? wordsValue(words.slice(i, j)) : null;
+    if (n === null) return run;
+    const parts = run.split(/([\s-]+)/).filter((_, k) => k % 2 === 0);
+    return [...parts.slice(0, i), String(n), ...parts.slice(j)].join(' ');
+  });
+}
+
+/** A change to the last entry by chat: "change that to 54", "make it cash", "that was yesterday", "delete that". */
+export type ChatEdit = { kind: 'delete' } | { kind: 'edit'; patch: Partial<Pick<Transaction, 'amount' | 'accountId' | 'date' | 'categoryId'>> };
+
+const LAST = '(?:that|it|this|(?:the\\s+)?last(?:\\s+(?:one|entry|expense))?)';
+const DELETE = new RegExp(`^(?:please\\s+)?(?:delete|remove|undo|scrap|cancel)(?:\\s+${LAST})?(?:\\s+please)?[.!]*$`, 'i');
+const EDIT = new RegExp(`^(?:(?:no|oops|sorry)[,.!]?\\s+)?(?:(?:change|make|edit|update|correct|fix|set)\\s+${LAST}(?:\\s+(?:to|into|as))?|${LAST}\\s+(?:was|is|should\\s+be|should've\\s+been))\\s+(.+?)[.!]*$`, 'i');
+
+export function readEdit(text: string, data: AppData, todayISO: string, income = false): ChatEdit | null {
+  const t = text.trim();
+  if (DELETE.test(t)) return { kind: 'delete' };
+  const m = t.match(EDIT);
+  if (!m) return null;
+  const d = splitDate(m[1], todayISO);
+  const e = parseSpoken(d.text, data.accounts.filter((a) => !a.archived && a.type !== 'people'));
+  const categoryId = categoryNamed(e.merchant ?? '', data.categories, income) ?? (e.merchant ? e.categoryId : undefined);
+  const patch = { amount: e.amount, accountId: e.accountId, date: d.date, categoryId };
+  return { kind: 'edit', patch: Object.fromEntries(Object.entries(patch).filter(([, v]) => v !== undefined)) };
+}
+
+/** Expenses you repeat (same shop or category and amount, twice in 60 days), most frequent first: "Fuel 100". */
+export function usualEntries(data: AppData, view: string, todayISO: string, max = 4): string[] {
+  const since = toISODate(addDays(parseDate(todayISO), -60));
+  const seen = new Map<string, { n: number; t: Transaction; label: string }>();
+  for (const t of data.transactions) {
+    if (t.type !== 'expense' || t.person || t.date < since || t.date > todayISO) continue;
+    const label = (t.merchant?.trim() || data.categories.find((c) => c.id === t.categoryId)?.name || '').replace(/\s+/g, ' ');
+    if (!label || /\d/.test(label)) continue;
+    const key = `${normalize(label)}|${t.amount}`;
+    const x = seen.get(key);
+    if (!x) seen.set(key, { n: 1, t, label });
+    else [x.n, x.t] = [x.n + 1, t.date > x.t.date ? t : x.t];
+  }
+  return [...seen.values()]
+    .filter((x) => x.n >= 2)
+    .sort((a, b) => b.n - a.n || b.t.date.localeCompare(a.t.date))
+    .slice(0, max)
+    .map(({ t, label }) => {
+      const line = `${label} ${t.amount}`;
+      const acc = data.accounts.find((a) => a.id === t.accountId && !a.archived);
+      const e = readEntry(line, data, view);
+      // Name the account when it isn't the one the chat would pick anyway.
+      return acc && !(e.kind === 'txn' && e.accountId === acc.id) ? `${line} from ${acc.name}` : line;
+    });
 }
 
 /** Things to set up by chat; null for anything else. Accounts and goals are confirmed by a tap before saving. */

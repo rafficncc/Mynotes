@@ -9,12 +9,13 @@ import { useShallow } from 'zustand/react/shallow';
 import { Pressable } from '../components/Tap';
 import { Icon, styles } from '../components/ui';
 import { type Answer, answerQuestion, isQuestion } from '../logic/ask';
-import { categoryNamed, type ChatCommand, type ChatEntry, entryDate, entryTxns, listLines, perMonth, readCommand, readEntry, smallTalk, spokenCurrency } from '../logic/chat';
+import { categoryNamed, type ChatCommand, type ChatEdit, type ChatEntry, entryTxns, listLines, perMonth, readCommand, readEdit, readEntry, smallTalk, splitDate, spokenCurrency, spokenNumbers, usualEntries } from '../logic/chat';
 import { curOf, twoCurrency, viewCode } from '../logic/currencyView';
 import { formatDate, today } from '../logic/dates';
 import { personBalances } from '../logic/money2';
 import { normalize } from '../logic/text';
 import { fmtIn, useAllData, useAppData, useMoney } from '../store/hooks';
+import type { Transaction } from '../logic/types';
 import { useStore } from '../store/useStore';
 import { colors } from '../theme';
 
@@ -22,7 +23,8 @@ type Speech = typeof import('expo-speech-recognition');
 type Reply = { kind: 'saved'; ids: string[]; entry: ChatEntry; undone?: boolean } | { kind: 'answer'; answer: Answer } | { kind: 'hint'; text: string; transfer?: boolean; chips?: string[] }
   | { kind: 'bot'; text: string; chips?: string[] }
   | { kind: 'list'; groups: string[][]; skipped: string[]; undone?: boolean }
-  | { kind: 'cmd'; cmd: ChatCommand; state: 'ask' | 'done' | 'cancelled' | 'undone'; prevLimit?: number; newId?: string };
+  | { kind: 'cmd'; cmd: ChatCommand; state: 'ask' | 'done' | 'cancelled' | 'undone'; prevLimit?: number; newId?: string }
+  | { kind: 'fix'; target: number; ids: string[]; patch?: Extract<ChatEdit, { kind: 'edit' }>['patch']; before?: Partial<Transaction>; reverted?: boolean };
 type Msg = { id: number; me: string } & Reply;
 
 const HINTS: Partial<Record<ChatEntry['kind'], string>> = {
@@ -53,7 +55,10 @@ export default function Voice() {
   // Examples to try, grouped; they use a person already on file and the user's second currency.
   const person = personBalances(all.transactions)[0]?.person.split(' ')[0] ?? 'Ravi';
   const other = twoCurrency(all.settings) ? (view === all.settings.currencyCode ? all.settings.homeCurrency! : all.settings.currencyCode) : undefined;
+  // What you add most often, one tap away (only worked out while the chat is empty).
+  const usual = msgs.length ? [] : usualEntries(all, view, today());
   const groups: [string, string[]][] = [
+    ...(usual.length ? ([['Again?', usual]] as [string, string[]][]) : []),
     ['Add an expense', ['Fuel 100 cash', 'Lunch 250 at Cafe', 'Got salary 45000']],
     ['Ask a question', ['Food spend this month?', 'How much is in my bank?', 'Bills due this week', 'Budget left for shopping']],
     ['Split & lend', [`Dinner 1200 split with ${person}`, `Lent 500 to ${person}`, 'Who owes me money?']],
@@ -62,10 +67,12 @@ export default function Voice() {
   ];
 
   /** Saves one entry; null when it can't be saved (the reply explains why). */
-  const save = (line: string): { entry: ChatEntry; ids: string[] } | null => {
+  /** `when` is the day said for the whole message ("Grocery 250, Fuel 300 yesterday"); a line's own day wins. */
+  const save = (line: string, when?: string): { entry: ChatEntry; ids: string[] } | null => {
     const s = useStore.getState();
-    const entry = readEntry(line, all, view);
-    const txns = entryTxns(entry, entryDate(line, today()), s.settings.currentMemberId);
+    const d = splitDate(line, today());
+    const entry = readEntry(d.text, all, view);
+    const txns = entryTxns(entry, d.date ?? when ?? today(), s.settings.currentMemberId);
     if (!txns.length) return null;
     if (txns.some((t) => t.person)) s.ensurePeopleAccount();
     return { entry, ids: txns.map((t) => s.addTransaction(t)) };
@@ -75,6 +82,8 @@ export default function Voice() {
   const send = (raw: string, spoken = viaMic.current) => {
     const said = raw.trim();
     if (!said) return;
+    // "Petrol two fifty" is read as "Petrol 250"; the bubble shows what was said.
+    const plain = spokenNumbers(said);
     viaMic.current = false;
     const allowed = () => !spoken || takeFreeUse('voice');
     // Out of free voice uses: the spoken text stays in the box (and still counts as spoken).
@@ -89,11 +98,20 @@ export default function Voice() {
     let reply: Reply;
     const me = s.members.find((x) => x.id === s.settings.currentMemberId)?.name.split(' ')[0];
     const talk = smallTalk(said, me, msgs.filter((m) => m.kind === 'saved' && !m.undone).length);
-    const cmd = talk || isQuestion(said) ? null : readCommand(said, all, view, today());
-    const list = talk || cmd ? null : listLines(said);
+    const target = msgs.findLast((m): m is Extract<Msg, { kind: 'saved' | 'list' }> => (m.kind === 'saved' || m.kind === 'list') && !m.undone);
+    const last = target && s.transactions.find((t) => t.id === (target.kind === 'saved' ? target.ids[0] : target.groups[0]?.[0]));
+    const edit = talk ? null : readEdit(plain, all, today(), last?.type === 'income');
+    const cmd = talk || edit || isQuestion(plain) ? null : readCommand(plain, all, view, today());
+    // A day said once for a one-line list applies to every item.
+    const dated = plain.includes('\n') ? { text: plain, date: undefined } : splitDate(plain, today());
+    const list = talk || edit || cmd ? null : listLines(dated.text);
+    const read = (x: string) => readEntry(splitDate(x, today()).text, all, view);
     if (talk) {
       const chips = talk.topic === 'hi' ? [groups[0][1][0], groups[1][1][0], groups[2][1][2]] : talk.topic === 'help' ? ['Grocery 250, Fuel 300', 'Budget dining 800', 'Moved 500 from bank to cash', groups[1][1][2]] : undefined;
       reply = { kind: 'bot', text: talk.text, chips };
+    } else if (edit) {
+      // Changing or deleting the last entry never uses a free voice entry.
+      reply = fixLast(edit, target, last);
     } else if (cmd) {
       if (cmd.kind === 'unclear') reply = { kind: 'hint', text: cmd.text };
       else if (cmd.kind === 'budget') {
@@ -106,25 +124,58 @@ export default function Voice() {
           ? { kind: 'hint', text: `You already have “${same.name}”.` }
           : { kind: 'cmd', cmd, state: 'done', newId: s.addCategory({ name: cmd.name, icon: 'pricetag-outline', color: '#6D4C41', kind: 'want' }) };
       } else reply = { kind: 'cmd', cmd, state: 'ask' };
-    } else if (isQuestion(said)) {
-      const a = answerQuestion(said, data, money);
+    } else if (isQuestion(plain)) {
+      const a = answerQuestion(plain, data, money);
       reply = a ? { kind: 'answer', answer: a } : { kind: 'hint', text: 'I can answer from what you have recorded in FamilyFin: spending, balances, bills due, budgets, who owes you, income and loans. Try “Food spend this month?”' };
     } else if (list) {
       // A whole list is one free use.
-      const readable = list.items.filter((x) => entryTxns(readEntry(x, all, view), today()).length);
+      const readable = list.items.filter((x) => entryTxns(read(x), today()).length);
       if (!readable.length) reply = { kind: 'hint', text: HINTS.noAccount ?? '' };
       else if (!allowed()) return keep(said);
       else {
-        const groups = readable.map((x) => save(x)!.ids);
+        const groups = readable.map((x) => save(x, dated.date)!.ids);
         reply = { kind: 'list', groups, skipped: [...list.skipped, ...list.items.filter((x) => !readable.includes(x))] };
       }
     } else {
-      const entry = readEntry(said, all, view);
+      const entry = read(plain);
       if (!entryTxns(entry, today()).length) reply = { kind: 'hint', text: HINTS[entry.kind] ?? '', transfer: entry.kind === 'transfer', chips: entry.kind === 'noAmount' ? [groups[0][1][0], groups[1][1][0]] : undefined };
       else if (!allowed()) return keep(said);
-      else reply = { kind: 'saved', ...save(said)! };
+      else reply = { kind: 'saved', ...save(plain)! };
     }
     setMsgs((m) => [...m, { id: nextId.current++, me: said, ...reply }]);
+  };
+
+  /** "Change that to 54", "make it cash", "that was yesterday", "delete that": the last entry or list. */
+  const fixLast = (edit: ChatEdit, target: Extract<Msg, { kind: 'saved' | 'list' }> | undefined, t: Transaction | undefined): Reply => {
+    const s = useStore.getState();
+    if (!target || !t) return { kind: 'hint', text: 'There is nothing to change yet. Add an entry first, then say “change that to 54”.' };
+    if (edit.kind === 'delete') {
+      const ids = target.kind === 'saved' ? target.ids : target.groups.flat();
+      for (const x of ids) s.deleteTransaction(x);
+      setMsgs((m) => m.map((x) => (x.id === target.id ? { ...x, undone: true } : x)));
+      return { kind: 'fix', target: target.id, ids };
+    }
+    if (target.kind === 'list') return { kind: 'hint', text: 'Tap a row in the list above to change it.' };
+    if (target.entry.kind !== 'txn' && target.entry.kind !== 'remit') return { kind: 'hint', text: 'Tap Edit on the entry above to change a split, loan or transfer.' };
+    const patch = { ...edit.patch };
+    if (patch.categoryId && s.categories.find((c) => c.id === patch.categoryId)?.kind === 'income' !== (t.type === 'income')) delete patch.categoryId;
+    if (!Object.keys(patch).length) return { kind: 'hint', text: 'I could not tell what to change. Try “change that to 54”, “make it cash” or “that was yesterday”.' };
+    const acc = (id?: string) => s.accounts.find((a) => a.id === id);
+    if (patch.accountId && curOf(acc(patch.accountId), s.settings) !== curOf(acc(t.accountId), s.settings)) return { kind: 'hint', text: 'That account is in another currency. Tap Edit on the entry to change it.' };
+    const before = Object.fromEntries(Object.keys(patch).map((k) => [k, t[k as keyof Transaction]])) as Partial<Transaction>;
+    s.updateTransaction(t.id, patch);
+    return { kind: 'fix', target: target.id, ids: [t.id], patch, before };
+  };
+
+  /** Puts back what a fix changed or deleted. */
+  const unfix = (m: Extract<Msg, { kind: 'fix' }>) => {
+    const s = useStore.getState();
+    if (m.before) s.updateTransaction(m.ids[0], m.before);
+    else {
+      for (const x of m.ids) s.restoreTransaction(x);
+      setMsgs((all) => all.map((x) => (x.id === m.target ? { ...x, undone: false } : x)));
+    }
+    setMsgs((all) => all.map((x) => (x.id === m.id ? { ...x, reverted: true } : x)));
   };
 
   const setCmd = (id: number, patch: Partial<Extract<Msg, { kind: 'cmd' }>>) => setMsgs((m) => m.map((x) => (x.id === id && x.kind === 'cmd' ? { ...x, ...patch } : x)));
@@ -272,6 +323,7 @@ export default function Voice() {
               />
             ) : null}
             {m.kind === 'cmd' ? <CmdCard m={m} onAct={(what) => act(m, what)} /> : null}
+            {m.kind === 'fix' ? <FixCard m={m} onRevert={() => unfix(m)} /> : null}
             {m.kind === 'hint' ? (
               <View style={{ alignSelf: 'flex-start', maxWidth: '90%', backgroundColor: colors.warningSoft, borderRadius: 12, padding: 11, gap: 6 }}>
                 <Text style={{ color: colors.text, fontSize: 13.5 }}>{m.text}</Text>
@@ -341,7 +393,8 @@ function SavedCard({ ids, entry, undone, onUndo }: { ids: string[]; entry: ChatE
   const t = txns.find((x) => x.id === ids[0]);
   const cat = useStore((s) => s.categories.find((c) => c.id === t?.categoryId));
   const settings = useStore((s) => s.settings);
-  const accId = entry.kind === 'lend' || entry.kind === 'split' || entry.kind === 'txn' || entry.kind === 'remit' ? entry.accountId : t?.accountId;
+  // A txn can be changed by chat later ("make it cash"), so read its account from the store.
+  const accId = entry.kind === 'lend' || entry.kind === 'split' ? entry.accountId : t?.accountId;
   const acc = useStore((s) => s.accounts.find((a) => a.id === accId));
   if (undone || !t) return <Text style={[styles.itemSub, { paddingLeft: 4 }]}>Undone – not saved.</Text>;
   const code = curOf(acc, settings);
@@ -420,7 +473,36 @@ function SavedCard({ ids, entry, undone, onUndo }: { ids: string[]; entry: ChatE
 /** "Today", "Yesterday" or the date. */
 function dayLabel(date: string) {
   const t = today();
-  return date === t ? 'Today' : date === entryDate('yesterday', t) ? 'Yesterday' : formatDate(date);
+  return date === t ? 'Today' : date === splitDate('yesterday', t).date ? 'Yesterday' : formatDate(date);
+}
+
+/** What "change that…" or "delete that" did to the last entry, with a way back. */
+function FixCard({ m, onRevert }: { m: Extract<Msg, { kind: 'fix' }>; onRevert: () => void }) {
+  const t = useStore((s) => s.transactions.find((x) => x.id === m.ids[0]));
+  const accounts = useStore((s) => s.accounts);
+  const cats = useStore((s) => s.categories);
+  const settings = useStore((s) => s.settings);
+  const p = m.patch;
+  const code = curOf(accounts.find((a) => a.id === (t?.accountId ?? p?.accountId)), settings);
+  const changes = p
+    ? [
+        p.amount !== undefined ? `amount to ${fmtIn(p.amount, code, settings.hideAmounts, settings.currency, settings.currencyCode, settings.locale)}` : '',
+        p.accountId ? `account to ${accounts.find((a) => a.id === p.accountId)?.name ?? ''}` : '',
+        p.date ? `date to ${dayLabel(p.date)}` : '',
+        p.categoryId ? `category to ${cats.find((c) => c.id === p.categoryId)?.name ?? ''}` : '',
+      ].filter(Boolean)
+    : [];
+  const text = m.reverted ? (p ? 'Change undone.' : 'Restored.') : p ? `✓ Changed ${changes.join(', ')}.` : `Deleted ${m.ids.length > 1 ? `${m.ids.length} entries` : 'it'}. It is in the Recycle bin for 30 days.`;
+  return (
+    <View style={{ alignSelf: 'flex-start', maxWidth: '90%', backgroundColor: p && !m.reverted ? colors.successSoft : colors.card, borderRadius: 12, padding: 11, gap: 6, borderWidth: 1, borderColor: colors.border }}>
+      <Text style={{ color: colors.text, fontSize: 13.5 }}>{text}</Text>
+      {m.reverted ? null : (
+        <Pressable onPress={onRevert} accessibilityRole="button">
+          <Text style={{ color: colors.primary, fontWeight: '700', fontSize: 12.5 }}>{p ? 'Undo change' : 'Restore'}</Text>
+        </Pressable>
+      )}
+    </View>
+  );
 }
 
 /** A list saved from one message: a row per line, one Undo for all. */

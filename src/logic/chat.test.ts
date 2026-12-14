@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { entryDate, entryTxns, listLines, perMonth, readCommand, readEntry } from './chat';
+import { entryTxns, listLines, perMonth, readCommand, readEdit, readEntry, splitDate, spokenNumbers, usualEntries } from './chat';
 import { DEFAULT_CATEGORIES } from './defaults';
 import { personBalances } from './money2';
 import type { AppData, Transaction } from './types';
@@ -114,9 +114,73 @@ describe('lists, dates and categories by name', () => {
     for (const x of ['Fuel 300 cash', 'Dinner 1200 split with Ravi, Anita', 'Rent 5000 for 2 months', 'Lent 500 to Ravi', 'Electricity 1,800 from SBI', '12.50 coffee']) expect(listLines(x)).toBeNull();
   });
   it('reads yesterday', () => {
-    expect(entryDate('Yesterday petrol 120', '2026-12-01')).toBe('2026-11-30');
-    expect(entryDate('petrol 120', '2026-12-01')).toBe('2026-12-01');
-    expect(entryDate('petrol 120 day before yesterday', '2026-12-14')).toBe('2026-12-12');
+    expect(splitDate('Yesterday petrol 120', '2026-12-01')).toEqual({ text: 'petrol 120', date: '2026-11-30' });
+    expect(splitDate('petrol 120', '2026-12-01')).toEqual({ text: 'petrol 120' });
+    expect(splitDate('petrol 120 day before yesterday', '2026-12-14').date).toBe('2026-12-12');
+  });
+});
+
+describe('splitDate', () => {
+  // 14 Dec 2026 is a Monday.
+  const on = (x: string) => splitDate(x, '2026-12-14');
+  it('reads weekdays', () => {
+    expect(on('Fuel 100 last Friday')).toEqual({ text: 'Fuel 100', date: '2026-12-11' });
+    expect(on('Fuel 100 last monday').date).toBe('2026-12-07');
+    expect(on('Lunch 40 on Saturday').date).toBe('2026-12-12');
+    expect(on('Lunch 40 monday').date).toBe('2026-12-14');
+    expect(on('on sat lunch 40').date).toBe('2026-12-12');
+    expect(on('Sun Pharmacy 40')).toEqual({ text: 'Sun Pharmacy 40' });
+  });
+  it('reads days of the month and dates', () => {
+    expect(on('Rent 5000 on 5th')).toEqual({ text: 'Rent 5000', date: '2026-12-05' });
+    expect(on('Rent 5000 on the 20th').date).toBe('2026-11-20');
+    expect(on('Fuel 300 12 Dec')).toEqual({ text: 'Fuel 300', date: '2026-12-12' });
+    expect(on('Fuel 300 on Dec 12th').date).toBe('2026-12-12');
+    expect(on('Fuel 300 20 December').date).toBe('2025-12-20');
+    expect(on('Fees 900 3rd of March 2026').date).toBe('2026-03-03');
+    expect(on('Fuel 300 cash')).toEqual({ text: 'Fuel 300 cash' });
+  });
+});
+
+describe('spokenNumbers', () => {
+  it('turns spoken amounts into digits', () => {
+    expect(spokenNumbers('petrol two fifty')).toBe('petrol 250');
+    expect(spokenNumbers('petrol 2:50')).toBe('petrol 250');
+    expect(spokenNumbers('petrol 2 50')).toBe('petrol 250');
+    expect(spokenNumbers('rent one and a half k')).toBe('rent 1500');
+    expect(spokenNumbers('rent 1 and a half k')).toBe('rent 1.5k');
+    expect(spokenNumbers('Fees twelve hundred')).toBe('Fees 1200');
+    expect(spokenNumbers('Fuel two hundred and fifty cash')).toBe('Fuel 250 cash');
+    expect(spokenNumbers('Laptop five thousand two hundred')).toBe('Laptop 5200');
+    expect(spokenNumbers('taxi twenty five')).toBe('taxi 25');
+    expect(spokenNumbers('fuel two fifty and a coffee')).toBe('fuel 250 and a coffee');
+    expect(spokenNumbers('gold two lakh')).toBe('gold 200000');
+  });
+  it('leaves ordinary words and digits alone', () => {
+    for (const x of ['Lunch for two', 'a coffee and a cake', 'Fuel 300', 'Dinner 1200 split with Ravi, Anita', 'Rent 5000 for 2 months']) expect(spokenNumbers(x)).toBe(x);
+  });
+});
+
+describe('readEdit', () => {
+  const ed = (x: string) => readEdit(x, data(), '2026-12-14');
+  it('reads changes to the last entry', () => {
+    expect(ed('change that to 54')).toEqual({ kind: 'edit', patch: { amount: 54 } });
+    expect(ed('make it cash')).toEqual({ kind: 'edit', patch: { accountId: 'cash' } });
+    expect(ed('that was yesterday')).toEqual({ kind: 'edit', patch: { date: '2026-12-13' } });
+    expect(ed('No, make it groceries')).toEqual({ kind: 'edit', patch: { categoryId: 'groceries' } });
+    expect(ed('change it to 54 from cash on Friday')).toEqual({ kind: 'edit', patch: { amount: 54, accountId: 'cash', date: '2026-12-11' } });
+    for (const x of ['delete that', 'Undo', 'remove the last one', 'cancel it']) expect(ed(x)).toEqual({ kind: 'delete' });
+  });
+  it('ignores ordinary entries', () => {
+    for (const x of ['Fuel 100 cash', 'Make up 200', 'Delete account Cash', 'Change 50']) expect(ed(x)).toBeNull();
+  });
+});
+
+describe('usualEntries', () => {
+  const t = (merchant: string, amount: number, date: string, accountId = 'nbd') => ({ id: `${merchant}${date}`, type: 'expense', merchant, amount, date, accountId, categoryId: 'other' }) as Transaction;
+  it('offers repeated expenses, most frequent first', () => {
+    const d = data([t('Coffee', 15, '2026-12-01'), t('Fuel', 100, '2026-12-02', 'cash'), t('Fuel', 100, '2026-12-09', 'cash'), t('Fuel', 100, '2026-12-12', 'cash'), t('Coffee', 15, '2026-12-10'), t('Lulu', 230, '2026-12-03'), t('Taxi', 30, '2026-08-01'), t('Taxi', 30, '2026-08-02')]);
+    expect(usualEntries(d, 'AED', '2026-12-14')).toEqual(['Fuel 100 from Cash', 'Coffee 15']);
   });
 });
 
