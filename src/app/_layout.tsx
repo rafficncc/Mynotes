@@ -9,6 +9,7 @@ import { StatusBar } from 'expo-status-bar';
 import { KeyboardProvider } from 'react-native-keyboard-controller';
 import { useEffect, useRef } from 'react';
 import { DialogHost } from '../components/Dialog';
+import { CrashScreen } from '../components/CrashScreen';
 import { runAutoBackup } from '../components/GoogleBackup';
 import { LockGate } from '../components/LockScreen';
 import { ToastHost } from '../components/Toast';
@@ -151,6 +152,9 @@ const screens: [string, string, boolean?][] = [
   ['voice', t('Describe it')],
   ['security', t('Security & privacy')],
 ];
+
+/** Any screen that throws shows the safety screen instead of closing the app. */
+export const ErrorBoundary = CrashScreen;
 
 export default function RootLayout() {
   return (

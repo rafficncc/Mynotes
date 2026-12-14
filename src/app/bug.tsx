@@ -6,12 +6,12 @@ import { useState } from 'react';
 import { Image, Linking, Platform, Text, View } from 'react-native';
 import { Pressable } from '../components/Tap';
 import { ask } from '../components/Dialog';
+import { SUPPORT_EMAIL } from '../components/CrashScreen';
 import { GradientBg } from '../components/GradientBg';
 import { toast } from '../components/Toast';
 import { Button, Card, Field, Icon, Row, Screen, styles } from '../components/ui';
 import { colors } from '../theme';
 
-const SUPPORT_EMAIL = 'mrkapplabs@gmail.com';
 
 /** Report a bug: opens the email app to the developer with the app and phone details. No money data is sent. */
 export default function Bug() {
