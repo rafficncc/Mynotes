@@ -66,7 +66,7 @@ const TYPED_HINTS: [RegExp, string][] = [
   [/doctor|dentist|pharmacy|medicine|tablets|hospital|clinic|lab\s*test/i, 'health'],
   [/school|tuition|fees|books|uniform|stationery|exam/i, 'education'],
   [/gift|birthday|eid|diwali|onam|christmas|wedding/i, 'festivals'],
-  [/salon|haircut|barber|spa|gym|fitness/i, 'personal'],
+  [/salon|haircut|barber|beauty|grooming|parlou?r|spa|gym|fitness/i, 'personal'],
   [/insurance|premium/i, 'insurance'],
   [/\bemi\b|loan/i, 'emi'],
   [/milk|vegetables?|fruits?|grocer|supermarket|hypermarket|lulu|carrefour|kirana|bakala|baqala/i, 'groceries'],

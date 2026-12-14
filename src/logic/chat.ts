@@ -3,6 +3,7 @@ import { curOf, twoCurrency } from './currencyView';
 import { PEOPLE_ACCOUNT_ID, personBalances, sharedBill } from './money2';
 import { addDays, clampedDate, parseDate, toISODate } from './dates';
 import { defaultPayAccount } from './payments';
+import { autoCategory } from './autofill';
 import { normalize } from './text';
 import type { Account, AccountType, AppData, Category, Transaction, TxnType } from './types';
 import { parseSpoken } from './voice';
@@ -101,7 +102,7 @@ export function readEntry(said: string, data: AppData, view: string): ChatEntry 
         if (words.length < n) continue;
         const name = words.join(' ');
         if (!/categor/i.test(cat[0]) && accountNames.some((a) => a.startsWith(normalize(name)))) continue;
-        saidCategory = data.categories.find((c) => normalize(c.name) === normalize(name))?.id ?? (n === 1 ? (categoryNamed(name, data.categories, false) ?? categoryNamed(name, data.categories, true)) : undefined);
+        saidCategory = data.categories.find((c) => normalize(c.name) === normalize(name))?.id ?? (n === 1 ? (categoryNamed(name, data.categories, false) ?? categoryNamed(name, data.categories, true) ?? autoCategory(name, [], data.categories, 'expense')) : undefined);
         if (saidCategory) text = text.replace(new RegExp(`${esc(cat[0].slice(0, cat[0].length - cat[1].length))}${words.map(esc).join('\\s+')}`, 'i'), ' ').replace(/\s+/g, ' ').trim();
       }
       if (saidCategory) break;

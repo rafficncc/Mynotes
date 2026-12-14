@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { chatHints, chatPreview } from './chatHints';
+import { chatHints, chatPreview, heardEntry } from './chatHints';
 import { DEFAULT_CATEGORIES } from './defaults';
 import type { AppData, Transaction } from './types';
 
@@ -72,5 +72,22 @@ describe('chatPreview', () => {
     expect(preview('Haircut')).toMatchObject({ ok: false, soft: true });
     expect(preview('How much is in my bank?')).toBeNull();
     expect(preview('change that to 54')).toBeNull();
+  });
+});
+
+describe('heardEntry', () => {
+  const adib = { ...data, accounts: [...data.accounts, acc('adib', 'ADIB', 'bank')], transactions: [] } as unknown as AppData;
+  const heard = (x: string, d = adib) => heardEntry(x, d, '2026-12-14', 'AED');
+  it('cuts a long spoken entry short', () => {
+    const h = heard('um so I spent like 250 on a haircut today please put it in the beauty category and take it from my Adib account');
+    expect(h).toMatchObject({ amount: 250, merchant: 'Haircut', categoryId: 'personal', accountId: 'adib', short: 'Haircut 250 in Personal care from ADIB' });
+  });
+  it('shows what it has so far, and leaves out an account that was not said', () => {
+    expect(heard('haircut in beauty')).toMatchObject({ amount: undefined, merchant: 'Haircut', categoryId: 'personal', short: null });
+    expect(heard('um yesterday I just paid like 40 dirhams for my lunch okay')).toMatchObject({ accountId: undefined, date: '2026-12-13', short: 'Lunch 40 in Dining & Food delivery yesterday' });
+  });
+  it('leaves questions and short entries alone', () => {
+    expect(heard('Food spend this month?')).toBeNull();
+    expect(heard('Lunch 40')?.short ?? null).toBeNull();
   });
 });

@@ -11,7 +11,7 @@ import { Pressable } from '../components/Tap';
 import { Icon, styles } from '../components/ui';
 import { type Answer, answerQuestion, isQuestion } from '../logic/ask';
 import { categoryNamed, type ChatCommand, type ChatEdit, type ChatEntry, entryTxns, listLines, perMonth, readCommand, readEdit, readEntry, smallTalk, splitDate, spokenCurrency, spokenNumbers, usualEntries } from '../logic/chat';
-import { chatHints, chatPreview } from '../logic/chatHints';
+import { chatHints, chatPreview, heardEntry } from '../logic/chatHints';
 import { curOf, twoCurrency, viewCode } from '../logic/currencyView';
 import { formatDate, today } from '../logic/dates';
 import { personBalances } from '../logic/money2';
@@ -54,6 +54,8 @@ export default function Voice() {
   const sent = useRef(false);
   const viaMic = useRef(false);
   const [check, setCheck] = useState(false);
+  // The whole spoken sentence, kept while the box holds its short form ("Use what I said" brings it back).
+  const [said, setSaid] = useState('');
   const view = viewCode(all.settings);
 
   // Examples to try, grouped; they use a person already on file and the user's second currency.
@@ -103,6 +105,7 @@ export default function Voice() {
       setText(x);
     };
     setText('');
+    setSaid('');
     setError('');
     setCheck(false);
     const s = useStore.getState();
@@ -224,6 +227,7 @@ export default function Voice() {
     const perm = await m.requestPermissionsAsync();
     if (!perm.granted) return setError('Allow microphone access for FamilyFin in your phone settings.');
     setText('');
+    setSaid('');
     heard.current = '';
     sent.current = false;
     setListening(true);
@@ -284,6 +288,16 @@ export default function Voice() {
     if (params.listen) Promise.resolve().then(listen); // start listening once the mic is ready (opened from the mic on Home)
     return () => subs.forEach((s) => s.remove());
   }, [speech]); // eslint-disable-line react-hooks/exhaustive-deps
+
+  // When you stop speaking, a long sentence is put in the box in its short form (same entry, fewer words).
+  useEffect(() => {
+    if (!check || !viaMic.current) return;
+    const h = heardEntry(text, all, today(), view);
+    if (!h?.short) return;
+    // eslint-disable-next-line react-hooks/set-state-in-effect
+    setSaid(text);
+    setText(h.short);
+  }, [check]); // eslint-disable-line react-hooks/exhaustive-deps
 
   const undo = (id: number, ids: string[]) => {
     for (const x of ids) useStore.getState().deleteTransaction(x);
@@ -369,14 +383,34 @@ export default function Voice() {
           <Text style={{ alignSelf: 'center', backgroundColor: colors.primarySoft, color: colors.primary, fontWeight: '700', fontSize: 12.5, paddingHorizontal: 12, paddingVertical: 5, borderRadius: 12, overflow: 'hidden' }}>{saved} saved</Text>
         ) : null}
       </ScrollView>
-      {!listening && text.trim() ? <Assist text={text} onFill={setText} /> : null}
+      {listening && text.trim() ? <HeardCard text={text} /> : null}
+      {!listening && said && text.trim() ? (
+        <Text style={[styles.itemSub, { paddingHorizontal: 16, paddingBottom: 6, fontStyle: 'italic' }]} numberOfLines={3}>
+          You said: “{said}” ·{' '}
+          <Text
+            onPress={() => {
+              setText(said);
+              setSaid('');
+            }}
+            accessibilityRole="button"
+            style={{ color: colors.primary, textDecorationLine: 'underline', fontStyle: 'normal' }}
+          >
+            Use what I said
+          </Text>
+        </Text>
+      ) : null}
+      {!listening && text.trim() ? <Assist text={text} onFill={setText} spoken={check} /> : null}
       {error ? <Text style={{ color: colors.danger, textAlign: 'center', paddingHorizontal: 16 }}>{error}</Text> : null}
+      {listening && !text.trim() ? <SayItShort /> : null}
       {listening ? <Text style={[styles.itemSub, { textAlign: 'center', paddingTop: 6 }]}>Listening… tap the red button when you finish.</Text> : check && text ? <Text style={[styles.itemSub, { textAlign: 'center', paddingTop: 6 }]}>Check it, then tap the arrow to save.</Text> : null}
       <View style={{ flexDirection: 'row', gap: 8, alignItems: 'center', paddingHorizontal: 12, paddingTop: 8, paddingBottom: 8 + insets.bottom, backgroundColor: colors.card, borderTopWidth: 1, borderTopColor: colors.border }}>
         <TextInput
           value={text}
           onChangeText={(x) => {
-            if (!x) viaMic.current = false;
+            if (!x) {
+              viaMic.current = false;
+              setCheck(false);
+            }
             setText(x);
           }}
           placeholder={listening ? 'Listening…' : 'Add or ask anything…'}
@@ -411,7 +445,7 @@ function KeyboardSpace({ bottomInset }: { bottomInset: number }) {
 }
 
 /** While typing: your past entries, the right word after "from" / "category", sentence shapes, and a preview. */
-function Assist({ text, onFill }: { text: string; onFill: (x: string) => void }) {
+function Assist({ text, onFill, spoken }: { text: string; onFill: (x: string) => void; spoken?: boolean }) {
   const all = useAllData();
   const view = viewCode(all.settings);
   const day = today();
@@ -436,7 +470,11 @@ function Assist({ text, onFill }: { text: string; onFill: (x: string) => void })
     else if (e.kind === 'lend') card = { good: true, icon: 'people-outline', tint: colors.primary, title: entryTxns(e, preview.date)[0]?.note ?? e.person, amount: fmt(e.amount, e.accountId), sub: `${accName(e.accountId)} · ${when}` };
     else if (e.kind === 'move') card = { good: true, icon: 'swap-horizontal', tint: colors.primary, title: `${accName(e.accountId)} → ${accName(e.toAccountId)}`, amount: fmt(e.amount, e.accountId), sub: when };
   }
-  if (!hints.sections.length && !hints.next.length && !card) return null;
+  // After speaking with no account named: ask for it, your most used accounts first (instead of the "from …" chips).
+  const heard = useMemo(() => (spoken ? heardEntry(text, all, day, view) : null), [spoken, text, all, day, view]);
+  const askAccount = heard && heard.amount && !heard.accountId ? usedAccounts(all).slice(0, 3) : [];
+  const next = askAccount.length ? hints.next.filter((x) => !x.label.startsWith('from ')) : hints.next;
+  if (!hints.sections.length && !next.length && !card && !askAccount.length) return null;
 
   return (
     <View style={{ paddingHorizontal: 12, paddingBottom: 8, gap: 8, maxWidth: 760, width: '100%', alignSelf: 'center' }}>
@@ -464,9 +502,21 @@ function Assist({ text, onFill }: { text: string; onFill: (x: string) => void })
           ))}
         </ScrollView>
       ) : null}
-      {hints.next.length ? (
+      {askAccount.length ? (
+        <View style={{ borderRadius: 12, padding: 9, gap: 6, borderWidth: 1, backgroundColor: colors.warningSoft, borderColor: `${colors.warning}66` }}>
+          <Text style={{ fontSize: 13, fontWeight: '800', color: colors.warning }}>Which account?</Text>
+          <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 6 }}>
+            {askAccount.map((a) => (
+              <Pressable key={a.id} onPress={() => onFill(`${text.trim()} from ${a.name}`)} accessibilityRole="button" style={{ backgroundColor: colors.card, borderWidth: 1, borderColor: colors.border, borderRadius: 15, paddingHorizontal: 11, paddingVertical: 6 }}>
+                <Text style={{ color: colors.primary, fontSize: 13 }}>from {a.name}</Text>
+              </Pressable>
+            ))}
+          </View>
+        </View>
+      ) : null}
+      {next.length ? (
         <ScrollView horizontal keyboardShouldPersistTaps="always" showsHorizontalScrollIndicator={false} contentContainerStyle={{ gap: 6 }}>
-          {hints.next.map((x) => (
+          {next.map((x) => (
             <Pressable key={x.label} onPress={() => onFill(x.fill)} accessibilityRole="button" style={{ backgroundColor: colors.card, borderWidth: 1, borderColor: colors.border, borderRadius: 15, paddingHorizontal: 11, paddingVertical: 6 }}>
               <Text style={{ color: colors.primary, fontSize: 13 }}>{x.label}</Text>
             </Pressable>
@@ -484,6 +534,58 @@ function Assist({ text, onFill }: { text: string; onFill: (x: string) => void })
           {card.amount ? <Text style={{ fontWeight: '800', color: colors.text, fontSize: 14 }}>{card.amount}</Text> : null}
         </View>
       ) : null}
+    </View>
+  );
+}
+
+/** Your accounts, most used first. */
+function usedAccounts(all: ReturnType<typeof useAllData>) {
+  const used = (id: string) => all.transactions.filter((t) => t.accountId === id).length;
+  return all.accounts.filter((a) => !a.archived && a.type !== 'people').sort((a, b) => used(b.id) - used(a.id));
+}
+
+/** While you speak: what has been understood so far, so you can stop once it has everything. */
+function HeardCard({ text }: { text: string }) {
+  const all = useAllData();
+  const view = viewCode(all.settings);
+  const day = today();
+  const h = useMemo(() => heardEntry(text, all, day, view), [text, all, day, view]);
+  if (!h) return null;
+  const s = all.settings;
+  const acc = all.accounts.find((a) => a.id === h.accountId);
+  const cat = h.categoryId && !h.categoryId.startsWith('other') ? all.categories.find((c) => c.id === h.categoryId) : undefined;
+  const rows: [string, string | undefined, string][] = [
+    ['Amount', h.amount ? fmtIn(h.amount, acc ? curOf(acc, s) : view, s.hideAmounts, s.currency, s.currencyCode, s.locale) : undefined, 'say the amount'],
+    ['For', h.merchant, 'say what it was for'],
+    ['Category', cat?.name, 'say the category'],
+    ['From', acc?.name, 'say the account'],
+    ['When', dayLabel(h.date), ''],
+  ];
+  return (
+    <View style={{ marginHorizontal: 12, marginBottom: 8, padding: 10, borderRadius: 14, borderWidth: 1, borderColor: colors.border, backgroundColor: colors.card, maxWidth: 760, width: '100%', alignSelf: 'center' }}>
+      <Text style={{ fontWeight: '800', color: colors.text, marginBottom: 2 }}>Heard so far</Text>
+      {rows.map(([label, value, ask]) => (
+        <View key={label} style={{ flexDirection: 'row', justifyContent: 'space-between', paddingVertical: 2 }}>
+          <Text style={{ color: colors.text, fontSize: 13.5 }}>{label}</Text>
+          <Text style={{ fontSize: 13.5, fontWeight: '700', color: value ? colors.success : colors.warning }} numberOfLines={1}>
+            {value ? `✓ ${value}` : `… ${ask}`}
+          </Text>
+        </View>
+      ))}
+    </View>
+  );
+}
+
+/** Shown while listening, before anything is heard: the short way to say an entry. */
+function SayItShort() {
+  const all = useAllData();
+  const acc = usedAccounts(all)[0]?.name ?? 'Cash';
+  return (
+    <View style={{ marginHorizontal: 12, marginBottom: 4, padding: 10, borderRadius: 14, backgroundColor: colors.primarySoft, maxWidth: 760, width: '100%', alignSelf: 'center' }}>
+      <Text style={{ color: colors.text, fontSize: 13.5 }}>
+        Say it short: <Text style={{ fontWeight: '800' }}>“250 haircut beauty {acc}”</Text>
+      </Text>
+      <Text style={styles.itemSub}>Amount · what · category · account</Text>
     </View>
   );
 }

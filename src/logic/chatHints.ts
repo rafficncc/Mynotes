@@ -159,3 +159,50 @@ export function chatPreview(text: string, data: AppData, view: string, todayISO:
   if (entry.kind === 'transfer') return { ok: false, text: 'Name both accounts – e.g. “Moved 500 from Bank to Cash”.' };
   return { ok: true, entry, date: d.date ?? todayISO };
 }
+
+/** What was understood from speech so far, for the "Heard so far" card, and the short sentence it comes to. */
+export interface Heard {
+  amount?: number;
+  merchant?: string;
+  categoryId?: string;
+  /** Only when an account was said; otherwise the usual one is used. */
+  accountId?: string;
+  date: string;
+  /** "Haircut 250 in Personal care from Adib": reads back as the same entry; null when it wouldn't. */
+  short: string | null;
+}
+
+const DAY_WORDS = ['yesterday', 'monday', 'tuesday', 'wednesday', 'thursday', 'friday', 'saturday', 'sunday'];
+
+export function heardEntry(text: string, data: AppData, todayISO: string, view: string): Heard | null {
+  const plain = spokenNumbers(text.trim());
+  if (!plain || plain.includes('\n') || isQuestion(plain) || readEdit(plain, data, todayISO, false) || readCommand(plain, data, view, todayISO)) return null;
+  const d = splitDate(plain, todayISO);
+  const date = d.date ?? todayISO;
+  const read = (x: string) => readEntry(x, data, view);
+  // shortcut: with no amount yet, a stand-in amount shows the other parts; fine while it is only shown, never saved.
+  let e = read(d.text);
+  const noAmount = e.kind === 'noAmount';
+  if (noAmount) e = read(`${d.text} 1`);
+  if (e.kind !== 'txn') return null;
+  const live = data.accounts.filter((a) => !a.archived && a.type !== 'people');
+  const accountId = parseSpoken(d.text, live).accountId ? e.accountId : undefined;
+  const heard: Heard = { amount: noAmount ? undefined : e.amount, merchant: e.merchant, categoryId: e.categoryId, accountId, date, short: null };
+  if (noAmount) return heard;
+
+  const cat = data.categories.find((c) => c.id === e.categoryId);
+  const acc = live.find((a) => a.id === accountId);
+  const day = date === todayISO ? '' : DAY_WORDS.find((w) => splitDate(w, todayISO).date === date);
+  if (day === undefined) return heard;
+  const short = [e.type === 'income' ? 'Got' : '', e.merchant, String(e.amount), cat && !cat.id.startsWith('other') ? `in ${cat.name}` : '', acc ? `from ${acc.name}` : '', day]
+    .filter(Boolean)
+    .join(' ');
+  // Only offered when it reads back as exactly the same entry.
+  const back = splitDate(short, todayISO);
+  const again = read(back.text);
+  const same =
+    again.kind === 'txn' && again.type === e.type && again.amount === e.amount && again.accountId === e.accountId && again.categoryId === e.categoryId &&
+    normalize(again.merchant ?? '') === normalize(e.merchant ?? '') && (back.date ?? todayISO) === date;
+  heard.short = same && short.length < plain.length ? short : null;
+  return heard;
+}

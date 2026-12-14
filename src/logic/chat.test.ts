@@ -229,3 +229,11 @@ describe('readCommand', () => {
     expect(cmd('Paid 500 from my bank account')).toBeNull();
   });
 });
+
+describe('accounts named like income', () => {
+  it('"from my salary account" is that account, and still an expense', () => {
+    const d = { ...data(), accounts: [acc('bank', 'Salary account', 'bank'), acc('debit', 'Salary debit card', 'debit_card'), acc('cash', 'Cash', 'cash')] } as unknown as AppData;
+    expect(read('haircut 250 from my salary account', d)).toMatchObject({ kind: 'txn', type: 'expense', accountId: 'bank' });
+    expect(read('Got salary 45000', d)).toMatchObject({ kind: 'txn', type: 'income' });
+  });
+});

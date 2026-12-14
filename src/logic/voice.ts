@@ -10,8 +10,9 @@ export interface SpokenEntry {
   merchant?: string;
 }
 
-const INCOME = /\b(received|got|salary|income|earned|credited|refund)\b/i;
-const FILLER = /\b(i|spent|spend|paid|pay|bought|buy|for|on|with|by|from|at|to|the|a|an|of|in|using|via|rupees?|rs|inr|dirhams?|aed|dollars?|riyals?|received|got|credited|earned|today|yesterday|and)\b/gi;
+// "from my salary account" names an account, it isn't income.
+const INCOME = /\b(received|got|salary(?!\s+(?:account|debit|card|a\/c))|income|earned|credited|refund)\b/i;
+const FILLER = /\b(i|spent|spend|paid|pay|bought|buy|for|on|with|by|from|at|to|the|a|an|of|in|using|via|rupees?|rs|inr|dirhams?|aed|dollars?|riyals?|received|got|credited|earned|today|yesterday|and|um+|uh+|hmm+|so|like|please|put|it|take|took|my|me|just|okay|ok|this|that|was|category)\b/gi;
 const ACCOUNT_WORDS: [RegExp, Account['type'][]][] = [
   [/\bcash\b/i, ['cash']],
   [/\b(upi|gpay|google pay|phone ?pe|paytm|bhim|wallet)\b/i, ['wallet', 'bank']],
@@ -39,9 +40,12 @@ export function parseSpoken(text: string, accounts: Account[], history: Transact
   // A named account wins ("HDFC card", "salary account"); otherwise the only account of the spoken kind.
   const active = accounts.filter((a) => !a.archived && a.type !== 'people');
   let accountId: string | undefined;
-  for (const a of [...active].sort((x, y) => y.name.length - x.name.length)) {
+  // The account whose name matches most of what was said ("salary account" is Salary account, not Salary debit card).
+  const said = (w: string) => new RegExp(`\\b${w.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}\\b`, 'i').test(rest);
+  const score = (a: Account) => normalize(a.name).split(' ').filter((w) => w.length > 2 && said(w)).length;
+  for (const a of [...active].sort((x, y) => score(y) - score(x) || y.name.length - x.name.length)) {
     const words = normalize(a.name).split(' ').filter((w) => w.length > 2 && !['card', 'account', 'wallet'].includes(w));
-    const hit = words.find((w) => new RegExp(`\\b${w.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}\\b`, 'i').test(rest));
+    const hit = words.find(said);
     if (hit) {
       accountId = a.id;
       rest = rest.replace(new RegExp(`\\b${normalize(a.name).replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}\\b|\\b${hit}\\b`, 'i'), ' ');
