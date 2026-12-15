@@ -2,11 +2,12 @@ import { FreeUsesLeft, takeFreeUse } from '../components/PremiumGate';
 import { getLocales } from 'expo-localization';
 import { router, Stack, useLocalSearchParams } from 'expo-router';
 import { type ComponentRef, useEffect, useMemo, useRef, useState } from 'react';
-import { Platform, ScrollView, Text, TextInput, View } from 'react-native';
+import { Modal, Platform, ScrollView, Text, TextInput, View } from 'react-native';
 import { useReanimatedKeyboardAnimation } from 'react-native-keyboard-controller';
 import Animated, { useAnimatedStyle } from 'react-native-reanimated';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { useShallow } from 'zustand/react/shallow';
+import { StatementCard } from '../components/StatementCard';
 import { Pressable } from '../components/Tap';
 import { Icon, styles } from '../components/ui';
 import { type Answer, answerQuestion, isQuestion } from '../logic/ask';
@@ -16,6 +17,8 @@ import { curOf, twoCurrency, viewCode } from '../logic/currencyView';
 import { formatDate, today } from '../logic/dates';
 import { personBalances } from '../logic/money2';
 import { normalize } from '../logic/text';
+import { pickPdf } from '../services/files';
+import { usePdfReader } from '../services/pdfReader';
 import { fmtIn, useAllData, useAppData, useMoney } from '../store/hooks';
 import type { Transaction } from '../logic/types';
 import { useStore } from '../store/useStore';
@@ -26,6 +29,7 @@ type Reply = { kind: 'saved'; ids: string[]; entry: ChatEntry; undone?: boolean 
   | { kind: 'bot'; text: string; chips?: string[] }
   | { kind: 'list'; groups: string[][]; skipped: string[]; undone?: boolean }
   | { kind: 'cmd'; cmd: ChatCommand; state: 'ask' | 'done' | 'cancelled' | 'undone'; prevLimit?: number; newId?: string }
+  | { kind: 'statement'; file: { name: string; base64: string } }
   | { kind: 'fix'; target: number; ids: string[]; patch?: Extract<ChatEdit, { kind: 'edit' }>['patch']; before?: Partial<Transaction>; reverted?: boolean };
 type Msg = { id: number; me: string } & Reply;
 
@@ -56,6 +60,17 @@ export default function Voice() {
   const [check, setCheck] = useState(false);
   // The whole spoken sentence, kept while the box holds its short form ("Use what I said" brings it back).
   const [said, setSaid] = useState('');
+  // 📎: a card or bank statement PDF read on the phone, a CSV/Excel file or a bill photo.
+  const [attach, setAttach] = useState(false);
+  const pdf = usePdfReader();
+  const attachFile = async (what: 'pdf' | 'csv' | 'photo') => {
+    setAttach(false);
+    if (what === 'photo') return router.push('/scan');
+    if (what === 'csv') return router.push('/import');
+    if (!useStore.getState().settings.premium) return router.push('/premium');
+    const file = await pickPdf();
+    if (file) setMsgs((m) => [...m, { id: nextId.current++, me: `📄 ${file.name}`, kind: 'statement', file }]);
+  };
   const view = viewCode(all.settings);
 
   // Examples to try, grouped; they use a person already on file and the user's second currency.
@@ -328,6 +343,7 @@ export default function Voice() {
           ),
         }}
       />
+      {pdf.reader}
       <ScrollView ref={scroll} style={{ flex: 1 }} contentContainerStyle={{ padding: 14, gap: 10, maxWidth: 760, width: '100%', alignSelf: 'center' }} onContentSizeChange={() => scroll.current?.scrollToEnd({ animated: true })} onLayout={() => scroll.current?.scrollToEnd({ animated: false })} keyboardShouldPersistTaps="handled">
         <FreeUsesLeft kind="voice" />
         {!msgs.length && !text.trim() ? (
@@ -371,6 +387,7 @@ export default function Voice() {
               />
             ) : null}
             {m.kind === 'cmd' ? <CmdCard m={m} onAct={(what) => act(m, what)} /> : null}
+            {m.kind === 'statement' ? <StatementCard file={m.file} read={pdf.read} /> : null}
             {m.kind === 'fix' ? <FixCard m={m} onRevert={() => unfix(m)} /> : null}
             {m.kind === 'hint' ? (
               <View style={{ alignSelf: 'flex-start', maxWidth: '90%', backgroundColor: colors.warningSoft, borderRadius: 12, padding: 11, gap: 6 }}>
@@ -415,6 +432,9 @@ export default function Voice() {
       {listening && !text.trim() ? <SayItShort /> : null}
       {listening ? <Text style={[styles.itemSub, { textAlign: 'center', paddingTop: 6 }]}>Listening… tap the red button when you finish.</Text> : check && text ? <Text style={[styles.itemSub, { textAlign: 'center', paddingTop: 6 }]}>{needAccount ? 'Pick an account, then tap the arrow to save.' : 'Check it, then tap the arrow to save.'}</Text> : null}
       <View style={{ flexDirection: 'row', gap: 8, alignItems: 'center', paddingHorizontal: 12, paddingTop: 8, paddingBottom: 8 + insets.bottom, backgroundColor: colors.card, borderTopWidth: 1, borderTopColor: colors.border }}>
+        <Pressable onPress={() => setAttach(true)} accessibilityRole="button" accessibilityLabel="Attach a statement or bill" style={{ width: 40, height: 44, alignItems: 'center', justifyContent: 'center' }}>
+          <Icon name="attach" size={24} color={colors.primary} />
+        </Pressable>
         <TextInput
           value={text}
           onChangeText={(x) => {
@@ -440,6 +460,27 @@ export default function Voice() {
         </Pressable>
       </View>
       <KeyboardSpace bottomInset={insets.bottom} />
+      <Modal visible={attach} transparent animationType="slide" onRequestClose={() => setAttach(false)}>
+        <Pressable style={{ flex: 1, backgroundColor: '#0006' }} onPress={() => setAttach(false)} accessibilityLabel="Close" />
+        <View style={{ backgroundColor: colors.card, borderTopLeftRadius: 22, borderTopRightRadius: 22, padding: 18, paddingBottom: 18 + insets.bottom, gap: 4 }}>
+          <Text style={[styles.sectionTitle, { marginBottom: 6 }]}>Attach</Text>
+          {(
+            [
+              ['pdf', 'document-text-outline', 'Card or bank statement (PDF)', 'Adds every transaction, read on your phone'],
+              ['csv', 'grid-outline', 'CSV or Excel file', 'Opens Import'],
+              ['photo', 'receipt-outline', 'Bill or receipt photo', 'Reads one bill'],
+            ] as const
+          ).map(([what, icon, title, sub]) => (
+            <Pressable key={what} onPress={() => attachFile(what)} accessibilityRole="button" style={{ flexDirection: 'row', alignItems: 'center', gap: 14, paddingVertical: 12, borderBottomWidth: what === 'photo' ? 0 : 1, borderBottomColor: colors.border }}>
+              <Icon name={icon} size={24} color={colors.primary} />
+              <View style={{ flex: 1 }}>
+                <Text style={{ color: colors.text, fontWeight: '700', fontSize: 15 }}>{title}</Text>
+                <Text style={styles.itemSub}>{sub}</Text>
+              </View>
+            </Pressable>
+          ))}
+        </View>
+      </Modal>
     </View>
   );
 }

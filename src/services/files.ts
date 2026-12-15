@@ -29,6 +29,20 @@ export async function pickFileBytes(): Promise<Uint8Array | null> {
   return new Uint8Array(buf);
 }
 
+/** A picked PDF (statement import) as base64, or null if cancelled. */
+export async function pickPdf(): Promise<{ name: string; base64: string } | null> {
+  const res = await DocumentPicker.getDocumentAsync({ type: 'application/pdf', copyToCacheDirectory: true });
+  if (res.canceled || !res.assets[0]) return null;
+  const asset = res.assets[0];
+  if (Platform.OS === 'web' && asset.file) {
+    const b = new Uint8Array(await asset.file.arrayBuffer());
+    let s = '';
+    for (let i = 0; i < b.length; i += 0x8000) s += String.fromCharCode(...b.subarray(i, i + 0x8000));
+    return { name: asset.name, base64: btoa(s) };
+  }
+  return { name: asset.name, base64: await new File(asset.uri).base64() };
+}
+
 export async function pickTextFile(): Promise<string | null> {
   const res = await DocumentPicker.getDocumentAsync({ type: ['application/json', 'text/plain', '*/*'], copyToCacheDirectory: true });
   if (res.canceled || !res.assets[0]) return null;

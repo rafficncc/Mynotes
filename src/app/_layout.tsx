@@ -143,6 +143,7 @@ const screens: [string, string, boolean?][] = [
   ['split-bill', 'Split bill'],
   ['bug', 'Report a bug'],
   ['import', 'Import from CSV or Excel'],
+  ['statement-review', 'Review statement'],
   ['hold', 'Money in hand'],
   ['emergency', 'Emergency fund'],
   ['debts', t('Debt payoff planner')],
