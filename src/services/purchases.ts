@@ -63,9 +63,10 @@ export async function storePrices(): Promise<StorePrices | null> {
     // A subscription with no active base plan for this country comes back with no offers and a blank price.
     const sub = (plan: 'yearly' | 'monthly') => {
       const p = list.find((x) => (x.id ?? x.productId) === SKU[plan]);
-      const offers = (p?.subscriptionOffers ?? []).filter((o) => o.offerTokenAndroid);
+      // App Store products carry no Android offer tokens: on iPhone a price alone means the plan is on sale.
+      const offers = (p?.subscriptionOffers ?? []).filter((o) => Platform.OS === 'ios' || o.offerTokenAndroid);
       subOffers[plan] = offers.find((o) => o.paymentMode === 'free-trial') ?? offers[0];
-      return offers.length ? p?.displayPrice || undefined : undefined;
+      return offers.length || Platform.OS === 'ios' ? p?.displayPrice || undefined : undefined;
     };
     return { lifetime: inApp(LIFETIME_SKU), lifetimeOffer: inApp(LIFETIME_OFFER_SKU), yearly: sub('yearly'), monthly: sub('monthly'), trial: subOffers.yearly?.paymentMode === 'free-trial' };
   } catch {

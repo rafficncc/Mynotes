@@ -13,6 +13,9 @@
     "ios": {
       "supportsTablet": true,
       "bundleIdentifier": "com.familyfin.app",
+      "scheme": [
+        "com.googleusercontent.apps.735673334181-33p0vursum9juuja86ommjsrq4otpai1"
+      ],
       "buildNumber": "1",
       "config": {
         "usesNonExemptEncryption": false
@@ -77,7 +80,7 @@
     "extra": {
       "google": {
         "androidClientId": "735673334181-930sk0mp8mspqi2kikuo5b8autf0hidl.apps.googleusercontent.com",
-        "iosClientId": "",
+        "iosClientId": "735673334181-33p0vursum9juuja86ommjsrq4otpai1.apps.googleusercontent.com",
         "webClientId": "735673334181-c5ephpm3vutle2ea1db8nedgid4scib4.apps.googleusercontent.com"
       }
     }
