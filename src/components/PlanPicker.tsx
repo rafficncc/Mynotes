@@ -1,7 +1,7 @@
 import Constants from 'expo-constants';
 import { useEffect, useState } from 'react';
 import { addDays, toISODate } from '../logic/dates';
-import { Text, View } from 'react-native';
+import { Linking, Platform, Text, View } from 'react-native';
 import { Pressable } from './Tap';
 import { premiumPrice } from '../logic/region';
 import { countdown, OFFER_OFF } from '../logic/offer';
@@ -13,6 +13,11 @@ import { ask } from './Dialog';
 import { Button, Icon, Row, styles } from './ui';
 
 const allowTestUnlock = Constants.expoConfig?.extra?.allowTestUnlock !== false;
+
+// Each phone names its own store. Apple requires the renewal terms and these links next to subscriptions.
+const STORE = Platform.OS === 'ios' ? 'the App Store' : 'Google Play';
+const PRIVACY_URL = 'https://www.vmwarearena.com/familyfin-privacy-policy/';
+const APPLE_EULA = 'https://www.apple.com/legal/internet-services/itunes/dev/stdeula/';
 
 const PLANS: { plan: Plan; title: string; per: string; note: (trial: boolean) => string }[] = [
   { plan: 'monthly', title: 'Monthly', per: '/ month', note: () => 'Cancel any time.' },
@@ -69,7 +74,7 @@ export function PlanPicker({ onDone }: { onDone: () => void }) {
         allowTestUnlock ? [{ text: 'Cancel', style: 'cancel' }, { text: 'Unlock for testing', onPress: () => unlock(plan) }] : undefined,
       );
     }
-    ask('Purchase failed', /query the product/i.test(result) ? 'Google Play couldn’t find this plan. Please try again later.' : result);
+    ask('Purchase failed', /query the product/i.test(result) ? `${STORE === 'Google Play' ? 'Google Play' : 'The App Store'} couldn’t find this plan. Please try again later.` : result);
   };
 
   const restore = async () => {
@@ -126,7 +131,7 @@ export function PlanPicker({ onDone }: { onDone: () => void }) {
           </Pressable>
         );
       })}
-      {!prices ? <Text style={[styles.hint, { textAlign: 'center' }]}>≈ estimate. Google Play shows the exact price in your currency before you pay.</Text> : null}
+      {!prices ? <Text style={[styles.hint, { textAlign: 'center' }]}>≈ estimate. {STORE === 'Google Play' ? 'Google Play' : 'The App Store'} shows the exact price in your currency before you pay.</Text> : null}
       <Button
         title={busy ? 'Please wait…' : plan === 'yearly' && prices?.trial ? 'Start 7-day free trial' : `Get ${plan} Premium`}
         icon="diamond-outline"
@@ -134,6 +139,26 @@ export function PlanPicker({ onDone }: { onDone: () => void }) {
         onPress={buy}
       />
       <Button title="Restore purchase" variant="secondary" icon="refresh-outline" disabled={busy} onPress={restore} />
+      <View style={{ backgroundColor: colors.primarySoft, borderRadius: 12, padding: 10, gap: 6 }}>
+        {plan !== 'lifetime' ? (
+          <Text style={[styles.hint, { textAlign: 'center', color: colors.text }]}>
+            {plan === 'yearly' && prices?.trial ? `Free for 7 days, then ${label('yearly')} a year.` : `${label(plan)} a ${plan === 'yearly' ? 'year' : 'month'}.`} Renews automatically until you cancel, at least 24 hours before it renews, in your {STORE} account settings.
+          </Text>
+        ) : null}
+        <Text style={[styles.hint, { textAlign: 'center' }]}>
+          <Text onPress={() => Linking.openURL(PRIVACY_URL)} accessibilityRole="link" style={{ color: colors.primary, fontWeight: '700', textDecorationLine: 'underline' }}>
+            Privacy policy
+          </Text>
+          {Platform.OS === 'ios' ? (
+            <>
+              {' · '}
+              <Text onPress={() => Linking.openURL(APPLE_EULA)} accessibilityRole="link" style={{ color: colors.primary, fontWeight: '700', textDecorationLine: 'underline' }}>
+                Terms of use
+              </Text>
+            </>
+          ) : null}
+        </Text>
+      </View>
     </View>
   );
 }
