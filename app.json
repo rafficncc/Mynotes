@@ -82,7 +82,11 @@
         "androidClientId": "735673334181-930sk0mp8mspqi2kikuo5b8autf0hidl.apps.googleusercontent.com",
         "iosClientId": "735673334181-33p0vursum9juuja86ommjsrq4otpai1.apps.googleusercontent.com",
         "webClientId": "735673334181-c5ephpm3vutle2ea1db8nedgid4scib4.apps.googleusercontent.com"
+      },
+      "eas": {
+        "projectId": "0620a082-7dc0-4978-bc6f-b1c9da458baf"
       }
-    }
+    },
+    "owner": "rafficncc"
   }
 }
