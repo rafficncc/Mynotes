@@ -12,7 +12,7 @@
     "userInterfaceStyle": "automatic",
     "ios": {
       "supportsTablet": true,
-      "bundleIdentifier": "com.familyfin.app",
+      "bundleIdentifier": "com.mrkapplabs.familyfin",
       "scheme": [
         "com.googleusercontent.apps.735673334181-33p0vursum9juuja86ommjsrq4otpai1"
       ],
