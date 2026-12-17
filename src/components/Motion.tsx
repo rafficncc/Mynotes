@@ -7,6 +7,8 @@ let reduceMotion = false;
 AccessibilityInfo.isReduceMotionEnabled?.()
   .then((v) => (reduceMotion = !!v))
   .catch(() => undefined);
+/** The phone's "Reduce motion" setting (read once at start). */
+export const prefersReducedMotion = () => reduceMotion;
 
 /** Fades and rises in, one card after another (by `index`), the first time it appears. */
 export function Rise({ index = 0, children, style }: { index?: number; children: ReactNode; style?: StyleProp<ViewStyle> }) {

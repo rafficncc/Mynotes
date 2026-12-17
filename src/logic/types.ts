@@ -490,6 +490,8 @@ export interface Settings {
   lockAfterMinutes?: number;
   useBiometrics?: boolean;
   hideAmounts?: boolean;
+  /** Nuts the squirrel in the Describe bar and the chat (on unless turned off). */
+  showNuts?: boolean;
   weeklySummary?: boolean;
   /** Evening reminder to add the day's expenses (on unless turned off) and its hour. */
   dailyReminder?: boolean;

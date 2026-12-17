@@ -7,6 +7,7 @@ import { useReanimatedKeyboardAnimation } from 'react-native-keyboard-controller
 import Animated, { useAnimatedStyle } from 'react-native-reanimated';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { useShallow } from 'zustand/react/shallow';
+import { Nuts } from '../components/Nuts';
 import { StatementCard } from '../components/StatementCard';
 import { Pressable } from '../components/Tap';
 import { Icon, styles } from '../components/ui';
@@ -44,6 +45,7 @@ export default function Voice() {
   const params = useLocalSearchParams<{ text?: string; listen?: string }>();
   const data = useAppData();
   const all = useAllData();
+  const showNuts = useStore((s) => s.settings.showNuts !== false);
   const { money } = useMoney();
   const insets = useSafeAreaInsets();
   const [text, setText] = useState('');
@@ -371,6 +373,13 @@ export default function Voice() {
             <Pressable onPress={() => setMoreExamples((x) => !x)} accessibilityRole="button" style={{ marginTop: 8, alignSelf: 'flex-start' }}>
               <Text style={{ color: colors.primary, fontWeight: '700', fontSize: 13.5 }}>{moreExamples ? 'Fewer examples ‹' : 'More examples ›'}</Text>
             </Pressable>
+            {showNuts ? (
+              <View style={{ alignItems: 'center', marginTop: 24, gap: 4 }}>
+                <Nuts height={140} />
+                <Text style={{ fontSize: 18, fontWeight: '800', color: colors.text, marginTop: 6 }}>Hi! I’m Nuts 🐿️</Text>
+                <Text style={[styles.itemSub, { textAlign: 'center', maxWidth: 300 }]}>I’m listening. Tell me what you spent, or ask me about your money.</Text>
+              </View>
+            ) : null}
           </View>
         ) : null}
         {msgs.map((m) => (

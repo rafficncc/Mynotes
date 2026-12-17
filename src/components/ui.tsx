@@ -10,6 +10,8 @@ import { colors, radius, severityStyle, spacing } from '../theme';
 import type { Insight } from '../logic/types';
 import { GradientBg, HERO } from './GradientBg';
 import { Grow, Stagger } from './Motion';
+import { Nuts } from './Nuts';
+import { useStore } from '../store/useStore';
 
 export type IconName = ComponentProps<typeof Ionicons>['name'];
 
@@ -258,16 +260,33 @@ export function Fab({ label, onPress, aboveNavBar }: { label: string; onPress: (
   );
 }
 
-/** "✦ Add or describe an expense · mic · +" bar above the tabs; the text and mic open the Describe-it chat. */
+// Nuts says hello in the bar once per app start
+let greeted = false;
+
+/** "✦ Add or describe an expense · Nuts · mic · +" bar above the tabs; the text, Nuts and mic open the Describe-it chat. */
 export function DescribeBar({ onPlus, plusOpen }: { onPlus: () => void; plusOpen?: boolean }) {
+  const showNuts = useStore((s) => s.settings.showNuts !== false);
+  const [first, setFirst] = useState(() => !greeted);
+  useEffect(() => {
+    if (!first) return;
+    greeted = true;
+    const t = setTimeout(() => setFirst(false), 4000);
+    return () => clearTimeout(t);
+  }, [first]);
+  const hello = first && showNuts;
   return (
     <View style={{ position: 'absolute', left: 16, right: 16, bottom: 12, maxWidth: 728, alignSelf: 'center', flexDirection: 'row', alignItems: 'center', gap: 5, paddingLeft: 12, padding: 3, backgroundColor: colors.card, borderWidth: 1.5, borderColor: '#0E4D64', borderRadius: 22, elevation: 4, shadowColor: '#0E4D64', shadowOpacity: 0.2, shadowRadius: 8, shadowOffset: { width: 0, height: 3 } }}>
       <Pressable onPress={() => router.push('/voice')} accessibilityRole="button" accessibilityLabel="Add or describe an expense, or ask a question" style={{ flex: 1, flexDirection: 'row', alignItems: 'center', gap: 6, paddingVertical: 9 }}>
         <Icon name="sparkles" size={15} color="#C9A227" />
-        <Text style={{ color: colors.muted, fontSize: 14 }} numberOfLines={1}>
-          Add or describe an expense
+        <Text style={hello ? { color: colors.primary, fontSize: 14, fontWeight: '700' } : { color: colors.muted, fontSize: 14 }} numberOfLines={1}>
+          {hello ? 'I’m all ears 👂 tell me…' : 'Add or describe an expense'}
         </Text>
       </Pressable>
+      {showNuts ? (
+        <Pressable onPress={() => router.push('/voice')} accessibilityRole="button" accessibilityLabel="Nuts the squirrel: tell me what you spent">
+          <Nuts height={36} />
+        </Pressable>
+      ) : null}
       <Pressable onPress={() => router.push('/voice?listen=1')} accessibilityRole="button" accessibilityLabel="Speak an expense or question" style={{ width: 36, height: 36, borderRadius: 18, alignItems: 'center', justifyContent: 'center', backgroundColor: colors.primarySoft }}>
         <Icon name="mic" size={18} color={colors.primary} />
       </Pressable>

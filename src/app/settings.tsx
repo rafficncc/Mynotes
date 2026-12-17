@@ -128,6 +128,14 @@ export default function Settings() {
         ))}
       </ChipRow>
 
+      <Row>
+        <View style={{ flex: 1 }}>
+          <Text style={styles.itemTitle}>Show Nuts 🐿️</Text>
+          <Text style={styles.itemSub}>The squirrel by the “Add or describe” bar and in the chat.</Text>
+        </View>
+        <Switch value={s.showNuts !== false} onValueChange={(v) => updateSettings({ showNuts: v })} trackColor={{ true: colors.primary }} accessibilityLabel="Show Nuts the squirrel" />
+      </Row>
+
       <SectionTitle title={t('Spending cycle')} />
       <Card>
         <Text style={styles.itemSub}>
