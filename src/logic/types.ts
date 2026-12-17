@@ -59,6 +59,13 @@ export interface Account {
   billingDay?: number;
   /** Day of month the payment is due (1-31). */
   dueDay?: number;
+  /**
+   * Credit cards: how the owed amount typed in the card form splits across bills. `billed` sits on the
+   * statement of `on`, `unbilled` just after it (so it moves to the next bill by itself). Both are net of
+   * card movements already recorded at the time, so nothing is counted twice. Unset: older cards, where
+   * the whole opening amount counts as billed.
+   */
+  openingSplit?: { on: string; billed: number; unbilled: number; kind: 'statement' | 'none' | 'paid' };
   /** Optional reward rate in % – used by the smart card picker as a tie breaker. */
   rewardRate?: number;
   /** Loans: yearly interest rate in % */

@@ -8,7 +8,7 @@ import { Pressable } from '../components/Tap';
 import { Button, Card, Chip, ChipRow, Field, Icon, ProgressBar, Row, Screen, styles } from '../components/ui';
 import { ACCOUNT_GROUP_OF, ACCOUNT_GROUPS, ACCOUNT_TYPE_ICON, ACCOUNT_TYPE_LABEL, INVEST_OPTIONS, investOption, isLiability } from '../logic/balances';
 import { accountLimitReached, FREE_PER_CATEGORY, limitLabel } from '../logic/region';
-import { interestFreeDays } from '../logic/creditCard';
+import { cardCycleInfo, dueDateFor, interestFreeDays, lastStatementDate, splitOpening } from '../logic/creditCard';
 import { addDays, addMonths, clampedDate, formatDate, parseDate, toISODate } from '../logic/dates';
 import { emiAmount, emiStatus, loanEmiOf, loanFromStart, loanOutstanding, monthsToClear } from '../logic/emi';
 import { useBalances, useCurrencies } from '../store/hooks';
@@ -54,6 +54,16 @@ export default function AccountForm() {
     // Owed amounts (and a chit after its payout) are shown as a positive amount
     return String(isLiability(existing.type) ? Math.max(0, -now) : existing.chitPayout ? Math.abs(now) : now);
   });
+  // Credit cards: the owed amount in two parts, so the payment due matches the bank app
+  const [cardNow] = useState(() =>
+    existing?.type === 'credit_card' && existing.openingSplit ? cardCycleInfo(existing, store.transactions, balances[existing.id] ?? 0, new Date(), store.emis) : undefined,
+  );
+  const [splitKind, setSplitKind] = useState<'statement' | 'none' | 'paid'>(() =>
+    cardNow && existing?.openingSplit && toISODate(cardNow.lastStatement) === existing.openingSplit.on ? existing.openingSplit.kind : 'statement',
+  );
+  const r2 = (n: number) => String(Math.round(n * 100) / 100);
+  const [dueAmt, setDueAmt] = useState(() => (cardNow ? r2(cardNow.amountDue) : existing?.type === 'credit_card' ? balance : ''));
+  const [unbilledAmt, setUnbilledAmt] = useState(() => (cardNow ? r2(cardNow.unbilled) : ''));
   const [interest, setInterest] = useState(existing?.interestRate ? String(existing.interestRate) : '');
   const [remindCard, setRemindCard] = useState(existing?.remindDaysBefore ?? 5);
   // Loans: the EMI is created (or updated) together with the loan, linked by accountId.
@@ -210,7 +220,9 @@ export default function AccountForm() {
     }
     if (isCard && (!bd || !dd)) return ask('Billing date needed', 'Enter the day of month your card statement is generated and the day the payment is due (1–31). You can find both on your card statement.');
     if (startMode && (!started.p || !started.n)) return ask('Loan details needed', 'Enter the loan amount and its tenure in months, from your loan agreement.');
-    const amt = startMode ? loanEmi.out : parseNum(balance) || (type === 'loan' && emiOn ? loanEmi.outAuto : 0);
+    const cardDue = splitKind === 'statement' ? parseNum(dueAmt) || 0 : 0;
+    const cardUnbilled = parseNum(unbilledAmt) || 0;
+    const amt = isCard ? cardDue + cardUnbilled : startMode ? loanEmi.out : parseNum(balance) || (type === 'loan' && emiOn ? loanEmi.outAuto : 0);
     const payload = {
       name: name.trim(),
       type,
@@ -249,6 +261,7 @@ export default function AccountForm() {
       creditLimit: isCard ? parseNum(limit) || undefined : undefined,
       billingDay: isCard ? bd : undefined,
       dueDay: isCard ? dd : undefined,
+      openingSplit: isCard ? splitOpening({ ...(existing ?? ({} as Account)), id: existing?.id ?? '', billingDay: bd }, store.transactions, store.emis, new Date(), splitKind, cardDue, cardUnbilled) : undefined,
       rewardRate: isCard ? parseNum(reward) || undefined : undefined,
       cardNetwork: isCard ? network : undefined,
       cardFinish: isCard ? finish : undefined,
@@ -376,7 +389,21 @@ export default function AccountForm() {
         </>
       ) : null}
 
-      {!(type === 'debit_card' && linkedBankId) && !startMode ? (
+      {isCard ? (
+        <CardOwed
+          kind={splitKind}
+          setKind={setSplitKind}
+          due={dueAmt}
+          setDue={setDueAmt}
+          unbilled={unbilledAmt}
+          setUnbilled={setUnbilledAmt}
+          billingDay={bd}
+          dueDay={dd}
+          suffix={cx.two ? ` (${cur})` : ''}
+          money={money}
+        />
+      ) : null}
+      {!isCard && !(type === 'debit_card' && linkedBankId) && !startMode ? (
         <Field
           label={(isCard ? 'Current outstanding amount' : type === 'loan' ? 'Outstanding loan amount' : type === 'property' ? 'Current market value' : type === 'investment' ? (investKind === 'chit' && parseNum(inv.chitPayout) ? 'Still to pay (after payout)' : kindForm.value) : 'Current balance') + (cx.two ? ` (${cur})` : '')}
           value={balance}
@@ -624,5 +651,80 @@ export default function AccountForm() {
       <Button title="Save" icon="checkmark" onPress={save} />
       {existing ? <Button title="Remove" variant="danger" icon="trash-outline" onPress={remove} /> : null}
     </Screen>
+  );
+}
+
+const shortDate = (d: Date) => d.toLocaleDateString('en', { day: 'numeric', month: 'short' });
+
+/** Credit card owed amount, split the way the bank app shows it: payment due on the last statement, and unbilled spends. */
+function CardOwed(p: {
+  kind: 'statement' | 'none' | 'paid';
+  setKind: (k: 'statement' | 'none' | 'paid') => void;
+  due: string;
+  setDue: (s: string) => void;
+  unbilled: string;
+  setUnbilled: (s: string) => void;
+  billingDay?: number;
+  dueDay?: number;
+  suffix: string;
+  money: (n: number) => string;
+}) {
+  const due = p.kind === 'statement' ? parseNum(p.due) || 0 : 0;
+  const unbilled = parseNum(p.unbilled) || 0;
+  const last = p.billingDay ? lastStatementDate(new Date(), p.billingDay) : undefined;
+  const next = last && p.billingDay ? clampedDate(last.getFullYear(), last.getMonth() + 1, p.billingDay) : undefined;
+  const line = (label: string, value: string, strong = false) => (
+    <Row style={{ justifyContent: 'space-between' }}>
+      <Text style={styles.hint}>{label}</Text>
+      <Text style={{ color: colors.text, fontWeight: strong ? '800' : '600' }}>{value}</Text>
+    </Row>
+  );
+  return (
+    <Card style={{ gap: 12 }}>
+      <Text style={styles.itemTitle}>Current outstanding</Text>
+      <ChipRow>
+        <Chip label="Statement came" selected={p.kind === 'statement'} onPress={() => p.setKind('statement')} />
+        <Chip label="No statement yet" selected={p.kind === 'none'} onPress={() => p.setKind('none')} />
+        <Chip label="Last bill paid" selected={p.kind === 'paid'} onPress={() => p.setKind('paid')} />
+      </ChipRow>
+      {p.kind === 'none' ? <Text style={styles.hint}>New card – no statement has come yet.</Text> : null}
+      {p.kind === 'paid' ? <Text style={styles.hint}>Older card – you’ve already paid the last statement.</Text> : null}
+      {p.kind === 'statement' ? (
+        <Field
+          label={'Payment due on last statement' + p.suffix}
+          value={p.due}
+          onChangeText={p.setDue}
+          keyboardType="decimal-pad"
+          placeholder="0"
+          hint="“Payment due” / “Statement balance” in your bank app"
+        />
+      ) : null}
+      <Field
+        label={(p.kind === 'none' ? 'Spent on this card so far' : 'Unbilled spends so far') + p.suffix}
+        value={p.unbilled}
+        onChangeText={p.setUnbilled}
+        keyboardType="decimal-pad"
+        placeholder="0"
+        hint={p.kind === 'none' ? 'All of it is unbilled – it goes on your first statement.' : '“Unbilled amount” – spends after the statement date. They go on the next statement.'}
+      />
+      <Text style={styles.hint}>EMI on this card? Don’t include future EMI instalments here. Add the EMI under EMIs – FamilyFin adds one instalment to each statement.</Text>
+      {last && next && p.dueDay && (due > 0 || unbilled > 0) ? (
+        <View style={{ gap: 6 }}>
+          {p.kind === 'none' ? (
+            <>
+              {line('First statement', shortDate(next))}
+              {line('First payment due', shortDate(dueDateFor(next, p.dueDay)))}
+              {line('Unbilled', p.money(unbilled), true)}
+            </>
+          ) : (
+            <>
+              {due > 0 ? line(`Payment due · ${shortDate(dueDateFor(last, p.dueDay))}`, p.money(due), true) : null}
+              {line(`Unbilled · next statement ${shortDate(next)}`, p.money(unbilled))}
+              {line('Outstanding (without future EMI)', p.money(due + unbilled), true)}
+            </>
+          )}
+        </View>
+      ) : null}
+    </Card>
   );
 }

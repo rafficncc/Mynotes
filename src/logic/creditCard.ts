@@ -1,5 +1,5 @@
 import { addDays, clampedDate, diffDays, parseDate, toISODate } from './dates';
-import { cardEmiCharges, instalmentDates, onCardBill } from './emi';
+import { billedInstalments, cardEmiCharges, instalmentDates, onCardBill } from './emi';
 import type { Account, EmiPlan, Transaction } from './types';
 
 /**
@@ -55,6 +55,12 @@ export interface CardCycleInfo {
   utilization: number | null;
   /** Interest-free days if you swipe this card today. */
   freeDaysToday: number;
+  /** Running card EMI instalments not billed yet (they block the limit). */
+  emiToBill: number;
+  /** EMI instalments on the last statement, e.g. "EMI 1 of 3", when there are any. */
+  emiInBill: { amount: number; label: string } | null;
+  /** New card added with "No statement yet" and its first statement hasn't come. */
+  noBillYet: boolean;
 }
 
 /** Limit the bank keeps blocked for running EMI instalments not billed yet; a converted purchase is already in the balance. */
@@ -85,8 +91,14 @@ export function cardCycleInfo(card: Account, txns: Transaction[], balance: numbe
   const next = clampedDate(last.getFullYear(), last.getMonth() + 1, billingDay);
   const { charges, payments } = cardMovements(card, txns, emis, on);
 
-  // Everything outstanding at the last statement (including older unpaid amounts and opening balance)
-  const opening = card.openingBalance < 0 ? -card.openingBalance : 0;
+  // Everything outstanding at the last statement (including older unpaid amounts and opening balance).
+  // A split opening sits on its own dates instead (see openingSplit).
+  const split = card.openingSplit;
+  if (split) {
+    const s = parseDate(split.on);
+    charges.push({ date: s, amount: split.billed }, { date: addDays(s, 1), amount: split.unbilled });
+  }
+  const opening = !split && card.openingBalance < 0 ? -card.openingBalance : 0;
   const chargedUpToLast = charges.filter((c) => diffDays(c.date, last) <= 0).reduce((s, c) => s + c.amount, 0);
   const paidUpToLast = payments.filter((p) => diffDays(p.date, last) <= 0).reduce((s, p) => s + p.amount, 0);
   const billed = Math.max(0, opening + chargedUpToLast - paidUpToLast);
@@ -116,7 +128,80 @@ export function cardCycleInfo(card: Account, txns: Transaction[], balance: numbe
     available,
     utilization,
     freeDaysToday: interestFreeDays(on, billingDay, dueDay),
+    emiToBill: emiBlocked(card, emis, on),
+    emiInBill: emiOnStatement(card, emis, last),
+    noBillYet: split?.kind === 'none' && toISODate(last) <= split.on,
   };
+}
+
+/** Card EMI instalments billed on the statement of `statement`, with "EMI 2 of 3" style labels. */
+function emiOnStatement(card: Account, emis: EmiPlan[], statement: Date): { amount: number; label: string } | null {
+  const prev = lastStatementDate(addDays(statement, -1), card.billingDay ?? 1);
+  let amount = 0;
+  const labels: string[] = [];
+  for (const p of emis) {
+    if (!onCardBill(p) || p.accountId !== card.id) continue;
+    // Every instalment counts here, also ones from before the EMI was added: the typed bill already includes those.
+    instalmentDates(p).forEach((d, i) => {
+      if (diffDays(d, prev) > 0 && diffDays(d, statement) <= 0) {
+        amount += p.monthlyAmount;
+        labels.push(`EMI ${i + 1} of ${p.totalMonths}`);
+      }
+    });
+  }
+  return amount ? { amount, label: labels.join(' + ') } : null;
+}
+
+/**
+ * The owed amount typed in the card form, placed on the right bills. `due` is what the last statement
+ * still asks for, `unbilled` what was spent after it. Card movements already recorded are taken off,
+ * since cardCycleInfo counts them again on their own dates.
+ */
+export function splitOpening(card: Account, txns: Transaction[], emis: EmiPlan[], on: Date, kind: 'statement' | 'none' | 'paid', due: number, unbilled: number): NonNullable<Account['openingSplit']> {
+  const s = lastStatementDate(on, card.billingDay ?? 1);
+  const { charges, payments } = cardMovements(card, txns, emis, on);
+  const sum = (xs: { date: Date; amount: number }[], before: boolean) => xs.filter((x) => (diffDays(x.date, s) <= 0) === before).reduce((t, x) => t + x.amount, 0);
+  // `due` is what is still to pay, so payments made since the statement are added back (cardCycleInfo takes them off again).
+  const billed = (kind === 'statement' ? due : 0) - sum(charges, true) + sum(payments, true) + sum(payments, false);
+  return { on: toISODate(s), billed, unbilled: unbilled - sum(charges, false), kind };
+}
+
+export interface ComingBill {
+  statement: Date;
+  dueDate: Date;
+  /** Known so far: unbilled spends and EMI instalments; new spends come on top. */
+  amount: number;
+  emi: string | null;
+  /** The bill already made and waiting to be paid. */
+  current: boolean;
+}
+
+/** The bill waiting to be paid, the next statement, and later statements that will carry EMI instalments. */
+export function comingBills(info: CardCycleInfo, emis: EmiPlan[], on: Date, max = 3): ComingBill[] {
+  const card = info.account;
+  const billingDay = card.billingDay ?? 1;
+  const dueDay = card.dueDay ?? 20;
+  const out: ComingBill[] = [];
+  if (info.amountDue > 0) out.push({ statement: info.lastStatement, dueDate: info.dueDate, amount: info.amountDue, emi: info.emiInBill?.label ?? null, current: true });
+  let stmt = info.nextStatement;
+  for (let k = 0; out.length < max && k < 60; k++) {
+    // Instalments dated after today are not in `unbilled` yet; add the ones this statement will carry.
+    const emi = emiOnStatement(card, emis, stmt);
+    const later = emi ? emiAfter(card, emis, stmt, on) : 0;
+    const amount = (k === 0 ? info.unbilled : 0) + later;
+    if (k === 0 || later > 0) out.push({ statement: stmt, dueDate: dueDateFor(stmt, dueDay), amount, emi: emi?.label ?? null, current: false });
+    else if (!info.emiToBill) break;
+    stmt = clampedDate(stmt.getFullYear(), stmt.getMonth() + 1, billingDay);
+  }
+  return out;
+}
+
+/** EMI instalments on the statement of `statement` that are dated after `on` (not charged yet). */
+function emiAfter(card: Account, emis: EmiPlan[], statement: Date, on: Date): number {
+  const prev = lastStatementDate(addDays(statement, -1), card.billingDay ?? 1);
+  return emis
+    .filter((p) => onCardBill(p) && p.accountId === card.id)
+    .reduce((s, p) => s + billedInstalments(p).filter((d) => diffDays(d, prev) > 0 && diffDays(d, statement) <= 0 && diffDays(d, on) > 0).length * p.monthlyAmount, 0);
 }
 
 export interface CardRecommendation {

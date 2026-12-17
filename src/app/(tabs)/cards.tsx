@@ -12,8 +12,8 @@ import { CardChip, CardFace, CardSkin, cardLook, NetworkMark } from '../../compo
 import { inMonth } from '../../logic/analytics';
 import { TipCard } from '../../components/TipCard';
 import { Button, Card, Chip, ChipRow, Empty, Field, Fab, Icon, ProgressBar, Row, Screen, SectionTitle, styles } from '../../components/ui';
-import { cardCycleInfo, cardTransactionsIn, lastStatementDate, isCreditCardConfigured, recommendCards, statementPeriods, type CardRecommendation } from '../../logic/creditCard';
-import type { Account } from '../../logic/types';
+import { cardCycleInfo, cardTransactionsIn, comingBills, lastStatementDate, isCreditCardConfigured, recommendCards, statementPeriods, type CardCycleInfo, type CardRecommendation } from '../../logic/creditCard';
+import type { Account, EmiPlan } from '../../logic/types';
 import { billedInstalments, emiStatus, onCardBill } from '../../logic/emi';
 import { TxnRow } from '../../components/TxnRow';
 import { addDays, diffDays, formatShortDate, toISODate } from '../../logic/dates';
@@ -281,7 +281,6 @@ export default function SmartCard() {
 
       <SectionTitle title="Your cards" action="Add card" onAction={() => router.push('/account-form?type=credit_card')} />
       {infos.map((info) => {
-        const look = lookOf(info.account.id);
         const earned = estimatedRewards(info.account, data.transactions, toISODate(info.lastStatement));
         const pointsWorth = (info.account.rewardPoints ?? 0) * (info.account.pointValue ?? 0);
         const rewards = info.account.rewardRate || info.account.rewardPoints ? earned + pointsWorth : null;
@@ -297,38 +296,48 @@ export default function SmartCard() {
               <View style={{ flex: 1, justifyContent: 'space-between' }}>
                 <Row style={{ justifyContent: 'space-between', alignItems: 'flex-start' }}>
                   <View>
-                    <Text style={styles.hint}>{overdue ? 'Overdue' : 'Amount due'}</Text>
+                    <Text style={styles.hint}>{overdue ? 'Overdue' : info.noBillYet ? 'Nothing due' : 'Payment due'}</Text>
                     <Text style={{ fontSize: 18, fontWeight: '900', color: overdue ? colors.danger : colors.text }}>{money(info.amountDue)}</Text>
+                    {info.emiInBill && info.amountDue > 0 ? (
+                      <Text style={{ fontSize: 11, fontWeight: '800', color: colors.primary }}>Includes {info.emiInBill.label} · {compact(info.emiInBill.amount)}</Text>
+                    ) : null}
                   </View>
                   {info.amountDue > 0 ? (
                     <Pressable onPress={() => router.push(`/add?type=transfer&to=${info.account.id}&amount=${Math.round(info.amountDue)}`)} accessibilityRole="button" accessibilityLabel={`Pay ${money(info.amountDue)}`} style={{ backgroundColor: overdue ? colors.dangerSoft : colors.primarySoft, borderRadius: 999, paddingHorizontal: 12, paddingVertical: 6 }}>
                       <Text style={{ color: overdue ? colors.danger : colors.primary, fontWeight: '800', fontSize: 12 }}>Pay ›</Text>
                     </Pressable>
-                  ) : (
+                  ) : info.noBillYet ? null : (
                     <Text style={{ color: colors.success, fontWeight: '800', fontSize: 12 }}>All paid ✓</Text>
                   )}
                 </Row>
                 <Text style={styles.hint}>
-                  {info.amountDue > 0 ? (overdue ? `Was due ${formatShortDate(info.dueDate)}` : `Pay by ${formatShortDate(info.dueDate)} · in ${info.daysToDue} day${info.daysToDue === 1 ? '' : 's'}`) : `Next bill ${formatShortDate(info.nextStatement)}`}
+                  {info.amountDue > 0 ? (overdue ? `Was due ${formatShortDate(info.dueDate)}` : `Pay by ${formatShortDate(info.dueDate)} · in ${info.daysToDue} day${info.daysToDue === 1 ? '' : 's'}`) : info.noBillYet ? `First statement on ${formatShortDate(info.nextStatement)}` : `Next bill ${formatShortDate(info.nextStatement)}`}
                 </Text>
               </View>
             </Row>
             {util !== null ? (
               <View style={{ gap: 3 }}>
-                <ProgressBar value={util} color={util > 0.3 ? colors.warning : look.accent} plain />
+                <UsageBar limit={info.account.creditLimit ?? 0} parts={[info.amountDue, info.outstanding - info.amountDue, info.emiToBill]} />
                 <Text style={styles.hint}>
-                  {Math.round(util * 100)}% limit used · bill day {info.account.billingDay} · due day {info.account.dueDay}
+                  <Text style={{ color: BAR[0] }}>■</Text> Payment due <Text style={{ color: BAR[1] }}>■</Text> Unbilled{info.emiToBill > 0 ? <Text> <Text style={{ color: BAR[2] }}>■</Text> EMI</Text> : null} · {Math.round(util * 100)}% of limit used
                 </Text>
+                <Text style={styles.hint}>Bill day {info.account.billingDay} · due day {info.account.dueDay}</Text>
               </View>
             ) : (
               <Text style={styles.hint}>Bill day {info.account.billingDay} · due day {info.account.dueDay}</Text>
             )}
             <Row style={{ gap: 6 }}>
               <Stat label="Unbilled" value={compact(info.unbilled)} />
+              {info.emiToBill > 0 ? <Stat label="EMI still to bill" value={compact(info.emiToBill)} /> : null}
+              <Stat label="Total outstanding" value={compact(info.outstanding + info.emiToBill)} />
+            </Row>
+            <Row style={{ gap: 6 }}>
+              <Stat label="Available limit" value={info.available !== null ? compact(info.available) : '—'} />
               {/* Free: the next bill date; Premium: interest-free days (the free plan shows only the best card's days) */}
               {premium ? <Stat label="Swipe today" value={`${info.freeDaysToday} days`} color={colors.success} /> : <Stat label="Next bill" value={formatShortDate(info.nextStatement)} />}
-              {rewards !== null ? <Stat label="Rewards" value={compact(rewards)} /> : <Stat label="Limit free" value={info.available !== null ? compact(info.available) : '—'} />}
+              {rewards !== null ? <Stat label="Rewards" value={compact(rewards)} /> : null}
             </Row>
+            <ComingBills info={info} emis={data.emis} on={on} money={money} />
             <CardEmis card={info.account} last={info.lastStatement} />
             <CardTxns card={info.account} />
           </Card>
@@ -336,6 +345,46 @@ export default function SmartCard() {
       })}
     </Screen>
       <Fab label="Add a credit card" onPress={() => router.push('/account-form?type=credit_card')} />
+    </View>
+  );
+}
+
+const BAR = ['#F2B33D', '#5FD3A6', '#7C9CF5'];
+
+/** Limit use in three colours: payment due, unbilled, EMI still to bill. */
+function UsageBar({ limit, parts }: { limit: number; parts: number[] }) {
+  return (
+    <View style={{ flexDirection: 'row', height: 8, borderRadius: 4, overflow: 'hidden', backgroundColor: colors.bg }}>
+      {parts.map((v, i) => (v > 0 && limit > 0 ? <View key={i} style={{ width: `${Math.min(100, (v / limit) * 100)}%`, backgroundColor: BAR[i] }} /> : null))}
+    </View>
+  );
+}
+
+/** The bill waiting to be paid, the next statement, and later ones that carry EMI instalments. */
+function ComingBills({ info, emis, on, money }: { info: CardCycleInfo; emis: EmiPlan[]; on: Date; money: (n: number) => string }) {
+  const bills = comingBills(info, emis, on);
+  if (!bills.length) return null;
+  return (
+    <View style={{ gap: 6 }}>
+      <Text style={styles.label}>Coming bills</Text>
+      {bills.map((b) => (
+        <Row key={b.statement.toISOString()} style={{ justifyContent: 'space-between', alignItems: 'flex-start' }}>
+          <View style={{ flex: 1 }}>
+            <Text style={{ color: colors.text, fontWeight: '600' }}>
+              {b.current ? `Due ${formatShortDate(b.dueDate)}` : `Statement ${formatShortDate(b.statement)} · due ${formatShortDate(b.dueDate)}`}
+            </Text>
+            <Text style={styles.hint}>
+              {b.current
+                ? `Statement ${formatShortDate(b.statement)}`
+                : [b.statement.getTime() === info.nextStatement.getTime() && info.unbilled > 0 ? `Unbilled ${money(info.unbilled)}` : null, b.emi, 'new spends'].filter(Boolean).join(' + ')}
+            </Text>
+          </View>
+          <Text style={{ color: colors.text, fontWeight: '800' }}>
+            {money(b.amount)}
+            {b.current ? '' : '+'}
+          </Text>
+        </Row>
+      ))}
     </View>
   );
 }
