@@ -8,7 +8,8 @@ import { GradientBg } from '../components/GradientBg';
 import { toast } from '../components/Toast';
 import { Button, Card, Chip, ChipRow, Row, Screen, SectionTitle, styles } from '../components/ui';
 import { canPayFrom } from '../logic/balances';
-import { autoMatchAccounts, buildImport, similarAccounts, fileAccounts, findHeader, guessMapping, SKIP, type Field, type Mapping, type Sign } from '../logic/csvImport';
+import { CATEGORY_COLORS } from '../components/NewBudgetCategory';
+import { autoMatchAccounts, buildImport, catKey, similarAccounts, fileAccounts, findHeader, guessMapping, SKIP, type Field, type Mapping, type Sign } from '../logic/csvImport';
 import { readImportFile } from '../logic/xlsx';
 import { formatDate } from '../logic/dates';
 import { pickFileBytes } from '../services/files';
@@ -32,6 +33,15 @@ const FIELDS: [Field, string][] = [
 
 const NEW_LABEL: Record<string, string> = { credit_card: 'card', bank: 'bank account', cash: 'cash account' };
 const guessType = (name: string) => (/card|visa|master|amex|\bcc\b|credit/i.test(name) ? 'credit_card' : /cash|wallet/i.test(name) ? 'cash' : 'bank');
+// Icon for a category created from the file, by its name
+const ICON_WORDS: [RegExp, string][] = [
+  [/pet|dog|cat\b/, 'paw-outline'], [/gym|fitness|sport/, 'barbell-outline'], [/book|school|educat|tuition/, 'book-outline'],
+  [/utilit|water|electric|dewa|power/, 'water-outline'], [/cafe|coffee/, 'cafe-outline'], [/food|restaurant|dining|grocer/, 'restaurant-outline'],
+  [/cloth|fashion/, 'shirt-outline'], [/gift|donat|charity/, 'gift-outline'], [/travel|holiday|flight|trip/, 'globe-outline'],
+  [/bus|transport|taxi|metro|fuel|car\b/, 'bus-outline'], [/music/, 'musical-notes-outline'], [/game/, 'game-controller-outline'],
+  [/salary|freelance|income|bonus|wage/, 'cash-outline'],
+];
+const iconFor = (name: string) => ICON_WORDS.find(([re]) => re.test(name.toLowerCase()))?.[1] ?? 'pricetag-outline';
 const made = (id?: string) => !!id && (id.startsWith('new:') || id.startsWith('add:'));
 
 /** Import transactions from a CSV exported by a bank or another money app. */
@@ -40,6 +50,7 @@ function Import() {
   const { money } = useMoney();
   const addTransactions = useStore((s) => s.addTransactions);
   const addAccount = useStore((s) => s.addAccount);
+  const addCategory = useStore((s) => s.addCategory);
   const [rows, setRows] = useState<string[][] | null>(null);
   const [map, setMap] = useState<Mapping>({});
   const [editing, setEditing] = useState<Field | null>(null);
@@ -53,6 +64,9 @@ function Import() {
   // or a new active one (`add:credit_card|bank|cash:<name>`)
   const [acctPick, setAcctPick] = useState<Record<string, string>>({});
   const [editingAcct, setEditingAcct] = useState<string | null>(null);
+  // File category (catKey) → FamilyFin category id, `newcat:<catKey>` (created on save) or '' (keep in Other)
+  const [catPick, setCatPick] = useState<Record<string, string>>({});
+  const [editingCat, setEditingCat] = useState<string | null>(null);
 
   const open = async () => {
     try {
@@ -67,6 +81,8 @@ function Import() {
       setMap(guessMapping(all[0]));
       setAcctPick({});
       setEditingAcct(null);
+      setCatPick({});
+      setEditingCat(null);
     } catch {
       ask('Could not read the file', 'Please pick a CSV or Excel (.xlsx) file.');
     }
@@ -96,8 +112,11 @@ function Import() {
   const nameOf = (id?: string) => (id?.startsWith('?:') ? `Choose account for “${id.slice(2)}”` : made(id) ? id!.split(':').slice(2).join(':') : (data.accounts.find((a) => a.id === id)?.name ?? ''));
   // Rows of a file account not matched yet show as "Choose account" in the preview (saving waits for a match).
   const previewMap = { ...Object.fromEntries(unmatched.map((n) => [n.name, `?:${n.name}`])), ...accountMap };
-  const result = rows && accountId ? buildImport(body, map, { accountId, sign, categories: data.categories, existing: data.transactions, currency: view, accountMap: names.length ? previewMap : undefined }) : null;
+  const result = rows && accountId ? buildImport(body, map, { accountId, sign, categories: data.categories, existing: data.transactions, currency: view, accountMap: names.length ? previewMap : undefined, categoryMap: catPick }) : null;
   const [showAll, setShowAll] = useState(false);
+  const fileCats = result?.categories ?? [];
+  const missingCats = fileCats.filter((c) => !c.match && catPick[catKey(c.name, c.income)] === undefined);
+  const catName = (id?: string) => (id?.startsWith('newcat:') ? fileCats.find((c) => `newcat:${catKey(c.name, c.income)}` === id)?.name : data.categories.find((c) => c.id === id)?.name) ?? '';
   // The sign choice only matters for a single amount column without an income/expense column.
   const needsSign = map.amount !== undefined && map.type === undefined && map.debit === undefined && map.credit === undefined;
   const ready = map.date !== undefined && (map.amount !== undefined || map.debit !== undefined || map.credit !== undefined);
@@ -114,7 +133,15 @@ function Import() {
       if (kind === 'add' && type === 'credit_card') cards.push({ id: ids[v], name });
     }
     const real = (id?: string) => (id && ids[id]) || id;
-    addTransactions(result.txns.map((t) => ({ ...t, accountId: real(t.accountId)!, toAccountId: real(t.toAccountId) })));
+    // Create the new categories the user asked for, then point their rows at the real ids
+    const catIds: Record<string, string> = {};
+    let i = data.categories.filter((c) => c.custom).length;
+    for (const c of fileCats) {
+      const k = `newcat:${catKey(c.name, c.income)}`;
+      if (catPick[catKey(c.name, c.income)] !== k) continue;
+      catIds[k] = addCategory({ name: c.name, icon: iconFor(c.name), color: CATEGORY_COLORS[i++ % CATEGORY_COLORS.length], kind: c.income ? 'income' : 'want' });
+    }
+    addTransactions(result.txns.map((t) => ({ ...t, accountId: real(t.accountId)!, toAccountId: real(t.toAccountId), categoryId: (t.categoryId && catIds[t.categoryId]) || t.categoryId })));
     toast(`Imported ${result.txns.length} transaction${result.txns.length === 1 ? '' : 's'}`);
     if (!cards.length) return router.back();
     // New cards need their statement and due day before bills can be worked out
@@ -267,6 +294,73 @@ function Import() {
           </Card>
           )}
 
+          {fileCats.length ? (
+            <>
+              <SectionTitle title="Categories" />
+              {missingCats.length ? (
+                <Card style={{ backgroundColor: colors.warningSoft, gap: 8 }}>
+                  <Text style={[styles.itemTitle, { color: colors.warning }]}>
+                    {missingCats.length === 1 ? `“${missingCats[0].name}” isn’t a FamilyFin category yet` : `${missingCats.length} categories from your file aren’t in FamilyFin yet`}
+                  </Text>
+                  <Button
+                    title={missingCats.length === 1 ? 'Add it as a new category' : `Add all ${missingCats.length} as new categories`}
+                    icon="add"
+                    onPress={() => setCatPick({ ...catPick, ...Object.fromEntries(missingCats.map((c) => [catKey(c.name, c.income), `newcat:${catKey(c.name, c.income)}`])) })}
+                  />
+                  <Text style={styles.hint}>Or choose for each one below. Left as they are, rows go to a category guessed from the shop name, or Other.</Text>
+                </Card>
+              ) : null}
+              <Card style={{ gap: 8 }}>
+                {fileCats.map((c) => {
+                  const k = catKey(c.name, c.income);
+                  const cur = catPick[k];
+                  const other = c.income ? 'Other income' : 'Other';
+                  const label = cur === undefined ? (c.match ? catName(c.match.id) : 'Choose') : cur === '' ? `Keep in ${other}` : cur.startsWith('newcat:') ? '＋ New' : catName(cur);
+                  const how = cur !== undefined ? '' : c.match?.how === 'same' ? '✓ same name' : c.match ? '✓ similar name' : 'not in FamilyFin';
+                  const pick = (v: string) => {
+                    setCatPick({ ...catPick, [k]: v });
+                    setEditingCat(null);
+                  };
+                  return (
+                    <View key={k} style={{ gap: 6 }}>
+                      <Row>
+                        <View style={{ flex: 1 }}>
+                          <Text style={styles.itemTitle}>{c.name}</Text>
+                          <Text style={styles.hint}>
+                            <Text style={{ color: c.income ? colors.success : colors.danger, fontWeight: '800' }}>{c.income ? 'Income' : 'Expense'}</Text>
+                            {` · ${c.rows} row${c.rows === 1 ? '' : 's'}`}
+                            {how ? <Text style={{ color: how.startsWith('✓') ? colors.success : colors.muted }}>{` · ${how}`}</Text> : null}
+                          </Text>
+                        </View>
+                        <Chip label={`${label} ▾`} selected={editingCat === k} onPress={() => setEditingCat(editingCat === k ? null : k)} />
+                      </Row>
+                      {!c.match && cur === undefined && editingCat !== k ? (
+                        <ChipRow>
+                          <Chip label={`＋ New ${c.income ? 'income ' : ''}category “${c.name}”`} selected={false} onPress={() => pick(`newcat:${k}`)} />
+                          <Chip label={`Keep in ${other}`} selected={false} onPress={() => pick('')} />
+                        </ChipRow>
+                      ) : null}
+                      {editingCat === k ? (
+                        <ChipRow>
+                          {data.categories.filter((x) => (c.income ? x.kind === 'income' : x.kind !== 'income')).map((x) => (
+                            <Chip key={x.id} label={x.name} selected={(cur ?? c.match?.id) === x.id} onPress={() => pick(x.id)} />
+                          ))}
+                          <Chip label={`＋ New “${c.name}”`} selected={cur === `newcat:${k}`} onPress={() => pick(`newcat:${k}`)} />
+                          <Chip label={`Keep in ${other}`} selected={cur === ''} onPress={() => pick('')} />
+                        </ChipRow>
+                      ) : null}
+                    </View>
+                  );
+                })}
+              </Card>
+              {Object.values(catPick).some((v) => v.startsWith('newcat:')) ? (
+                <Card style={{ backgroundColor: colors.primarySoft }}>
+                  <Text style={styles.insightText}>💡 New categories get a matching icon and colour – you can change them, or set a budget, under More → Categories.</Text>
+                </Card>
+              ) : null}
+            </>
+          ) : null}
+
           {!ready ? (
             <Card style={{ backgroundColor: colors.warningSoft }}>
               <Text style={[styles.insightText, { color: colors.warning }]}>Pick the Date column and an Amount (or Money out / Money in) column.</Text>
@@ -291,7 +385,7 @@ function Import() {
                     <View style={{ flex: 1 }}>
                       <Text style={styles.itemTitle} numberOfLines={1}>{t.merchant ?? t.note ?? 'No description'}</Text>
                       <Text style={[styles.hint, t.accountId.startsWith('?:') ? { color: colors.warning } : null]}>
-                        {formatDate(t.date)} · {t.type === 'transfer' ? `${nameOf(t.accountId)} → ${nameOf(t.toAccountId)}` : `${nameOf(t.accountId)} · ${data.categories.find((c) => c.id === t.categoryId)?.name ?? ''}`}
+                        {formatDate(t.date)} · {t.type === 'transfer' ? `${nameOf(t.accountId)} → ${nameOf(t.toAccountId)}` : `${nameOf(t.accountId)} · ${catName(t.categoryId)}`}
                       </Text>
                     </View>
                     <Text style={{ fontWeight: '800', color: t.type === 'income' ? colors.success : t.type === 'transfer' ? colors.text : colors.danger }}>{t.type === 'income' ? '+' : t.type === 'transfer' ? '' : '−'}{money(t.amount)}</Text>

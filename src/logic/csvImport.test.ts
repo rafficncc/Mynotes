@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { strToU8, zipSync } from 'fflate';
-import { autoMatchAccounts, buildImport, similarAccounts, fileAccounts, findHeader, guessMapping, parseAmount, parseCsv, parseDateText, SKIP } from './csvImport';
+import { autoMatchAccounts, buildImport, catKey, similarAccounts, fileAccounts, findHeader, guessMapping, parseAmount, parseCsv, parseDateText, SKIP } from './csvImport';
 import { readImportFile } from './xlsx';
 import { DEFAULT_CATEGORIES } from './defaults';
 import type { Account, Transaction } from './types';
@@ -48,6 +48,27 @@ describe('CSV import', () => {
     expect(r.txns.map((t) => [t.date, t.type, t.categoryId])).toEqual([
       ['2026-11-25', 'expense', 'groceries'],
       ['2026-11-26', 'income', 'salary'],
+    ]);
+  });
+
+  it('lists the file’s categories and follows the user’s choice for each', () => {
+    const rows = parseCsv('Date,Category,Amount,Type,Description\n11/25/2026,groceries,300,Expense,Kirana\n11/26/2026,Pets,80,Expense,Vet\n11/27/2026,Pets,20,Expense,Food\n11/28/2026,Freelance,900,Income,\n11/29/2026,Gym,50,Expense,');
+    const opts = { accountId: 'cash', sign: 'all_expense' as const, categories: DEFAULT_CATEGORIES, existing: [] };
+    const r = buildImport(rows.slice(1), guessMapping(rows[0]), opts);
+    expect(r.categories.map((c) => [c.name, c.income, c.rows, c.match?.how ?? null])).toEqual([
+      ['Pets', false, 2, null],
+      ['groceries', false, 1, 'same'],
+      ['Freelance', true, 1, null],
+      ['Gym', false, 1, null],
+    ]);
+    const pets = catKey('Pets', false);
+    const picked = buildImport(rows.slice(1), guessMapping(rows[0]), { ...opts, categoryMap: { [pets]: `newcat:${pets}`, [catKey('Gym', false)]: '', [catKey('groceries', false)]: 'shopping' } });
+    expect(picked.txns.map((t) => [t.categoryId, t.note])).toEqual([
+      ['shopping', undefined],
+      [`newcat:${pets}`, undefined],
+      [`newcat:${pets}`, undefined],
+      ['other_income', 'Freelance'],
+      ['other', 'Gym'],
     ]);
   });
 });

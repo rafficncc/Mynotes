@@ -193,13 +193,45 @@ export interface ImportResult {
   skipped: number;
   /** Rows in another currency (file has a Currency column), by currency code. */
   otherCurrency: Record<string, number>;
+  /** Categories named in the file, with the FamilyFin category they match on their own (before the user's choices). */
+  categories: FileCategory[];
+}
+
+export interface FileCategory {
+  name: string;
+  income: boolean;
+  rows: number;
+  match: { id: string; how: 'same' | 'similar' } | null;
+}
+
+/** Key of a file category in `categoryMap`: income and expense categories are matched separately. */
+export const catKey = (name: string, income: boolean) => `${income ? 'income' : 'expense'}:${normalize(name)}`;
+
+/** FamilyFin category for a file category name: same name first, then a similar one. */
+export function matchCategory(name: string, income: boolean, categories: Category[]): FileCategory['match'] {
+  const n = normalize(name);
+  if (!n) return null;
+  const fits = (c: Category) => (income ? c.kind === 'income' : c.kind !== 'income');
+  const same = categories.find((c) => fits(c) && normalize(c.name) === n);
+  if (same) return { id: same.id, how: 'same' };
+  const similar = categories.find((c) => fits(c) && (normalize(c.name).includes(n) || n.includes(normalize(c.name).split(' ')[0])));
+  return similar ? { id: similar.id, how: 'similar' } : null;
 }
 
 /** Turns CSV rows (header excluded) into FamilyFin entries for one account, skipping rows already in the app. */
 export function buildImport(
   rows: string[][],
   m: Mapping,
-  opts: { accountId: string; sign: Sign; categories: Category[]; existing: Transaction[]; currency?: string; accountMap?: Record<string, string> },
+  opts: {
+    accountId: string;
+    sign: Sign;
+    categories: Category[];
+    existing: Transaction[];
+    currency?: string;
+    accountMap?: Record<string, string>;
+    /** catKey → category id, a placeholder for one created on save, or '' to keep in Other; unlisted ones match on their own. */
+    categoryMap?: Record<string, string>;
+  },
 ): ImportResult {
   const dmy = dayFirst(m.date === undefined ? [] : rows.map((r) => r[m.date!] ?? ''));
   const key = (date: string, amount: number, desc: string) => `${date}|${amount.toFixed(2)}|${normalize(desc)}`;
@@ -220,7 +252,8 @@ export function buildImport(
     if (n) have.set(k, n - 1);
     return n > 0;
   };
-  const out: ImportResult = { txns: [], duplicates: 0, transfers: 0, bad: 0, otherCurrency: {}, skipped: 0 };
+  const out: ImportResult = { txns: [], duplicates: 0, transfers: 0, bad: 0, otherCurrency: {}, skipped: 0, categories: [] };
+  const fileCats = new Map<string, FileCategory>();
   const cell = (r: string[], f: Field) => (m[f] === undefined ? '' : (r[m[f]!] ?? ''));
   for (const r of rows) {
     // FamilyFin's own two-currency export: only rows in the chosen account's currency
@@ -271,6 +304,13 @@ export function buildImport(
       continue;
     }
     const kind = type ?? 'expense';
+    const catText = cell(r, 'category').trim();
+    const ck = catKey(catText, kind === 'income');
+    if (catText) {
+      const f = fileCats.get(ck) ?? { name: catText, income: kind === 'income', rows: 0, match: matchCategory(catText, kind === 'income', opts.categories) };
+      f.rows++;
+      fileCats.set(ck, f);
+    }
     // Money apps often leave Description empty and write the text in Note: use it, so rows aren't wrongly seen as duplicates.
     const desc = cell(r, 'description') || cell(r, 'note');
     const ownNote = cell(r, 'description') ? cell(r, 'note') : '';
@@ -279,14 +319,16 @@ export function buildImport(
       out.duplicates++;
       continue;
     }
-    const catName = normalize(cell(r, 'category'));
-    const fits = (c: Category) => (kind === 'income' ? c.kind === 'income' : c.kind !== 'income');
-    const cat =
-      (catName && opts.categories.find((c) => fits(c) && normalize(c.name) === catName)) ||
-      (catName && opts.categories.find((c) => fits(c) && (normalize(c.name).includes(catName) || catName.includes(normalize(c.name).split(' ')[0]))));
-    const categoryId = cat ? cat.id : (autoCategory(desc || catName, opts.existing, opts.categories, kind) ?? (kind === 'income' ? 'other_income' : 'other'));
-    const note = [ownNote, !cat && catName ? cell(r, 'category') : ''].filter(Boolean).join(' · ');
+    const catName = normalize(catText);
+    // '' in the map = "Keep in Other"
+    const mapped = opts.categoryMap?.[ck];
+    const chosen = !catText ? undefined : mapped !== undefined ? mapped || undefined : matchCategory(catText, kind === 'income', opts.categories)?.id;
+    const other = kind === 'income' ? 'other_income' : 'other';
+    const categoryId = chosen ?? (mapped === '' && catText ? other : autoCategory(desc || catName, opts.existing, opts.categories, kind) ?? other);
+    // Kept in Other: the file's category name stays in the note
+    const note = [ownNote, !chosen && catName ? catText : ''].filter(Boolean).join(' · ');
     out.txns.push({ type: kind, amount, date, accountId, categoryId, merchant: desc || undefined, note: note || undefined });
   }
+  out.categories = [...fileCats.values()].sort((a, b) => b.rows - a.rows);
   return out;
 }
