@@ -68,6 +68,12 @@ export default function Voice() {
     if (what === 'photo') return router.push('/scan');
     if (what === 'csv') return router.push('/import');
     if (!useStore.getState().settings.premium) return router.push('/premium');
+    // iPhone won't open the file picker while the sheet is still closing; Modal's onDismiss (iOS only) opens it after.
+    if (Platform.OS === 'ios') pdfAfterClose.current = true;
+    else await openPdf();
+  };
+  const pdfAfterClose = useRef(false);
+  const openPdf = async () => {
     const file = await pickPdf();
     if (file) setMsgs((m) => [...m, { id: nextId.current++, me: `📄 ${file.name}`, kind: 'statement', file }]);
   };
@@ -460,7 +466,17 @@ export default function Voice() {
         </Pressable>
       </View>
       <KeyboardSpace bottomInset={insets.bottom} />
-      <Modal visible={attach} transparent animationType="slide" onRequestClose={() => setAttach(false)}>
+      <Modal
+        visible={attach}
+        transparent
+        animationType="slide"
+        onRequestClose={() => setAttach(false)}
+        onDismiss={() => {
+          if (!pdfAfterClose.current) return;
+          pdfAfterClose.current = false;
+          openPdf();
+        }}
+      >
         <Pressable style={{ flex: 1, backgroundColor: '#0006' }} onPress={() => setAttach(false)} accessibilityLabel="Close" />
         <View style={{ backgroundColor: colors.card, borderTopLeftRadius: 22, borderTopRightRadius: 22, padding: 18, paddingBottom: 18 + insets.bottom, gap: 4 }}>
           <Text style={[styles.sectionTitle, { marginBottom: 6 }]}>Attach</Text>
