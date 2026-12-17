@@ -29,7 +29,7 @@ export function upgradeNudge(data: AppData, on: Date, saved: number, money: (n: 
     const left = diffDays(parseDate(s.trialEndsAt), on);
     const id = `trial-${s.trialEndsAt}`;
     if (left >= 0 && left <= 2 && !seen.has(id)) {
-      return { id, emoji: '⏳', title: `Your free trial ends in ${left === 0 ? 'less than a day' : `${left} day${left === 1 ? '' : 's'}`}`, text: 'Keep Money Vault, full Reports, unlimited scans and bills. Do nothing to stay on Premium, or cancel any time in Google Play.', cta: 'See my plan' };
+      return { id, emoji: '⏳', title: `Your free trial ends in ${left === 0 ? 'less than a day' : `${left} day${left === 1 ? '' : 's'}`}`, text: 'Keep Money Vault, full Reports, unlimited scans and bills. Do nothing to stay on Premium, or cancel any time in your phone’s app store.', cta: 'See my plan' };
     }
   }
   if (s.premium) return null;

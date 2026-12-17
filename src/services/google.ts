@@ -59,8 +59,14 @@ export const backupDue = (lastBackup?: string, now = Date.now()) => !lastBackup 
 async function driveRequest(token: string, url: string, init: RequestInit = {}) {
   const res = await fetch(url, { ...init, headers: { Authorization: `Bearer ${token}`, ...(init.headers ?? {}) } });
   if (res.status === 401) throw new Error('Your Google sign-in has expired. Sign in again.');
-  if (!res.ok) throw new Error(`Google Drive error (${res.status}).`);
+  if (!res.ok) throw new Error(`Google Drive error (${res.status}).${await driveReason(res)}`);
   return res;
+}
+
+/** Google's own one-line reason (e.g. "Invalid Value"), so a failed backup can be diagnosed from a screenshot. */
+async function driveReason(res: Response): Promise<string> {
+  const body = (await res.json().catch(() => null)) as { error?: { message?: string } } | null;
+  return body?.error?.message ? ` ${body.error.message}` : '';
 }
 
 export type DriveBackup = { id: string; name: string; modifiedTime: string };
@@ -75,7 +81,8 @@ export const backupsToPrune = (files: DriveBackup[], keep = KEEP_BACKUPS) => fil
 /** All backups in the app's Drive folder, newest first. */
 export async function listBackups(token: string): Promise<DriveBackup[]> {
   const q = encodeURIComponent(`name contains '${BACKUP_PREFIX}'`);
-  const res = await driveRequest(token, `https://www.googleapis.com/drive/v3/files?spaces=appDataFolder&q=${q}&orderBy=modifiedTime desc&pageSize=100&fields=files(id,name,modifiedTime)`);
+  // No raw spaces: iOS re-encodes a URL with a space, which double-encodes `q` and Drive answers 400.
+  const res = await driveRequest(token, `https://www.googleapis.com/drive/v3/files?spaces=appDataFolder&q=${q}&orderBy=modifiedTime%20desc&pageSize=100&fields=files(id,name,modifiedTime)`);
   const body = (await res.json()) as { files: DriveBackup[] };
   return body.files;
 }

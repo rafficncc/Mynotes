@@ -1,7 +1,7 @@
 import Constants from 'expo-constants';
 import { router } from 'expo-router';
 import { useState } from 'react';
-import { Text, View } from 'react-native';
+import { Platform, Text, View } from 'react-native';
 import { Pressable } from '../components/Tap';
 import { ask } from '../components/Dialog';
 import { GradientBg } from '../components/GradientBg';
@@ -83,7 +83,20 @@ export default function Premium() {
           <Button title="Unlock" variant="secondary" onPress={devUnlock} />
         </Row>
       ) : null}
-      {settings.premium && (settings.premiumPlan === 'yearly' || settings.premiumPlan === 'monthly') ? <Text style={[styles.hint, { textAlign: 'center' }]}>Manage or cancel in Google Play → Payments & subscriptions.</Text> : null}
+      {/* Ends developer Premium only; a store purchase (premiumPlan set) is never switched off here. */}
+      {taps >= 7 && settings.premium && settings.devUnlock && !settings.premiumPlan ? (
+        <Button
+          title="Turn off developer Premium"
+          variant="secondary"
+          icon="close-circle-outline"
+          onPress={() => {
+            updateSettings({ premium: false, devUnlock: undefined });
+            setTaps(0);
+            ask('Developer Premium is off', 'This phone is back on the free plan. Your data is unchanged.');
+          }}
+        />
+      ) : null}
+      {settings.premium && (settings.premiumPlan === 'yearly' || settings.premiumPlan === 'monthly') ? <Text style={[styles.hint, { textAlign: 'center' }]}>{Platform.OS === 'ios' ? 'Manage or cancel in iPhone Settings → your name → Subscriptions.' : 'Manage or cancel in Google Play → Payments & subscriptions.'}</Text> : null}
 
       {!settings.premium && saved > 0 ? (
         <View style={{ borderRadius: 20, overflow: 'hidden' }}>

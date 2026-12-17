@@ -143,7 +143,7 @@ function Vault() {
     const forWhom = sendTo.trim();
     try {
       const ok = await shareLockedPdf(vaultHtml(data, money, owner, new Date(), false, forWhom), password);
-      if (!ok) return ask('Works in the installed app', 'Password-locked PDFs are made on your phone. Open FamilyFin from Google Play to share.');
+      if (!ok) return ask('Works in the installed app', 'Password-locked PDFs are made on your phone. Open the FamilyFin app on your phone to share.');
       const at = new Date().toISOString();
       const copies = (data.settings.vaultCopies ?? []).filter((c) => c.with.toLowerCase() !== forWhom.toLowerCase());
       updateSettings({ vaultShared: { at, with: forWhom }, vaultCopies: [{ at, with: forWhom }, ...copies] });

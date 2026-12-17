@@ -3,7 +3,7 @@ import { ask } from '../components/Dialog';
 import { router } from 'expo-router';
 import Constants from 'expo-constants';
 import { useMemo, useState } from 'react';
-import { Modal, Switch, Text, TextInput, View } from 'react-native';
+import { Modal, Platform, Switch, Text, TextInput, View } from 'react-native';
 import { Pressable } from '../components/Tap';
 import { shareTextFile } from '../services/files';
 import { PinPad } from '../components/LockScreen';
@@ -246,7 +246,7 @@ export default function Settings() {
       <SectionTitle title="Help" />
       <Card>
         <ListItem icon="map-outline" title="Replay the quick tour" subtitle="A 30-second walk through the app" onPress={() => { updateSettings({ tourPending: true }); router.navigate('/'); }} />
-        <ListItem icon="star-outline" title="Rate FamilyFin ⭐" subtitle="Enjoying it? A review on Google Play helps a lot" onPress={openStoreListing} />
+        <ListItem icon="star-outline" title="Rate FamilyFin ⭐" subtitle={`Enjoying it? A review on ${Platform.OS === 'ios' ? 'the App Store' : 'Google Play'} helps a lot`} onPress={openStoreListing} />
         <ListItem icon="bug-outline" title="Report a bug" subtitle="Something not working? Tell us by email" onPress={() => router.push('/bug')} />
       </Card>
 
