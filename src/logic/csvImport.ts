@@ -203,7 +203,23 @@ export function buildImport(
 ): ImportResult {
   const dmy = dayFirst(m.date === undefined ? [] : rows.map((r) => r[m.date!] ?? ''));
   const key = (date: string, amount: number, desc: string) => `${date}|${amount.toFixed(2)}|${normalize(desc)}`;
-  const seen = new Set(opts.existing.map((t) => key(t.date, t.amount, t.merchant ?? t.note ?? '')));
+  // Entries already in the app, counted: each one absorbs one matching row, so a re-import adds nothing,
+  // while two genuine identical rows in one file (two 35 taxi rides) both come in the first time.
+  const have = new Map<string, number>();
+  const add = (k: string) => have.set(k, (have.get(k) ?? 0) + 1);
+  for (const t of opts.existing) {
+    if (t.type === 'transfer') add(key(t.date, t.amount, `transfer ${t.accountId} ${t.toAccountId}`));
+    else {
+      add(key(t.date, t.amount, t.merchant ?? ''));
+      // Typed by hand with the text in the note
+      if (!t.merchant && t.note) add(key(t.date, t.amount, t.note));
+    }
+  }
+  const taken = (k: string) => {
+    const n = have.get(k) ?? 0;
+    if (n) have.set(k, n - 1);
+    return n > 0;
+  };
   const out: ImportResult = { txns: [], duplicates: 0, transfers: 0, bad: 0, otherCurrency: {}, skipped: 0 };
   const cell = (r: string[], f: Field) => (m[f] === undefined ? '' : (r[m[f]!] ?? ''));
   for (const r of rows) {
@@ -247,9 +263,8 @@ export function buildImport(
       const to = opts.accountMap?.[cell(r, 'category')];
       if (/out/i.test(cell(r, 'type')) && found && to && to !== SKIP && to !== found) {
         const k = key(date, amount, `transfer ${accountId} ${to}`);
-        if (seen.has(k)) out.duplicates++;
+        if (taken(k)) out.duplicates++;
         else {
-          seen.add(k);
           out.txns.push({ type: 'transfer', amount, date, accountId, toAccountId: to, note: cell(r, 'note') || undefined });
         }
       } else out.transfers++;
@@ -260,11 +275,10 @@ export function buildImport(
     const desc = cell(r, 'description') || cell(r, 'note');
     const ownNote = cell(r, 'description') ? cell(r, 'note') : '';
     const k = key(date, amount, desc);
-    if (seen.has(k)) {
+    if (taken(k)) {
       out.duplicates++;
       continue;
     }
-    seen.add(k);
     const catName = normalize(cell(r, 'category'));
     const fits = (c: Category) => (kind === 'income' ? c.kind === 'income' : c.kind !== 'income');
     const cat =

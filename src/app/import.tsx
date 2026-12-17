@@ -30,6 +30,10 @@ const FIELDS: [Field, string][] = [
   ['currency', 'Currency'],
 ];
 
+const NEW_LABEL: Record<string, string> = { credit_card: 'card', bank: 'bank account', cash: 'cash account' };
+const guessType = (name: string) => (/card|visa|master|amex|\bcc\b|credit/i.test(name) ? 'credit_card' : /cash|wallet/i.test(name) ? 'cash' : 'bank');
+const made = (id?: string) => !!id && (id.startsWith('new:') || id.startsWith('add:'));
+
 /** Import transactions from a CSV exported by a bank or another money app. */
 function Import() {
   const data = useAppData();
@@ -45,7 +49,8 @@ function Import() {
   // Follows the AED/INR switch: a pick from the other side falls back to this side's bank
   const accountId = accounts.find((a) => a.id === picked)?.id ?? accounts.find((a) => a.type === 'bank')?.id ?? accounts[0]?.id ?? '';
   const [sign, setSign] = useState<Sign>('minus_is_expense');
-  // Account names from the old app → FamilyFin account id, SKIP, or a new closed one (`new:credit_card|bank:<name>`)
+  // Account names from the old app → FamilyFin account id, SKIP, a new closed one (`new:credit_card|bank:<name>`)
+  // or a new active one (`add:credit_card|bank|cash:<name>`)
   const [acctPick, setAcctPick] = useState<Record<string, string>>({});
   const [editingAcct, setEditingAcct] = useState<string | null>(null);
 
@@ -76,9 +81,19 @@ function Import() {
   const similar = useMemo(() => similarAccounts(names.map((n) => n.name).filter((n) => !auto[n]), matchable), [names, auto]); // eslint-disable-line react-hooks/exhaustive-deps
   const accountMap = { ...Object.fromEntries(Object.entries(similar).map(([n, v]) => [n, v.id])), ...auto, ...acctPick };
   const unmatched = names.filter((n) => !accountMap[n.name]);
+  // Not in FamilyFin: no match, or only a weak "best guess" the user hasn't confirmed
+  const missing = names.filter((n) => !acctPick[n.name] && !auto[n.name] && !similar[n.name]?.sure);
   const accountLabel = (id?: string) =>
-    !id ? 'Choose' : id === SKIP ? 'Skipped' : id.startsWith('new:') ? (id.startsWith('new:credit_card') ? 'New closed card' : 'New closed account') : (data.accounts.find((a) => a.id === id)?.name ?? 'Choose');
-  const nameOf = (id?: string) => (id?.startsWith('?:') ? `Choose account for “${id.slice(2)}”` : id?.startsWith('new:') ? id.split(':').slice(2).join(':') : (data.accounts.find((a) => a.id === id)?.name ?? ''));
+    !id
+      ? 'Choose'
+      : id === SKIP
+        ? 'Skipped'
+        : id.startsWith('add:')
+          ? `＋ New ${NEW_LABEL[id.split(':')[1]]}`
+          : id.startsWith('new:')
+            ? id.startsWith('new:credit_card') ? 'New closed card' : 'New closed account'
+            : (data.accounts.find((a) => a.id === id)?.name ?? 'Choose');
+  const nameOf = (id?: string) => (id?.startsWith('?:') ? `Choose account for “${id.slice(2)}”` : made(id) ? id!.split(':').slice(2).join(':') : (data.accounts.find((a) => a.id === id)?.name ?? ''));
   // Rows of a file account not matched yet show as "Choose account" in the preview (saving waits for a match).
   const previewMap = { ...Object.fromEntries(unmatched.map((n) => [n.name, `?:${n.name}`])), ...accountMap };
   const result = rows && accountId ? buildImport(body, map, { accountId, sign, categories: data.categories, existing: data.transactions, currency: view, accountMap: names.length ? previewMap : undefined }) : null;
@@ -89,16 +104,28 @@ function Import() {
 
   const save = () => {
     if (!result?.txns.length || unmatched.length) return;
-    // Create the closed cards/accounts the user asked for, then point their rows at the real ids
-    const made: Record<string, string> = {};
-    for (const v of new Set(Object.values(accountMap).filter((v) => v.startsWith('new:')))) {
-      const [, type, ...rest] = v.split(':');
-      made[v] = addAccount({ name: rest.join(':'), type: type as 'credit_card' | 'bank', openingBalance: 0, archived: true, currency: view === main ? undefined : view });
+    // Create the new accounts the user asked for (closed or active), then point their rows at the real ids
+    const ids: Record<string, string> = {};
+    const cards: { id: string; name: string }[] = [];
+    for (const v of new Set(Object.values(accountMap).filter(made))) {
+      const [kind, type, ...rest] = v.split(':');
+      const name = rest.join(':');
+      ids[v] = addAccount({ name, type: type as 'credit_card' | 'bank' | 'cash', openingBalance: 0, archived: kind === 'new' || undefined, currency: view === main ? undefined : view });
+      if (kind === 'add' && type === 'credit_card') cards.push({ id: ids[v], name });
     }
-    const real = (id?: string) => (id && made[id]) || id;
+    const real = (id?: string) => (id && ids[id]) || id;
     addTransactions(result.txns.map((t) => ({ ...t, accountId: real(t.accountId)!, toAccountId: real(t.toAccountId) })));
     toast(`Imported ${result.txns.length} transaction${result.txns.length === 1 ? '' : 's'}`);
-    router.back();
+    if (!cards.length) return router.back();
+    // New cards need their statement and due day before bills can be worked out
+    ask(
+      `Set up ${cards.map((c) => c.name).join(', ')}`,
+      `Add the statement day and payment due day${cards.length > 1 ? ' for each card (from the Cards tab)' : ''}, so FamilyFin can work out the bill.`,
+      [
+        { text: 'Later', style: 'cancel', onPress: () => router.back() },
+        { text: 'Set up now', onPress: () => router.replace(`/account-form?id=${cards[0].id}`) },
+      ],
+    );
   };
 
   return (
@@ -151,13 +178,27 @@ function Import() {
           {names.length ? (
             <>
               <SectionTitle title="Accounts" />
+              {missing.length ? (
+                <Card style={{ backgroundColor: colors.warningSoft, gap: 8 }}>
+                  <Text style={[styles.itemTitle, { color: colors.warning }]}>
+                    {missing.length === 1 ? `“${missing[0].name}” isn’t in FamilyFin yet` : `${missing.length} accounts from your file aren’t in FamilyFin yet`}
+                  </Text>
+                  <Button
+                    title={missing.length === 1 ? 'Add it as a new account' : `Add all ${missing.length} as new accounts`}
+                    icon="add"
+                    onPress={() => setAcctPick({ ...acctPick, ...Object.fromEntries(missing.map((n) => [n.name, `add:${guessType(n.name)}:${n.name}`])) })}
+                  />
+                  <Text style={styles.hint}>Or choose for each one below.</Text>
+                </Card>
+              ) : null}
               <Card style={{ gap: 8 }}>
                 <Text style={styles.hint}>Match each account from your old app to one in FamilyFin. Same and similar names are matched for you – check any marked “best guess”.</Text>
                 {names.map(({ name, rows: n }) => {
                   const cur = accountMap[name];
                   const how = acctPick[name] ? '' : auto[name] ? '✓ same name' : similar[name]?.sure ? '✓ similar name' : similar[name] ? 'best guess – check' : cur ? '' : 'not in FamilyFin';
                   const guess = how === 'best guess – check';
-                  const quick = /card|visa|master|amex|\bcc\b|credit/i.test(name) ? `new:credit_card:${name}` : `new:bank:${name}`;
+                  const type = guessType(name);
+                  const closed = type === 'credit_card' ? `new:credit_card:${name}` : `new:bank:${name}`;
                   const pick = (v: string) => {
                     setAcctPick({ ...acctPick, [name]: v });
                     setEditingAcct(null);
@@ -176,9 +217,10 @@ function Import() {
                           <Chip label={`${accountLabel(cur)} ▾`} selected={editingAcct === name} onPress={() => setEditingAcct(editingAcct === name ? null : name)} />
                         </View>
                       </Row>
-                      {!cur && editingAcct !== name ? (
+                      {missing.some((m) => m.name === name) && editingAcct !== name ? (
                         <ChipRow>
-                          <Chip label={`＋ Closed ${quick.startsWith('new:credit_card') ? 'card' : 'account'} “${name}”`} selected={false} onPress={() => pick(quick)} />
+                          <Chip label={`＋ New ${NEW_LABEL[type]} “${name}”`} selected={false} onPress={() => pick(`add:${type}:${name}`)} />
+                          <Chip label={`Closed ${type === 'credit_card' ? 'card' : 'account'}`} selected={false} onPress={() => pick(closed)} />
                         </ChipRow>
                       ) : null}
                       {editingAcct === name ? (
@@ -186,16 +228,27 @@ function Import() {
                           {matchable.map((a) => (
                             <Chip key={a.id} label={a.archived ? `${a.name} · closed` : a.name} selected={cur === a.id} onPress={() => pick(a.id)} />
                           ))}
-                          <Chip label={`＋ Closed card “${name}”`} selected={cur === `new:credit_card:${name}`} onPress={() => pick(`new:credit_card:${name}`)} />
-                          <Chip label={`＋ Closed account “${name}”`} selected={cur === `new:bank:${name}`} onPress={() => pick(`new:bank:${name}`)} />
+                          {(['credit_card', 'bank', 'cash'] as const).map((t) => (
+                            <Chip key={t} label={`＋ New ${NEW_LABEL[t]}`} selected={cur === `add:${t}:${name}`} onPress={() => pick(`add:${t}:${name}`)} />
+                          ))}
+                          <Chip label="Closed card" selected={cur === `new:credit_card:${name}`} onPress={() => pick(`new:credit_card:${name}`)} />
+                          <Chip label="Closed account" selected={cur === `new:bank:${name}`} onPress={() => pick(`new:bank:${name}`)} />
                           <Chip label="Skip these rows" selected={cur === SKIP} onPress={() => pick(SKIP)} />
                         </ChipRow>
                       ) : null}
                     </View>
                   );
                 })}
-                <Text style={styles.hint}>“Closed” keeps that history in Reports without showing the account in your daily lists.</Text>
+                <Text style={styles.hint}>“New” = an active account you’ll keep using. “Closed” = old history only, hidden from your daily lists.</Text>
               </Card>
+              {Object.values(accountMap).some((v) => v.startsWith('add:')) ? (
+                <Card style={{ backgroundColor: colors.primarySoft }}>
+                  <Text style={styles.insightText}>
+                    💡 New accounts start at 0 and their balance comes from the imported history. If your old app didn’t start from 0, edit the account after import to set today’s balance.
+                    {Object.values(accountMap).some((v) => v.startsWith('add:credit_card')) ? ' Cards need their statement and due day – you’ll be asked after import.' : ''}
+                  </Text>
+                </Card>
+              ) : null}
               {unmatched.length ? (
                 <Card style={{ backgroundColor: colors.warningSoft }}>
                   <Text style={[styles.insightText, { color: colors.warning }]}>Choose a FamilyFin account for {unmatched.map((n) => `“${n.name}”`).join(', ')} to import.</Text>

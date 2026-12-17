@@ -155,4 +155,26 @@ describe('Excel export from another money app', () => {
     expect(r.transfers).toBe(1); // the Transfer-In half
     expect(r.skipped).toBe(1); // Cash wallet: skipped by the user
   });
+
+  it('importing the same file twice adds nothing, and identical rows in one file all come in', () => {
+    const rows = parseCsv(
+      [
+        'Date,Account,Category,Amount,Type',
+        '2026-12-04,Cash,Transport,-35,Expense',
+        '2026-12-04,Cash,Transport,-35,Expense',
+        '2026-12-05,HDFC,Utilities,-410,Expense',
+        '2026-12-06,HDFC,,500,Transfer-Out',
+      ].join('\n'),
+    );
+    const m = guessMapping(rows[0]);
+    m.category = 2;
+    rows[4][2] = 'Cash';
+    const opts = { accountId: 'cash', sign: 'minus_is_expense' as const, categories: DEFAULT_CATEGORIES, accountMap: { Cash: 'cash', HDFC: 'hdfc' } };
+    const first = buildImport(rows.slice(1), m, { ...opts, existing: [] });
+    expect(first.txns).toHaveLength(4);
+    const saved = first.txns.map((t, i) => ({ ...t, id: String(i), createdAt: '' }) as Transaction);
+    const again = buildImport(rows.slice(1), m, { ...opts, existing: saved });
+    expect(again.txns).toHaveLength(0);
+    expect(again.duplicates).toBe(4);
+  });
 });
