@@ -105,7 +105,7 @@ export function moneyOnHold(data: AppData, on: Date = new Date()): MoneyOnHold {
 
   // Bills every 2+ months due after this cycle: keep aside a monthly share so the full amount is ready.
   for (const b of bills) {
-    if (b.frequency === 'monthly' || dueBills.has(b.id) || !holds(b)) continue;
+    if (!b.amount || b.frequency === 'monthly' || dueBills.has(b.id) || !holds(b)) continue;
     const due = nextBillDate(b, on);
     if (!due || diffDays(due, end) <= 0) continue;
     const period = periodOf(b);

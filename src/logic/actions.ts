@@ -110,7 +110,7 @@ export function generateActions(data: AppData, on: Date = new Date()): ActionIte
   for (const bill of [...data.bills, ...policyBills(data.policies)]) {
     const t = billTypeInfo(bill.type);
     if (bill.lastPaid && diffDays(parseDate(bill.lastPaid), start) >= 0 && diffDays(parseDate(bill.lastPaid), on) <= 0) {
-      out.push({ id: `bill-done-${bill.id}`, kind: 'bill', title: bill.name, subtitle: `Paid ${toISODate(parseDate(bill.lastPaid))}`, date: parseDate(bill.lastPaid), remindOn: parseDate(bill.lastPaid), amount: bill.amount, status: 'done', icon: t.icon, billId: bill.id });
+      out.push({ id: `bill-done-${bill.id}`, kind: 'bill', title: bill.name, subtitle: `${bill.amount ? 'Paid' : 'Done'} ${toISODate(parseDate(bill.lastPaid))}`, date: parseDate(bill.lastPaid), remindOn: parseDate(bill.lastPaid), amount: bill.amount, status: 'done', icon: t.icon, billId: bill.id });
     }
     const due = nextBillDate(bill, on, start);
     if (!due) continue;
@@ -306,7 +306,7 @@ export function upcomingReminders(data: AppData, on: Date = new Date(), days = 9
       const left = diffDays(due, remindOn);
       out.push({ id: `${id}-r${left === remind ? '' : left}`, title: `${what} due in ${left} day${left === 1 ? '' : 's'}`, body: `Due on ${toISODate(due)}${amt}`, date: remindOn });
     }
-    if (diffDays(due, on) >= 0) out.push({ id: `${id}-d`, title: `${what} is due today`, body: `Pay today${amt} to avoid late fees.`, date: due });
+    if (diffDays(due, on) >= 0) out.push({ id: `${id}-d`, title: `${what} is due today`, body: amount ? `Pay today${amt} to avoid late fees.` : 'Today is the day – tap to see it.', date: due });
   };
   for (const bill of [...data.bills, ...policyBills(data.policies)]) {
     const occ = bill.frequency === 'once' ? (bill.lastPaid ? [] : [parseDate(bill.dueDate)]) : billOccurrences(bill, until).filter((d) => diffDays(d, on) >= 0);

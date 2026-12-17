@@ -10,6 +10,7 @@ import { BILL_TYPES, FREQUENCY_LABEL, billTypeInfo, detectSubscriptions, nextBil
 import { normalize } from '../logic/text';
 import { canPayFrom } from '../logic/balances';
 import { toast } from '../components/Toast';
+import { Pressable } from '../components/Tap';
 import type { Bill, BillType, Frequency } from '../logic/types';
 import { useAllData, useAppData, useCurrencies, useMoney } from '../store/hooks';
 import { CurrencyPick, CurrencySwitch } from '../components/CurrencyBits';
@@ -72,6 +73,12 @@ export default function Bills() {
   const all = useAllData();
   const [cur, setCur] = useState(cx.view);
   const [holdOn, setHoldOn] = useState(true);
+  const [isReminder, setIsReminder] = useState(false);
+  // Reminders: money is kept aside only when turned on
+  const pickKind = (r: boolean) => {
+    setIsReminder(r);
+    if (!editing) setHoldOn(!r);
+  };
   const payAccounts = all.accounts.filter((a) => cx.of(a) === cur && !a.archived && (canPayFrom(a) || a.type === 'credit_card') && !(a.type === 'debit_card' && a.linkedBankId));
 
   const bills = useMemo(
@@ -110,12 +117,13 @@ export default function Bills() {
     setEditing(b.id);
     setType(b.type);
     setName(b.name);
-    setAmount(String(b.amount));
+    setAmount(b.amount ? String(b.amount) : '');
     setFrequency(b.frequency);
     setDueDate(b.dueDate);
     setRemind(b.remindDaysBefore);
     setRemindEvery(b.remindEvery ?? 0);
     setReference(b.reference ?? '');
+    setIsReminder(!!b.reminder);
     setPayWith(b.accountId ?? '');
     setCur(cx.of(b));
     setHoldOn(b.hold !== false);
@@ -130,11 +138,18 @@ export default function Bills() {
     setCur(cx.view);
     setHoldOn(true);
     setRemindEvery(0);
+    setIsReminder(false);
+  };
+  // Reminder done: a repeating one moves to its next date
+  const markDone = (b: Bill, due: Date | null) => {
+    saveBill({ ...b, lastPaid: toISODate(due ?? on) });
+    toast(`${b.name} done`);
   };
 
   const save = () => {
-    const amt = parseNum(amount);
-    if (!amt || amt <= 0) return ask('Enter the bill amount');
+    const amt = parseNum(amount) || 0;
+    if (amt < 0 || (!isReminder && !amt)) return ask('Enter the bill amount', 'No money involved? Choose Reminder at the top.');
+    if (isReminder && !name.trim()) return ask('Give the reminder a name');
     if (!dueDate) return ask('Pick the due date');
     const t = billTypeInfo(type);
     const existing = data.bills.find((b) => b.id === editing);
@@ -143,7 +158,8 @@ export default function Bills() {
       id: editing ?? undefined,
       name: name.trim() || t.label,
       currency: storeCur(cur, cx.settings),
-      type,
+      type: isReminder ? existing?.type ?? 'other' : type,
+      reminder: isReminder || undefined,
       amount: amt,
       frequency,
       dueDate,
@@ -152,18 +168,29 @@ export default function Bills() {
       reference: reference.trim() || undefined,
       categoryId: t.categoryId,
       lastPaid: existing?.dueDate === dueDate ? existing?.lastPaid : undefined,
-      accountId: payWith || undefined,
-      hold: holdOn ? undefined : false,
+      accountId: amt ? payWith || undefined : undefined,
+      hold: holdOn && amt ? undefined : false,
     });
     reset();
   };
 
+  const noun = isReminder ? 'reminder' : 'bill';
+  const hasMoney = !isReminder || parseNum(amount) > 0;
+  const editingDue = bills.find(({ b }) => b.id === editing)?.due ?? undefined;
+  const reminders = bills.filter(({ b }) => b.reminder);
   const soon = bills.filter(({ due }) => due && diffDays(due, on) <= 30);
   if (formOpen) {
     return (
       <Screen>
-        <SectionTitle title={editing ? 'Edit bill' : 'Add a bill'} />
-        {editing ? null : (
+        <SectionTitle title={`${editing ? 'Edit' : 'Add a'} ${noun}`} />
+        <View style={{ flexDirection: 'row', backgroundColor: colors.border, borderRadius: 14, padding: 4, gap: 4 }}>
+          {[false, true].map((r) => (
+            <Pressable key={String(r)} onPress={() => pickKind(r)} accessibilityRole="button" accessibilityState={{ selected: isReminder === r }} style={{ flex: 1, alignItems: 'center', paddingVertical: 9, borderRadius: 11, backgroundColor: isReminder === r ? colors.card : 'transparent' }}>
+              <Text style={{ fontWeight: '800', color: isReminder === r ? colors.primary : colors.muted }}>{r ? '🔔 Reminder' : '🧾 Bill'}</Text>
+            </Pressable>
+          ))}
+        </View>
+        {editing || isReminder ? null : (
           <Card style={{ gap: 8 }}>
             <Text style={styles.itemTitle}>Ideas to keep aside</Text>
             <Text style={styles.hint}>Costs that often come as a surprise. Tap one to fill the form.</Text>
@@ -175,24 +202,39 @@ export default function Bills() {
           </Card>
         )}
         <Card>
-          <ChipRow>
-            {BILL_TYPES.map((t) => (
-              <Chip key={t.key} label={t.label} icon={t.icon} selected={type === t.key} onPress={() => setType(t.key)} />
-            ))}
-          </ChipRow>
-          <Field label="Name" value={name} onChangeText={setName} placeholder={billTypeInfo(type).label} hint="Use the same name as the shop/merchant when you log the payment – it'll be ticked off automatically." />
-          <CurrencyPick label="Where is this bill paid?" value={cur} onChange={(c) => { setCur(c); setPayWith(''); }} />
+          {isReminder ? null : (
+            <ChipRow>
+              {BILL_TYPES.map((t) => (
+                <Chip key={t.key} label={t.label} icon={t.icon} selected={type === t.key} onPress={() => setType(t.key)} />
+              ))}
+            </ChipRow>
+          )}
+          <Field
+            label="Name"
+            value={name}
+            onChangeText={setName}
+            placeholder={isReminder ? 'e.g. Renew passport' : billTypeInfo(type).label}
+            hint={isReminder ? undefined : "Use the same name as the shop/merchant when you log the payment – it'll be ticked off automatically."}
+          />
+          {isReminder ? (
+            <Field label="Amount (optional)" value={amount} onChangeText={setAmount} keyboardType="decimal-pad" placeholder="Leave empty if no payment" hint="Add an amount if it costs money, e.g. a renewal fee." />
+          ) : null}
+          {hasMoney ? <CurrencyPick label={`Where is this ${noun} paid?`} value={cur} onChange={(c) => { setCur(c); setPayWith(''); }} /> : null}
+          {isReminder ? null : (
           <Row style={{ alignItems: 'flex-start' }}>
             <View style={{ flex: 1 }}><Field label="Amount" value={amount} onChangeText={setAmount} keyboardType="decimal-pad" placeholder="0" /></View>
             <View style={{ flex: 1 }}><Field label={type === 'mobile' ? 'Mobile number' : type === 'fine' ? 'Challan / reason' : 'Reference (optional)'} value={reference} onChangeText={setReference} placeholder={type === 'mobile' ? '98xxxxxx21' : 'Account / consumer no.'} /></View>
           </Row>
+          )}
           <Text style={styles.label}>How often</Text>
           <ChipRow>
             {FREQS.map((f) => (
               <Chip key={f} label={FREQUENCY_LABEL[f]} selected={frequency === f} onPress={() => setFrequency(f)} />
             ))}
           </ChipRow>
-          <DateField label={frequency === 'once' ? 'Due date' : 'Next due date'} value={dueDate} onChange={setDueDate} quick={false} />
+          <DateField label={isReminder ? (frequency === 'once' ? 'Date' : 'Next date') : frequency === 'once' ? 'Due date' : 'Next due date'} value={dueDate} onChange={setDueDate} quick={false} />
+          {hasMoney ? (
+          <>
           <Text style={styles.label}>Pay with</Text>
           <ChipRow>
             <Chip label="Not set" selected={!payWith} onPress={() => setPayWith('')} />
@@ -207,8 +249,10 @@ export default function Bills() {
                 {frequency === 'monthly' ? 'Kept aside from your money until it’s paid.' : 'A little is put aside every month, so the full amount is ready on the due date (Premium).'}
               </Text>
             </View>
-            <Switch value={holdOn} onValueChange={setHoldOn} trackColor={{ true: colors.primary }} accessibilityLabel="Keep money aside for this bill" />
+            <Switch value={holdOn} onValueChange={setHoldOn} trackColor={{ true: colors.primary }} accessibilityLabel={`Keep money aside for this ${noun}`} />
           </Row>
+          </>
+          ) : null}
           <Text style={styles.label}>Remind me</Text>
           <ChipRow>
             {REMIND.map((d) => (
@@ -230,16 +274,28 @@ export default function Bills() {
               ) : null}
             </>
           ) : null}
-          <Button title={editing ? 'Save bill' : 'Add bill'} icon="checkmark" onPress={save} />
+          <Button title={`${editing ? 'Save' : 'Add'} ${noun}`} icon="checkmark" onPress={save} />
           {editing ? (
             <>
-              <Button title="Pay & record now" variant="secondary" icon="wallet-outline" onPress={() => router.push(`/add?type=expense&billId=${editing}`)} />
+              {hasMoney ? <Button title="Pay & record now" variant="secondary" icon="wallet-outline" onPress={() => router.push(`/add?type=expense&billId=${editing}`)} /> : null}
+              {isReminder && editingDue ? (
+                <Button
+                  title={hasMoney ? 'Mark done (no payment)' : 'Mark done'}
+                  variant="secondary"
+                  icon="checkmark-circle-outline"
+                  onPress={() => {
+                    const b = data.bills.find((x) => x.id === editing);
+                    if (b) markDone(b, editingDue);
+                    reset();
+                  }}
+                />
+              ) : null}
               <Button
-                title="Delete bill"
+                title={`Delete ${noun}`}
                 variant="danger"
                 icon="trash-outline"
                 onPress={() =>
-                  ask('Delete this bill?', undefined, [
+                  ask(`Delete this ${noun}?`, undefined, [
                     { text: 'Cancel', style: 'cancel' },
                     { text: 'Delete', style: 'destructive', onPress: () => { deleteBill(editing); reset(); } },
                   ])
@@ -259,9 +315,9 @@ export default function Bills() {
       {bills.length ? (
         <Card gradient>
           <Row>
-            <Stat light label="Bills tracked" value={`${bills.length}`} />
-            <Stat light label="Due in 30 days" value={`${soon.length}`} color={colors.warning} />
-            <Stat light label="Amount due" value={money(soon.reduce((s, { b }) => s + b.amount, 0))} color={colors.danger} />
+            <Stat light label="Bills" value={`${bills.length - reminders.length}`} />
+            <Stat light label="Reminders" value={`${reminders.length}`} />
+            <Stat light label="To pay in 30 days" value={money(soon.reduce((s, { b }) => s + b.amount, 0))} color={colors.danger} />
           </Row>
           {bills[0].due ? (
             <Text style={{ color: '#ffffffb3', fontSize: 12 }}>
@@ -271,7 +327,7 @@ export default function Bills() {
         </Card>
       ) : null}
       {groups.map((g) => {
-        const list = bills.filter(({ b }) => g.types.includes(b.type));
+        const list = bills.filter(({ b }) => !b.reminder && g.types.includes(b.type));
         if (!list.length) return null;
         return (
           <View key={g.title} style={{ gap: 8 }}>
@@ -300,6 +356,39 @@ export default function Bills() {
           </View>
         );
       })}
+      {reminders.length ? (
+        <View style={{ gap: 8 }}>
+          <SectionTitle title="Reminders" />
+          <Card>
+            {reminders.map(({ b, due }) => {
+              const days = due ? diffDays(due, on) : null;
+              return (
+                <Row key={b.id} style={{ gap: 8 }}>
+                  <View style={{ flex: 1 }}>
+                    <ListItem
+                      icon="notifications-outline"
+                      iconColor={days === null ? colors.success : days < 0 ? colors.danger : days <= b.remindDaysBefore ? colors.warning : '#D98E04'}
+                      title={b.name}
+                      subtitle={
+                        due
+                          ? `${days! < 0 ? `Overdue since ${formatShortDate(due)}` : `Due ${formatShortDate(due)}`} · ${FREQUENCY_LABEL[b.frequency]} · remind ${b.remindDaysBefore}d before`
+                          : `Done on ${formatShortDate(parseDate(b.lastPaid!))}`
+                      }
+                      right={b.amount ? money(b.amount) : undefined}
+                      onPress={() => edit(b)}
+                    />
+                  </View>
+                  {due && !b.amount ? (
+                    <Pressable onPress={() => markDone(b, due)} accessibilityRole="button" accessibilityLabel={`Mark ${b.name} done`} style={{ backgroundColor: '#7EE3B526', borderRadius: 999, paddingHorizontal: 12, paddingVertical: 6 }}>
+                      <Text style={{ color: colors.success, fontWeight: '800', fontSize: 12 }}>✓ Done</Text>
+                    </Pressable>
+                  ) : null}
+                </Row>
+              );
+            })}
+          </Card>
+        </View>
+      ) : null}
       {bills.length === 0 ? <Card><Text style={styles.itemSub}>Add mobile, internet, electricity, taxes, fines and other bills. FamilyFin reminds you before each due date.</Text></Card> : null}
 
       <Button title="Add a bill or reminder" icon="add" onPress={startAdd} />

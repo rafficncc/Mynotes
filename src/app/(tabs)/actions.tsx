@@ -179,6 +179,8 @@ export default function Actions() {
       if (!b) return;
       markPaid = () => saveBill({ ...b, lastPaid: today });
       name = b.name;
+      // A reminder without money: nothing to record
+      if (!b.amount) return celebrate(a.id, () => { markPaid(); toast(`${name} done`); });
       txn = billPayment(b, data.accounts, today);
       prevPaid = b.lastPaid;
     } else if (a.kind === 'emi' && a.emiId) {
@@ -416,7 +418,7 @@ export default function Actions() {
                     </Row>
                   ) : !done ? (
                     <Row style={{ gap: 8 }}>
-                      {a.auto ? null : (
+                      {a.auto || (a.kind === 'bill' && !a.amount) ? null : (
                         <Pressable onPress={() => pay(a)} accessibilityRole="button" style={{ flex: 1, borderRadius: 12, overflow: 'hidden' }}>
                           <GradientBg id={`${gid}p`} />
                           <Row style={{ gap: 6, justifyContent: 'center', paddingVertical: 7 }}>
@@ -432,7 +434,7 @@ export default function Actions() {
                           style={{ flex: 1, flexDirection: 'row', gap: 6, alignItems: 'center', justifyContent: 'center', backgroundColor: '#7EE3B526', borderRadius: 12, paddingVertical: 7 }}
                         >
                           <Icon name="checkmark-circle" size={15} color={colors.success} />
-                          <Text style={{ color: colors.success, fontWeight: '800', fontSize: 13 }}>{t('Mark paid')}</Text>
+                          <Text style={{ color: colors.success, fontWeight: '800', fontSize: 13 }}>{a.kind === 'bill' && !a.amount ? t('Mark done') : t('Mark paid')}</Text>
                         </Pressable>
                       ) : null}
                     </Row>

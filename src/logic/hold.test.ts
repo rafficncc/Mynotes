@@ -84,4 +84,11 @@ describe('money on hold', () => {
   it('skips bills switched off', () => {
     expect(moneyOnHold(base({ bills: [bill({ hold: false })] }), on).onHold).toBe(0);
   });
+
+  it('a reminder without money keeps nothing aside', () => {
+    const passport = bill({ id: 'pp', name: 'Renew passport', reminder: true, amount: 0, frequency: 'yearly', dueDate: '2027-03-12' });
+    const car = bill({ id: 'car', name: 'Car service', reminder: true, amount: 0, dueDate: '2026-12-05' });
+    const h = moneyOnHold(base({ bills: [passport, car] }), on);
+    expect([...h.items, ...h.locked].filter((x) => /passport|Car service/.test(x.title))).toEqual([]);
+  });
 });

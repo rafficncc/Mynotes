@@ -262,6 +262,8 @@ export interface Bill {
   /** Home-country currency bill (unset = main currency) */
   currency?: string;
   type: BillType;
+  /** A reminder: the amount is optional (0 = no money), money is not kept aside unless turned on. */
+  reminder?: boolean;
   amount: number;
   frequency: Frequency;
   /** First / next due date (YYYY-MM-DD). Repeating bills recur from this date. */
