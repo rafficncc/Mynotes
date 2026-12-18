@@ -69,9 +69,11 @@ export default function Security() {
             <Text style={styles.itemTitle}>Lock FamilyFin</Text>
             <Text style={styles.itemSub}>Ask for a PIN{bioOk ? ' or fingerprint/face' : ''} when the app opens.</Text>
           </View>
+          {/* Shows what the user is doing (on while choosing a PIN, off while confirming turn-off), so the iPhone switch
+              doesn't spring back and read the next tap as the opposite action. Tapping it back cancels. */}
           <Switch
-            value={!!settings.lockEnabled}
-            onValueChange={(v) => (v ? setStep('new') : turnOff())}
+            value={step === 'off' ? false : step === 'new' || step === 'confirm' || !!settings.lockEnabled}
+            onValueChange={(v) => (v === !!settings.lockEnabled ? (setStep('idle'), setPinText('')) : v ? setStep('new') : turnOff())}
             trackColor={{ true: colors.primary }}
             accessibilityLabel="App lock"
           />
