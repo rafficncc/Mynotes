@@ -5,6 +5,7 @@ import { GradientBg } from '../components/GradientBg';
 import { Pressable } from '../components/Tap';
 import { Card, Empty, Icon, ListItem, Row, Screen, Stat, styles } from '../components/ui';
 import { ACCOUNT_TYPE_LABEL, investOption, isLiability, keptAside } from '../logic/balances';
+import { emiBlocked } from '../logic/creditCard';
 import { curOf } from '../logic/currencyView';
 import { DateRangeSheet, rangeLabel } from '../components/DateField';
 import { formatDate, formatShortDate, parseDate } from '../logic/dates';
@@ -57,6 +58,7 @@ export default function AccountStatement() {
   const lines = accountStatement(data.accounts, data.transactions, acc.id);
   // Same as the balance shown everywhere else (all entries)
   const now = lines[0]?.after ?? acc.openingBalance;
+  const emiLeft = acc.type === 'credit_card' ? emiBlocked(acc, data.emis, new Date()) : 0;
   const m = range ? rangeSummary(lines, acc.openingBalance, range[0], range[1]) : monthSummary(lines, acc.openingBalance, ym);
   const on = (iso: string) => formatShortDate(parseDate(iso));
   // Range view: entries grouped by month, each with its total
@@ -72,8 +74,10 @@ export default function AccountStatement() {
           <Text style={{ color: '#ffffffb3', fontSize: 12 }}>
             {owes ? 'Outstanding' : invest ? 'Value today' : 'Balance today'} · {acc.type === 'investment' ? investOption(acc)?.label ?? ACCOUNT_TYPE_LABEL.investment : ACCOUNT_TYPE_LABEL[acc.type]}
           </Text>
-          <Text style={{ color: '#fff', fontSize: 26, fontWeight: '900' }}>{show(now)}</Text>
-          {acc.type === 'credit_card' && acc.creditLimit ? <Text style={{ color: '#ffffffcc', fontSize: 12 }}>{money(Math.max(0, acc.creditLimit + Math.min(0, now)))} available of {money(acc.creditLimit)}</Text> : null}
+          {/* Cards: EMI instalments not billed yet count too, as in the bank app and the Cards tab */}
+          <Text style={{ color: '#fff', fontSize: 26, fontWeight: '900' }}>{owes ? money(Math.max(0, -now) + emiLeft) : show(now)}</Text>
+          {emiLeft ? <Text style={{ color: '#ffffffcc', fontSize: 12 }}>incl. {money(emiLeft)} EMI still to bill</Text> : null}
+          {acc.type === 'credit_card' && acc.creditLimit ? <Text style={{ color: '#ffffffcc', fontSize: 12 }}>{money(Math.max(0, acc.creditLimit + Math.min(0, now) - emiLeft))} available of {money(acc.creditLimit)}</Text> : null}
           {invest ? <Text style={{ color: '#ffffffcc', fontSize: 12 }}>Update the value with Edit when it changes</Text> : null}
           {keptAside(acc, now) ? <Text style={{ color: '#ffffffcc', fontSize: 12 }}>☂️ {show(keptAside(acc, now))} kept aside for emergencies</Text> : null}
         </View>

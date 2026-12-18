@@ -290,3 +290,27 @@ export function cardTransactionsIn(card: Account, txns: Transaction[], p: Statem
     .filter((t) => (t.accountId === card.id || t.toAccountId === card.id) && t.date >= from && t.date <= to)
     .sort((a, b) => b.date.localeCompare(a.date));
 }
+
+/**
+ * A running card EMI typed the way the bank shows it: the EMI balance left (with the instalment on the last
+ * statement when `inStatement`) and the monthly amount. Instalments fall on statement days; the ones after
+ * the last statement go on the card bill. Null when the numbers don't make a plan.
+ */
+export function cardEmiFromBank(balance: number, monthly: number, inStatement: boolean, last: Date, next: Date) {
+  const count = monthly > 0 ? Math.round(balance / monthly) : 0;
+  const left = inStatement ? count - 1 : count;
+  if (count < 1 || left < 0) return null;
+  return { left, toBill: Math.round(left * monthly * 100) / 100, totalMonths: count, startDate: toISODate(inStatement ? last : next), billedFrom: toISODate(addDays(last, 1)) };
+}
+
+/** The card's running EMI added from the card form (not a converted purchase), as the form shows it. */
+export function cardEmiForForm(emis: EmiPlan[], cardId: string | undefined, billingDay: number, on: Date) {
+  const plan = emis.find((p) => p.kind === 'card_emi' && p.accountId === cardId && !p.transactionId && p.billedFrom);
+  if (!plan) return undefined;
+  const last = lastStatementDate(on, billingDay);
+  const prev = lastStatementDate(addDays(last, -1), billingDay);
+  const dates = instalmentDates(plan);
+  const inStatement = dates.some((d) => diffDays(d, prev) > 0 && diffDays(d, last) <= 0);
+  const count = dates.filter((d) => diffDays(d, last) > 0).length + (inStatement ? 1 : 0);
+  return { plan, balance: Math.round(count * plan.monthlyAmount * 100) / 100, inStatement };
+}

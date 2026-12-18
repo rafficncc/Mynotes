@@ -5,7 +5,8 @@ import type { ReactNode } from 'react';
 import { Text, View } from 'react-native';
 import { ACCOUNT_TYPE_ICON, ACCOUNT_TYPE_LABEL, investOption, isLiability } from '../logic/balances';
 import type { PersonBalance } from '../logic/money2';
-import type { Account } from '../logic/types';
+import { emiBlocked } from '../logic/creditCard';
+import type { Account, EmiPlan } from '../logic/types';
 import { colors } from '../theme';
 import { Card, Icon, ListItem, Row } from './ui';
 
@@ -21,13 +22,15 @@ const SECTIONS: { key: string; label: string; icon: string; color: string; types
 ];
 
 /** Every account's own balance in clear sections (bank, cash, investments, cards, loans…), plus money lent and borrowed. */
-export function BalanceList({ accounts, balances, people, money }: { accounts: Account[]; balances: Record<string, number>; people: PersonBalance[]; money: (n: number) => string }) {
+export function BalanceList({ accounts, balances, people, money, emis = [] }: { accounts: Account[]; balances: Record<string, number>; people: PersonBalance[]; money: (n: number) => string; emis?: EmiPlan[] }) {
+  // Cards: EMI instalments not billed yet count as owed, as in the bank app and the Cards tab
+  const emiLeft = (a: Account) => (a.type === 'credit_card' ? emiBlocked(a, emis, new Date()) : 0);
   const active = accounts.filter((a) => !a.archived && a.type !== 'people');
   const owed = people.filter((p) => p.balance > 0).reduce((s, p) => s + p.balance, 0);
   const owe = -people.filter((p) => p.balance < 0).reduce((s, p) => s + p.balance, 0);
   const sub = (a: Account) => {
     const linked = a.type === 'debit_card' && a.linkedBankId ? accounts.find((b) => b.id === a.linkedBankId) : undefined;
-    const owing = Math.max(0, -(balances[a.id] ?? 0));
+    const owing = Math.max(0, -(balances[a.id] ?? 0)) + emiLeft(a);
     if (a.type === 'credit_card') return a.creditLimit ? `${money(Math.max(0, a.creditLimit - owing))} available of ${money(a.creditLimit)}` : a.billingDay ? `Bill day ${a.billingDay} · due day ${a.dueDay}` : 'Tap to add billing date';
     if (linked) return `Debit card · uses ${linked.name}`;
     if (a.type === 'loan' && a.interestRate) return `${a.interestRate}% interest`;
@@ -39,7 +42,7 @@ export function BalanceList({ accounts, balances, people, money }: { accounts: A
       {SECTIONS.map((sec) => {
         const list = active.filter((a) => sec.types.includes(a.type));
         if (!list.length) return null;
-        const total = list.reduce((s, a) => s + (a.type === 'debit_card' && a.linkedBankId ? 0 : balances[a.id] ?? 0), 0);
+        const total = list.reduce((s, a) => s + (a.type === 'debit_card' && a.linkedBankId ? 0 : (balances[a.id] ?? 0) - emiLeft(a)), 0);
         return <Section key={sec.key} label={sec.label} icon={sec.icon} color={sec.color} total={money(Math.abs(total))} negative={total < 0} count={list.length}>
           {list.map((a) => {
             const linked = a.type === 'debit_card' && !!a.linkedBankId;
@@ -52,7 +55,7 @@ export function BalanceList({ accounts, balances, people, money }: { accounts: A
                 badge={bankOf(a) || a.logo?.uri ? <BankBadge bank={bankOf(a)} uri={a.logo?.uri} /> : undefined}
                 title={a.name}
                 subtitle={sub(a)}
-                right={linked ? '' : isLiability(a.type) ? money(Math.max(0, -bal)) : money(bal)}
+                right={linked ? '' : isLiability(a.type) ? money(Math.max(0, -bal) + emiLeft(a)) : money(bal)}
                 rightSub={isLiability(a.type) && !linked ? 'outstanding' : undefined}
                 rightColor={isLiability(a.type) || bal < 0 ? colors.danger : undefined}
                 onPress={() => router.push(linked ? `/account-form?id=${a.id}` : `/account?id=${a.id}`)}
