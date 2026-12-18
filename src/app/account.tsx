@@ -6,8 +6,9 @@ import { Pressable } from '../components/Tap';
 import { Card, Empty, Icon, ListItem, Row, Screen, Stat, styles } from '../components/ui';
 import { ACCOUNT_TYPE_LABEL, investOption, isLiability, keptAside } from '../logic/balances';
 import { curOf } from '../logic/currencyView';
-import { formatDate } from '../logic/dates';
-import { accountStatement, monthSummary } from '../logic/statement';
+import { DateRangeSheet, rangeLabel } from '../components/DateField';
+import { formatDate, formatShortDate, parseDate } from '../logic/dates';
+import { accountStatement, monthSummary, rangeSummary } from '../logic/statement';
 import { useAllData, useCurrencies } from '../store/hooks';
 import { colors } from '../theme';
 
@@ -28,6 +29,9 @@ export default function AccountStatement() {
   const today = new Date();
   const thisMonth = `${today.getFullYear()}-${String(today.getMonth() + 1).padStart(2, '0')}`;
   const [ym, setYm] = useState(thisMonth);
+  // From–To dates (📅); null = one month at a time with ‹ ›
+  const [range, setRange] = useState<[string, string] | null>(null);
+  const [picking, setPicking] = useState(false);
   useEffect(
     () =>
       navigation.setOptions({
@@ -53,7 +57,10 @@ export default function AccountStatement() {
   const lines = accountStatement(data.accounts, data.transactions, acc.id);
   // Same as the balance shown everywhere else (all entries)
   const now = lines[0]?.after ?? acc.openingBalance;
-  const m = monthSummary(lines, acc.openingBalance, ym);
+  const m = range ? rangeSummary(lines, acc.openingBalance, range[0], range[1]) : monthSummary(lines, acc.openingBalance, ym);
+  const on = (iso: string) => formatShortDate(parseDate(iso));
+  // Range view: entries grouped by month, each with its total
+  const monthTotal = (k: string) => m.lines.reduce((s, l) => s + (l.t.date.startsWith(k) ? l.delta : 0), 0);
   const name = (x?: string) => data.accounts.find((a) => a.id === x)?.name ?? '';
   const cat = (x?: string) => data.categories.find((c) => c.id === x);
 
@@ -72,20 +79,43 @@ export default function AccountStatement() {
         </View>
       </View>
 
-      <Row style={{ backgroundColor: colors.card, borderRadius: 12, borderWidth: 1, borderColor: colors.border, paddingVertical: 6 }}>
-        <Pressable onPress={() => setYm(shift(ym, -1))} accessibilityRole="button" accessibilityLabel="Previous month" hitSlop={8} style={{ paddingHorizontal: 14 }}>
-          <Icon name="chevron-back" size={20} color={colors.text} />
+      {range ? (
+        <Pressable onPress={() => setPicking(true)} accessibilityRole="button" accessibilityLabel="Change dates" style={{ flexDirection: 'row', alignItems: 'center', gap: 8, backgroundColor: colors.primary, borderRadius: 12, paddingHorizontal: 12, paddingVertical: 9 }}>
+          <Icon name="calendar" size={18} color="#fff" />
+          <Text style={{ flex: 1, color: '#fff', fontWeight: '800', fontSize: 14 }}>{rangeLabel(range)}</Text>
+          <Pressable onPress={() => setRange(null)} accessibilityRole="button" accessibilityLabel="Back to one month" hitSlop={8} style={{ width: 26, height: 26, borderRadius: 13, backgroundColor: '#ffffff26', alignItems: 'center', justifyContent: 'center' }}>
+            <Icon name="close" size={15} color="#fff" />
+          </Pressable>
         </Pressable>
-        <Text style={[styles.itemTitle, { flex: 1, textAlign: 'center' }]}>{MONTH(ym)}</Text>
-        <Pressable onPress={() => setYm(shift(ym, 1))} disabled={ym >= thisMonth} accessibilityRole="button" accessibilityLabel="Next month" hitSlop={8} style={{ paddingHorizontal: 14, opacity: ym >= thisMonth ? 0.3 : 1 }}>
-          <Icon name="chevron-forward" size={20} color={colors.text} />
-        </Pressable>
-      </Row>
+      ) : (
+        <Row>
+          <Row style={{ flex: 1, backgroundColor: colors.card, borderRadius: 12, borderWidth: 1, borderColor: colors.border, paddingVertical: 6 }}>
+            <Pressable onPress={() => setYm(shift(ym, -1))} accessibilityRole="button" accessibilityLabel="Previous month" hitSlop={8} style={{ paddingHorizontal: 14 }}>
+              <Icon name="chevron-back" size={20} color={colors.text} />
+            </Pressable>
+            <Text style={[styles.itemTitle, { flex: 1, textAlign: 'center' }]}>{MONTH(ym)}</Text>
+            <Pressable onPress={() => setYm(shift(ym, 1))} disabled={ym >= thisMonth} accessibilityRole="button" accessibilityLabel="Next month" hitSlop={8} style={{ paddingHorizontal: 14, opacity: ym >= thisMonth ? 0.3 : 1 }}>
+              <Icon name="chevron-forward" size={20} color={colors.text} />
+            </Pressable>
+          </Row>
+          <Pressable onPress={() => setPicking(true)} accessibilityRole="button" accessibilityLabel="Choose From and To dates" style={{ width: 46, alignSelf: 'stretch', borderRadius: 12, backgroundColor: colors.primary, alignItems: 'center', justifyContent: 'center' }}>
+            <Icon name="calendar-outline" size={20} color="#fff" />
+          </Pressable>
+        </Row>
+      )}
+      {picking ? (
+        <DateRangeSheet
+          value={range ?? undefined}
+          first={lines[lines.length - 1]?.t.date ?? acc.createdAt.slice(0, 10)}
+          onClose={() => setPicking(false)}
+          onApply={(r) => (setRange(r), setPicking(false))}
+        />
+      ) : null}
 
       <Card style={{ gap: 10 }}>
         <Row>
-          <Stat label={owes ? 'Owed at start' : invest ? 'Value at start' : 'Opening'} value={show(m.open)} />
-          <Stat label={owes ? 'Owed at end' : invest ? (ym === thisMonth ? 'Value now' : 'Value at end') : ym === thisMonth ? 'Closing (today)' : 'Closing'} value={show(m.close)} />
+          <Stat label={range ? `${owes ? 'Owed' : invest ? 'Value' : 'Balance'} on ${on(range[0])}` : owes ? 'Owed at start' : invest ? 'Value at start' : 'Opening'} value={show(m.open)} />
+          <Stat label={range ? `${owes ? 'Owed' : invest ? 'Value' : 'Balance'} on ${on(range[1])}` : owes ? 'Owed at end' : invest ? (ym === thisMonth ? 'Value now' : 'Value at end') : ym === thisMonth ? 'Closing (today)' : 'Closing'} value={show(m.close)} />
         </Row>
         <Row>
           <Stat label={invest ? 'Put in' : 'Money in'} value={`+${money(m.moneyIn)}`} color={colors.success} />
@@ -97,17 +127,24 @@ export default function AccountStatement() {
         <Card style={{ gap: 0, paddingVertical: 4 }}>
           {m.lines.map((l, i) => {
             const t = l.t;
-            const day = i === 0 || m.lines[i - 1].t.date !== t.date ? t.date : '';
+            const day = !range && (i === 0 || m.lines[i - 1].t.date !== t.date) ? t.date : '';
+            const month = range && (i === 0 || m.lines[i - 1].t.date.slice(0, 7) !== t.date.slice(0, 7)) ? t.date.slice(0, 7) : '';
             const c = cat(t.categoryId);
             const title = t.type === 'transfer' ? (l.delta < 0 ? `→ ${name(t.toAccountId) || t.person || 'Transfer'}` : `← ${name(t.accountId) || t.person || 'Transfer'}`) : t.merchant || c?.name || t.note || 'Entry';
             return (
               <View key={t.id}>
                 {day ? <Text style={{ fontSize: 11, fontWeight: '800', color: colors.muted, letterSpacing: 1, marginTop: 8 }}>{formatDate(day).toUpperCase()}</Text> : null}
+                {month ? (
+                  <Row style={{ marginTop: 10 }}>
+                    <Text style={{ flex: 1, fontSize: 11.5, fontWeight: '900', color: colors.primary, letterSpacing: 0.8 }}>{MONTH(month).toUpperCase()}</Text>
+                    <Text style={{ fontSize: 12, fontWeight: '800', color: colors.primary }}>{monthTotal(month) >= 0 ? '+' : '−'}{money(Math.abs(monthTotal(month)))}</Text>
+                  </Row>
+                ) : null}
                 <ListItem
                   icon={t.type === 'transfer' ? 'swap-horizontal' : c?.icon ?? 'pricetag-outline'}
                   iconColor={c?.color ?? colors.primary}
                   title={title}
-                  subtitle={[t.type === 'transfer' ? t.note : c?.name, t.type !== 'transfer' && t.note && t.note !== title ? t.note : ''].filter(Boolean).join(' · ') || undefined}
+                  subtitle={[range ? on(t.date) : '', t.type === 'transfer' ? t.note : c?.name, t.type !== 'transfer' && t.note && t.note !== title ? t.note : ''].filter(Boolean).join(' · ') || undefined}
                   right={`${l.delta >= 0 ? '+' : '−'}${money(Math.abs(l.delta))}`}
                   rightColor={l.delta >= 0 ? colors.success : colors.danger}
                   rightSub={`${owes ? 'owed' : invest ? 'value' : 'bal'} ${show(l.after)}`}
@@ -119,7 +156,7 @@ export default function AccountStatement() {
         </Card>
       ) : (
         <Card>
-          <Text style={[styles.hint, { textAlign: 'center' }]}>No entries in {MONTH(ym)}.</Text>
+          <Text style={[styles.hint, { textAlign: 'center' }]}>No entries {range ? `from ${rangeLabel(range)}` : `in ${MONTH(ym)}`}.</Text>
         </Card>
       )}
       <Text style={[styles.hint, { textAlign: 'center' }]}>{invest ? 'Tap an entry to edit it. Value changes from Edit move all figures, not one entry.' : 'Tap an entry to edit it. Match it line by line with your bank app.'}</Text>

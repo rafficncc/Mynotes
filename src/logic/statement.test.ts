@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { accountStatement, monthSummary } from './statement';
+import { accountStatement, monthSummary, rangeSummary } from './statement';
 import type { Account, Transaction } from './types';
 
 const acc = (id: string, over: Partial<Account> = {}): Account => ({ id, name: id, type: 'bank', openingBalance: 0, createdAt: '', ...over });
@@ -23,5 +23,11 @@ describe('account statement', () => {
   it('sums one month', () => {
     const m = monthSummary(accountStatement(accounts, txns, 'enbd'), 1000, '2026-12');
     expect([m.open, m.moneyIn, m.moneyOut, m.close, m.lines.length]).toEqual([6000, 0, -1800, 4200, 3]);
+  });
+  it('sums any date range, both ends included', () => {
+    const lines = accountStatement(accounts, txns, 'enbd');
+    const r = rangeSummary(lines, 1000, '2026-11-28', '2026-12-02');
+    expect([r.open, r.moneyIn, r.moneyOut, r.close, r.lines.length]).toEqual([1000, 5000, -200, 5800, 2]);
+    expect(rangeSummary(lines, 1000, '2026-12-07', '2026-12-31').lines).toEqual([]);
   });
 });

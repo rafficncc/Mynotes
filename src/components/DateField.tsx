@@ -1,9 +1,9 @@
 import { useState } from 'react';
 import { Modal, StyleSheet, Text, View } from 'react-native';
 import { Pressable } from './Tap';
-import { addDays, clampedDate, daysInMonth, formatDate, parseDate, toISODate } from '../logic/dates';
+import { addDays, addMonths, clampedDate, daysInMonth, formatDate, parseDate, toISODate } from '../logic/dates';
 import { colors, radius, spacing } from '../theme';
-import { Icon } from './ui';
+import { Button, Chip, Icon } from './ui';
 
 const WEEK = ['S', 'M', 'T', 'W', 'T', 'F', 'S'];
 
@@ -13,11 +13,16 @@ export function Calendar({
   onChange,
   marks,
   minDate,
+  maxDate,
+  range,
 }: {
   value?: string;
   onChange: (iso: string) => void;
   marks?: Record<string, string>;
   minDate?: string;
+  maxDate?: string;
+  /** Tints the days from range[0] to range[1] and marks both ends. */
+  range?: [string, string];
 }) {
   const initial = value ? parseDate(value) : new Date();
   const [view, setView] = useState({ y: initial.getFullYear(), m: initial.getMonth() });
@@ -75,11 +80,12 @@ export function Calendar({
         {cells.map((day, i) => {
           if (!day) return <View key={i} style={s.cell} />;
           const iso = toISODate(new Date(view.y, view.m, day));
-          const selected = iso === value;
-          const disabled = !!minDate && iso < minDate;
+          const selected = iso === value || (!!range && (iso === range[0] || iso === range[1]));
+          const inRange = !!range && iso > range[0] && iso < range[1];
+          const disabled = (!!minDate && iso < minDate) || (!!maxDate && iso > maxDate);
           return (
             <Pressable key={i} style={s.cell} disabled={disabled} onPress={() => onChange(iso)}>
-              <View style={[s.day, selected && { backgroundColor: colors.primary }, !selected && iso === todayIso && s.today]}>
+              <View style={[s.day, inRange && { backgroundColor: colors.primarySoft }, selected && { backgroundColor: colors.primary }, !selected && iso === todayIso && s.today]}>
                 <Text style={[s.dayText, selected && { color: '#fff', fontWeight: '700' }, disabled && { color: colors.border }]}>{day}</Text>
               </View>
               {marks?.[iso] ? <View style={[s.dot, { backgroundColor: marks[iso] }]} /> : null}
@@ -150,6 +156,61 @@ export function DateField({
         </Pressable>
       </Modal>
     </View>
+  );
+}
+
+/** "1 Jul – 18 Dec 2026" (years shown on both ends when they differ). */
+export function rangeLabel([from, to]: [string, string]) {
+  const d = (x: string, year: boolean) => parseDate(x).toLocaleDateString('en', { day: 'numeric', month: 'short', ...(year ? { year: 'numeric' } : {}) });
+  return `${d(from, from.slice(0, 4) !== to.slice(0, 4))} – ${d(to, true)}`;
+}
+
+/** Bottom sheet to choose From and To dates, with quick ranges. `first` is the earliest date "All" goes back to. Mount it only while open. */
+export function DateRangeSheet({ value, first, onClose, onApply }: { value?: [string, string]; first: string; onClose: () => void; onApply: (r: [string, string]) => void }) {
+  const today = toISODate(new Date());
+  const now = new Date();
+  const monthsBack = (n: number) => toISODate(addMonths(now, -(n - 1), 1));
+  const QUICK: [string, string][] = [
+    ['This month', monthsBack(1)],
+    ['Last 3 months', monthsBack(3)],
+    ['Last 6 months', monthsBack(6)],
+    ['This year', `${now.getFullYear()}-01-01`],
+    ['Last 12 months', monthsBack(12)],
+    ['All', first < today ? first : today],
+  ];
+  const [r, setR] = useState<[string, string]>(value ?? [monthsBack(3), today]);
+  const [end, setEnd] = useState<0 | 1>(0);
+  // Picking a From after To (or a To before From) moves the other end too.
+  const pick = (iso: string) => setR(end === 0 ? [iso, iso > r[1] ? iso : r[1]] : [iso < r[0] ? iso : r[0], iso]);
+  const days = Math.round((parseDate(r[1]).getTime() - parseDate(r[0]).getTime()) / 86400000) + 1;
+  const box = (i: 0 | 1, label: string) => (
+    <Pressable style={[s.field, { flex: 1, paddingVertical: 8 }, end === i && { borderColor: colors.primary, backgroundColor: colors.primarySoft }]} onPress={() => setEnd(i)} accessibilityRole="button" accessibilityState={{ selected: end === i }}>
+      <View>
+        <Text style={s.hint}>{label}</Text>
+        <Text style={{ fontSize: 15, fontWeight: '700', color: colors.text }}>{formatDate(r[i])}</Text>
+      </View>
+    </Pressable>
+  );
+  return (
+    <Modal visible transparent animationType="slide" onRequestClose={onClose}>
+      <Pressable noFeedback style={[s.backdrop, { justifyContent: 'flex-end', padding: 0 }]} onPress={onClose}>
+        <Pressable noFeedback style={[s.sheet, { maxWidth: 760, borderBottomLeftRadius: 0, borderBottomRightRadius: 0 }]} onPress={() => undefined}>
+          <Text style={{ fontSize: 17, fontWeight: '800', color: colors.text }}>Show entries for</Text>
+          <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 6 }}>
+            {QUICK.map(([l, from]) => (
+              <Chip key={l} label={l} selected={r[0] === from && r[1] === today} onPress={() => setR([from, today])} />
+            ))}
+          </View>
+          <View style={{ flexDirection: 'row', gap: 8 }}>
+            {box(0, 'From')}
+            {box(1, 'To')}
+          </View>
+          {/* key: jump the calendar to the end being changed */}
+          <Calendar key={end} value={r[end]} range={r} maxDate={today} onChange={pick} />
+          <Button title={`Show ${rangeLabel(r)} · ${days} day${days === 1 ? '' : 's'}`} icon="calendar-outline" onPress={() => onApply(r)} />
+        </Pressable>
+      </Pressable>
+    </Modal>
   );
 }
 

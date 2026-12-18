@@ -23,12 +23,15 @@ export function accountStatement(accounts: Account[], txns: Transaction[], id: s
   return lines.map((t) => ({ t, delta: delta(t), after: (bal += delta(t)) })).reverse();
 }
 
-/** Opening and closing balance, money in and out for one month (`ym` = YYYY-MM). */
-export function monthSummary(lines: StatementLine[], opening: number, ym: string) {
-  const inMonth = lines.filter((l) => l.t.date.startsWith(ym));
-  const before = lines.find((l) => l.t.date < `${ym}-01`);
+/** Opening and closing balance, money in and out between two dates (YYYY-MM-DD, both included). */
+export function rangeSummary(lines: StatementLine[], opening: number, from: string, to: string) {
+  const inRange = lines.filter((l) => l.t.date >= from && l.t.date <= to);
+  const before = lines.find((l) => l.t.date < from);
   const open = before ? before.after : opening;
-  const moneyIn = inMonth.reduce((s, l) => s + Math.max(0, l.delta), 0);
-  const moneyOut = inMonth.reduce((s, l) => s + Math.min(0, l.delta), 0);
-  return { lines: inMonth, open, close: open + moneyIn + moneyOut, moneyIn, moneyOut };
+  const moneyIn = inRange.reduce((s, l) => s + Math.max(0, l.delta), 0);
+  const moneyOut = inRange.reduce((s, l) => s + Math.min(0, l.delta), 0);
+  return { lines: inRange, open, close: open + moneyIn + moneyOut, moneyIn, moneyOut };
 }
+
+/** The same for one month (`ym` = YYYY-MM). */
+export const monthSummary = (lines: StatementLine[], opening: number, ym: string) => rangeSummary(lines, opening, `${ym}-01`, `${ym}-31`);
