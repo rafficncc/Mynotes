@@ -56,6 +56,7 @@ const ADD_MENU: { label: string; icon: IconName; color: string; href: Href }[] =
 export default function Home() {
   const [addOpen, setAddOpen] = useState(false);
   const data = useAppData();
+  const hidden = !!data.settings.hideAmounts;
   const updateSettings = useStore((s) => s.updateSettings);
   const balances = useBalances();
   const { money, compact } = useMoney();
@@ -253,19 +254,9 @@ export default function Home() {
           <Pressable onPress={() => router.push('/accounts')} accessibilityRole="button" accessibilityLabel="Net worth. Open all account balances" style={{ borderRadius: 18, overflow: 'hidden' }}>
             <GradientBg id="nwbg" colors={NAVY} />
             <View pointerEvents="none" style={{ position: 'absolute', width: 150, height: 150, borderRadius: 75, backgroundColor: '#ffffff12', top: -60, right: -40 }} />
-            <Row style={{ paddingHorizontal: 13, paddingVertical: 10, gap: 8, alignItems: 'center' }}>
+            <Row style={{ paddingHorizontal: 13, paddingVertical: 10, gap: 8, alignItems: 'flex-start' }}>
               <View style={{ flex: 1, gap: 2 }}>
-                <Row style={{ gap: 8 }}>
-                  <Text style={{ color: '#ffffffcc', fontSize: 12 }}>{t('Net worth')}</Text>
-                  <Pressable
-                    onPress={() => updateSettings({ hideAmounts: !data.settings.hideAmounts })}
-                    hitSlop={10}
-                    accessibilityRole="button"
-                    accessibilityLabel={data.settings.hideAmounts ? 'Show amounts' : 'Hide amounts'}
-                  >
-                    <Icon name={data.settings.hideAmounts ? 'eye-off-outline' : 'eye-outline'} color="#ffffffb3" size={14} />
-                  </Pressable>
-                </Row>
+                <Text style={{ color: '#ffffffcc', fontSize: 12 }}>{t('Net worth')}</Text>
                 <CountUp value={view.net.net} format={money} style={{ color: '#fff', fontSize: 24, fontWeight: '900', letterSpacing: -0.5 }} numberOfLines={1} adjustsFontSizeToFit />
                 {view.netChange !== null ? (
                   <View style={{ alignSelf: 'flex-start', backgroundColor: '#F5B84133', borderRadius: 999, paddingHorizontal: 8, paddingVertical: 2 }}>
@@ -287,7 +278,19 @@ export default function Home() {
                   <Text style={{ color: '#fff', fontWeight: '800', fontSize: 11 }}>{t('Tap for all accounts')} ›</Text>
                 </View>
               </View>
-              <AreaChart values={view.history.map((h) => h.net)} width={110} height={58} light lineColor={GOLD_LIGHT} />
+              <View style={{ alignItems: 'flex-end', gap: 6 }}>
+                <Pressable
+                  onPress={() => updateSettings({ hideAmounts: !hidden })}
+                  hitSlop={8}
+                  accessibilityRole="button"
+                  accessibilityLabel={hidden ? 'Show amounts' : 'Hide amounts'}
+                  style={{ flexDirection: 'row', alignItems: 'center', gap: 5, borderRadius: 999, paddingHorizontal: 11, paddingVertical: 6, borderWidth: 1, backgroundColor: hidden ? GOLD_LIGHT : '#ffffff26', borderColor: hidden ? GOLD_LIGHT : '#ffffff55' }}
+                >
+                  <Icon name={hidden ? 'eye-off-outline' : 'eye-outline'} color={hidden ? '#14212B' : '#fff'} size={18} />
+                  <Text style={{ color: hidden ? '#14212B' : '#fff', fontWeight: '800', fontSize: 12 }}>{hidden ? t('Show') : t('Hide')}</Text>
+                </Pressable>
+                <AreaChart values={view.history.map((h) => h.net)} width={110} height={52} light lineColor={GOLD_LIGHT} />
+              </View>
             </Row>
           </Pressable>
 
