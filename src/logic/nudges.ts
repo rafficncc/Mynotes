@@ -70,7 +70,7 @@ export function backupNudge(data: AppData, on: Date): { title: string; text: str
   const s = data.settings;
   if (data.demo || data.transactions.length < 20) return null;
   if (s.backupNudgeAt && diffDays(on, parseDate(s.backupNudgeAt)) < 14) return null;
-  const last = [data.google?.lastBackup, s.lastFileBackup].filter((x): x is string => !!x).sort().pop();
+  const last = [data.google?.lastBackup, s.lastFileBackup, s.lastICloudBackup].filter((x): x is string => !!x).sort().pop();
   if (!last) {
     const first = data.transactions.reduce((m, t) => (t.date < m ? t.date : m), toISODate(on));
     if (diffDays(on, parseDate(first)) < 14) return null;

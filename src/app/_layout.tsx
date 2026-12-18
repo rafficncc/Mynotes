@@ -11,6 +11,7 @@ import { useEffect, useRef } from 'react';
 import { DialogHost } from '../components/Dialog';
 import { CrashScreen } from '../components/CrashScreen';
 import { runAutoBackup } from '../components/GoogleBackup';
+import { runICloudBackup } from '../services/icloud';
 import { LockGate } from '../components/LockScreen';
 import { ToastHost } from '../components/Toast';
 import { BadgeCelebration } from '../components/BadgeCelebration';
@@ -39,9 +40,13 @@ function StartupTasks() {
       { id: 'add', title: 'Add expense', icon: Platform.OS === 'ios' ? 'add' : null, params: { href: '/add?type=expense' } },
     ]).catch(() => undefined);
     // Premium daily Google Drive backup: on open, and each time the app goes to the background
+    // and iPhone Premium iCloud backup, the same way
     runAutoBackup();
+    runICloudBackup();
     const bg = AppState.addEventListener('change', (st) => {
-      if (st === 'background') runAutoBackup();
+      if (st !== 'background') return;
+      runAutoBackup();
+      runICloudBackup();
     });
     // The 24-hour welcome offer starts once, the first time the app is opened.
     if (!useStore.getState().settings.welcomeOfferStart) useStore.getState().updateSettings({ welcomeOfferStart: new Date().toISOString() });

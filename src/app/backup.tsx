@@ -1,28 +1,24 @@
-import { router } from 'expo-router';
 import { Text } from 'react-native';
 import { ask } from '../components/Dialog';
 import { GoogleBackupPanel } from '../components/GoogleBackup';
+import { askRestore, ICloudBackupPanel, parseBackup } from '../components/ICloudBackup';
 import { Button, Card, Screen, SectionTitle, styles } from '../components/ui';
 import { toISODate } from '../logic/dates';
-import { relinkPhotos } from '../logic/photos';
-import type { AppData } from '../logic/types';
-import { photosForFile, savePhotosFromFile } from '../services/billPhotos';
 import { pickTextFile, shareTextFile } from '../services/files';
+import { backupJson, icloudSupported } from '../services/icloud';
 import { useAllData } from '../store/hooks';
 import { useStore } from '../store/useStore';
 
-/** Google Drive backup and the backup file, in one place (opened from More). */
+/** iCloud (iPhone), Google Drive and the backup file, in one place (opened from More). */
 export default function Backup() {
   // Everything, in every currency
   const data = useAllData();
-  const replaceAll = useStore((s) => s.replaceAll);
   const updateSettings = useStore((s) => s.updateSettings);
 
   const shareBackup = async () => {
-    const real = data.demo ? data.demo.backup : data;
-    const { photos, skipped } = await photosForFile(real);
+    const { json, skipped } = await backupJson(data.demo ? data.demo.backup : data);
     try {
-      await shareTextFile(`familyfin-backup-${toISODate(new Date())}.json`, JSON.stringify({ ...real, demo: undefined, google: undefined, app: 'FamilyFin', savedAt: new Date().toISOString(), photos }), 'application/json');
+      await shareTextFile(`familyfin-backup-${toISODate(new Date())}.json`, json, 'application/json');
     } catch {
       return ask('Could not share the file');
     }
@@ -39,30 +35,21 @@ export default function Backup() {
       return ask('Could not open the file');
     }
     if (!text) return;
-    let backup: AppData & { savedAt?: string; photos?: Record<string, string> };
-    try {
-      backup = JSON.parse(text);
-    } catch {
-      return ask('Not a FamilyFin backup', 'Choose the .json file made with “Share backup file”.');
-    }
-    if (!Array.isArray(backup?.accounts) || !Array.isArray(backup?.transactions)) return ask('Not a FamilyFin backup', 'Choose the .json file made with “Share backup file”.');
-    ask('Restore this backup?', `${backup.transactions.length} transactions${backup.savedAt ? ` from ${backup.savedAt.slice(0, 10)}` : ''}. Everything on this phone will be replaced.`, [
-      { text: 'Cancel', style: 'cancel' },
-      {
-        text: 'Restore',
-        style: 'destructive',
-        onPress: async () => {
-          const { photos, ...rest } = backup;
-          const found = await savePhotosFromFile(photos);
-          replaceAll(relinkPhotos({ ...rest, google: data.google }, found));
-          router.replace('/');
-        },
-      },
-    ]);
+    const backup = parseBackup(text);
+    if (!backup) return ask('Not a FamilyFin backup', 'Choose the .json file made with “Share backup file”.');
+    askRestore(backup);
   };
 
   return (
     <Screen>
+      {icloudSupported ? (
+        <>
+          <SectionTitle title="iCloud" />
+          <Card>
+            <ICloudBackupPanel />
+          </Card>
+        </>
+      ) : null}
       <SectionTitle title="Google Drive" />
       <Card>
         <GoogleBackupPanel />
@@ -80,7 +67,7 @@ export default function Backup() {
       <SectionTitle title="Your data" />
       <Card>
         <Text style={styles.itemSub}>
-          {data.transactions.length} transactions · {data.accounts.length} accounts. Stored on this phone{data.google?.lastBackup ? ' and in your Google Drive backup' : ''}.
+          {data.transactions.length} transactions · {data.accounts.length} accounts. Stored on this phone{data.google?.lastBackup ? ' and in your Google Drive backup' : ''}{data.settings.lastICloudBackup ? ' and in iCloud' : ''}.
         </Text>
       </Card>
     </Screen>

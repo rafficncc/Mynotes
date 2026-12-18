@@ -6,6 +6,7 @@ import { Text, View } from 'react-native';
 import { ask } from '../components/Dialog';
 import { GradientBg } from '../components/GradientBg';
 import { toast } from '../components/Toast';
+import { runICloudBackup } from '../services/icloud';
 import { Button, Card, Chip, ChipRow, Row, Screen, SectionTitle, styles } from '../components/ui';
 import { canPayFrom } from '../logic/balances';
 import { CATEGORY_COLORS } from '../components/NewBudgetCategory';
@@ -147,6 +148,7 @@ function Import() {
       catIds[k] = addCategory({ name: c.name, icon: iconFor(c.name), color: CATEGORY_COLORS[i++ % CATEGORY_COLORS.length], kind: c.income ? 'income' : 'want' });
     }
     addTransactions(result.txns.map((t) => ({ ...t, accountId: real(t.accountId)!, toAccountId: real(t.toAccountId), categoryId: (t.categoryId && catIds[t.categoryId]) || t.categoryId })));
+    runICloudBackup(true);
     toast(`Imported ${result.txns.length} transaction${result.txns.length === 1 ? '' : 's'}`);
     if (!cards.length) return router.back();
     // New cards need their statement and due day before bills can be worked out

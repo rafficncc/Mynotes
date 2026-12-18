@@ -8,6 +8,7 @@ import { readStatement, statementItems, type Statement, type StatementItem } fro
 import type { PdfRead } from '../services/pdfReader';
 import { fmtIn } from '../store/hooks';
 import { setStatementDraft } from '../store/statementDraft';
+import { runICloudBackup } from '../services/icloud';
 import { useStore } from '../store/useStore';
 import { colors } from '../theme';
 import { Pressable } from './Tap';
@@ -118,7 +119,10 @@ function Ready({ st, box, onAdded }: { st: Statement; box: object; onAdded: (ids
   const day = (d?: string) => (d ? formatShortDate(parseDate(d)) : '');
 
   if (!open.length) return <View style={box}><Text style={styles.itemSub}>Add a bank or card account first (More → Accounts), then attach the statement again.</Text></View>;
-  const add = (list: StatementItem[]) => onAdded(useStore.getState().addTransactions(list.map((i) => i.txn)), accountId);
+  const add = (list: StatementItem[]) => {
+    onAdded(useStore.getState().addTransactions(list.map((i) => i.txn)), accountId);
+    runICloudBackup(true);
+  };
   return (
     <View style={box}>
       <View>

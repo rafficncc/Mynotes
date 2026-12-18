@@ -518,6 +518,10 @@ export interface Settings {
   /** Older single top-up plan; moves onto the fund account (`topUp`) the first time it is used. */
   /** Premium: back up to Google Drive once a day automatically */
   autoBackup?: boolean;
+  /** iPhone, Premium: back up to iCloud automatically (daily, and after an import) */
+  icloudBackup?: boolean;
+  /** When FamilyFin last saved its iCloud backup (ISO time). */
+  lastICloudBackup?: string;
   /** When a backup file was last shared (ISO time); counts as a backup for the Home reminder. */
   lastFileBackup?: string;
   /** "Later" on the backup reminder (YYYY-MM-DD): quiet for 14 days. */

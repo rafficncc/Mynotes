@@ -10,6 +10,7 @@ import { SetupSteps } from '../components/SetupSteps';
 import { HomeCurrencyPicker } from '../components/CurrencyBits';
 import { Button, Card, Chip, ChipRow, Field, Icon, ProgressBar, Row, Screen, styles } from '../components/ui';
 import { GradientBg } from '../components/GradientBg';
+import { ICloudWelcomeBack } from '../components/ICloudBackup';
 import { CURRENCIES, currencyInfo } from '../logic/region';
 import { notificationsSupported, requestReminderPermission } from '../services/notifications';
 import { biometricsAvailable, setPin, unlockWithBiometrics } from '../services/appLock';
@@ -106,6 +107,7 @@ export default function Welcome() {
   return (
     <SafeAreaView style={{ flex: 1, backgroundColor: colors.bg }}>
       <Screen>
+        <ICloudWelcomeBack>
         {demoAsk ? (
           <>
             <Pressable onPress={() => setDemoAsk(false)} hitSlop={10} accessibilityRole="button" accessibilityLabel={t('Back')}>
@@ -188,7 +190,7 @@ export default function Welcome() {
 
             <Button title="Get started" icon="arrow-forward" onPress={next} />
             <Button title={t('Explore with demo data')} variant="secondary" icon="play-outline" onPress={() => setDemoAsk(true)} />
-            <Text style={[styles.hint, { textAlign: 'center' }]}>Used FamilyFin before? Finish setup, then restore your backup from Settings.</Text>
+            <Text style={[styles.hint, { textAlign: 'center' }]}>Used FamilyFin before? Finish setup, then restore your backup from More → Backup.</Text>
           </>
         ) : null}
 
@@ -249,6 +251,7 @@ export default function Welcome() {
             <Button title="Continue without Premium" variant="secondary" onPress={finish} />
           </>
         ) : null}
+        </ICloudWelcomeBack>
       </Screen>
     </SafeAreaView>
   );

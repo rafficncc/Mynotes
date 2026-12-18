@@ -75,7 +75,8 @@
       "expo-quick-actions",
       "expo-iap",
       "./plugins/optional-portrait",
-      "expo-mail-composer"
+      "expo-mail-composer",
+      "react-native-cloud-storage"
     ],
     "extra": {
       "google": {
