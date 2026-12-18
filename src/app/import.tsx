@@ -9,7 +9,7 @@ import { toast } from '../components/Toast';
 import { Button, Card, Chip, ChipRow, Row, Screen, SectionTitle, styles } from '../components/ui';
 import { canPayFrom } from '../logic/balances';
 import { CATEGORY_COLORS } from '../components/NewBudgetCategory';
-import { autoMatchAccounts, buildImport, catKey, similarAccounts, fileAccounts, findHeader, guessMapping, SKIP, type Field, type Mapping, type Sign } from '../logic/csvImport';
+import { autoMatchAccounts, buildImport, catKey, guessType, investKind, propertyKind, type NewType, similarAccounts, fileAccounts, findHeader, guessMapping, SKIP, type Field, type Mapping, type Sign } from '../logic/csvImport';
 import { readImportFile } from '../logic/xlsx';
 import { formatDate } from '../logic/dates';
 import { pickFileBytes } from '../services/files';
@@ -31,8 +31,8 @@ const FIELDS: [Field, string][] = [
   ['currency', 'Currency'],
 ];
 
-const NEW_LABEL: Record<string, string> = { credit_card: 'card', bank: 'bank account', cash: 'cash account' };
-const guessType = (name: string) => (/card|visa|master|amex|\bcc\b|credit/i.test(name) ? 'credit_card' : /cash|wallet/i.test(name) ? 'cash' : 'bank');
+const NEW_LABEL: Record<string, string> = { credit_card: 'card', bank: 'bank account', cash: 'cash account', gold: 'gold & jewellery', property: 'property', investment: 'investment', deposit: 'deposit' };
+const SAVINGS: NewType[] = ['gold', 'property', 'investment', 'deposit'];
 // Icon for a category created from the file, by its name
 const ICON_WORDS: [RegExp, string][] = [
   [/pet|dog|cat\b/, 'paw-outline'], [/gym|fitness|sport/, 'barbell-outline'], [/book|school|educat|tuition/, 'book-outline'],
@@ -129,7 +129,12 @@ function Import() {
     for (const v of new Set(Object.values(accountMap).filter(made))) {
       const [kind, type, ...rest] = v.split(':');
       const name = rest.join(':');
-      ids[v] = addAccount({ name, type: type as 'credit_card' | 'bank' | 'cash', openingBalance: 0, archived: kind === 'new' || undefined, currency: view === main ? undefined : view });
+      const t = type as NewType;
+      ids[v] = addAccount({
+        name, type: t, openingBalance: 0, archived: kind === 'new' || undefined, currency: view === main ? undefined : view,
+        property: t === 'property' && propertyKind(name) ? { kind: propertyKind(name) } : undefined,
+        investKind: t === 'investment' ? investKind(name) : undefined,
+      });
       if (kind === 'add' && type === 'credit_card') cards.push({ id: ids[v], name });
     }
     const real = (id?: string) => (id && ids[id]) || id;
@@ -215,7 +220,7 @@ function Import() {
                     icon="add"
                     onPress={() => setAcctPick({ ...acctPick, ...Object.fromEntries(missing.map((n) => [n.name, `add:${guessType(n.name)}:${n.name}`])) })}
                   />
-                  <Text style={styles.hint}>Or choose for each one below.</Text>
+                  <Text style={styles.hint}>Each gets the type we guessed from its name. Or choose for each one below.</Text>
                 </Card>
               ) : null}
               <Card style={{ gap: 8 }}>
@@ -246,33 +251,54 @@ function Import() {
                       </Row>
                       {missing.some((m) => m.name === name) && editingAcct !== name ? (
                         <ChipRow>
-                          <Chip label={`＋ New ${NEW_LABEL[type]} “${name}”`} selected={false} onPress={() => pick(`add:${type}:${name}`)} />
+                          <Chip label={`＋ New ${NEW_LABEL[type]}${type === 'property' && propertyKind(name) ? ` (${propertyKind(name)})` : ''} “${name}”`} selected={false} onPress={() => pick(`add:${type}:${name}`)} />
                           <Chip label={`Closed ${type === 'credit_card' ? 'card' : 'account'}`} selected={false} onPress={() => pick(closed)} />
                         </ChipRow>
                       ) : null}
                       {editingAcct === name ? (
-                        <ChipRow>
-                          {matchable.map((a) => (
-                            <Chip key={a.id} label={a.archived ? `${a.name} · closed` : a.name} selected={cur === a.id} onPress={() => pick(a.id)} />
+                        <View style={{ gap: 6 }}>
+                          {matchable.length ? (
+                            <ChipRow>
+                              {matchable.map((a) => (
+                                <Chip key={a.id} label={a.archived ? `${a.name} · closed` : a.name} selected={cur === a.id} onPress={() => pick(a.id)} />
+                              ))}
+                            </ChipRow>
+                          ) : null}
+                          {([['Everyday', ['credit_card', 'bank', 'cash']], ['Savings & investments', SAVINGS]] as [string, NewType[]][]).map(([title, types]) => (
+                            <View key={title} style={{ gap: 6 }}>
+                              <Text style={[styles.hint, { fontWeight: '700', color: colors.text }]}>{title}</Text>
+                              <ChipRow>
+                                {types.map((t) => (
+                                  <Chip key={t} label={`＋ New ${NEW_LABEL[t]}`} selected={cur === `add:${t}:${name}`} onPress={() => pick(`add:${t}:${name}`)} />
+                                ))}
+                              </ChipRow>
+                            </View>
                           ))}
-                          {(['credit_card', 'bank', 'cash'] as const).map((t) => (
-                            <Chip key={t} label={`＋ New ${NEW_LABEL[t]}`} selected={cur === `add:${t}:${name}`} onPress={() => pick(`add:${t}:${name}`)} />
-                          ))}
-                          <Chip label="Closed card" selected={cur === `new:credit_card:${name}`} onPress={() => pick(`new:credit_card:${name}`)} />
-                          <Chip label="Closed account" selected={cur === `new:bank:${name}`} onPress={() => pick(`new:bank:${name}`)} />
-                          <Chip label="Skip these rows" selected={cur === SKIP} onPress={() => pick(SKIP)} />
-                        </ChipRow>
+                          <Text style={[styles.hint, { fontWeight: '700', color: colors.text }]}>Other</Text>
+                          <ChipRow>
+                            <Chip label="Closed card" selected={cur === `new:credit_card:${name}`} onPress={() => pick(`new:credit_card:${name}`)} />
+                            <Chip label="Closed account" selected={cur === `new:bank:${name}`} onPress={() => pick(`new:bank:${name}`)} />
+                            <Chip label="Skip these rows" selected={cur === SKIP} onPress={() => pick(SKIP)} />
+                          </ChipRow>
+                        </View>
                       ) : null}
                     </View>
                   );
                 })}
                 <Text style={styles.hint}>“New” = an active account you’ll keep using. “Closed” = old history only, hidden from your daily lists.</Text>
               </Card>
-              {Object.values(accountMap).some((v) => v.startsWith('add:')) ? (
+              {Object.values(accountMap).some((v) => /^add:(credit_card|bank|cash):/.test(v)) ? (
                 <Card style={{ backgroundColor: colors.primarySoft }}>
                   <Text style={styles.insightText}>
                     💡 New accounts start at 0 and their balance comes from the imported history. If your old app didn’t start from 0, edit the account after import to set today’s balance.
                     {Object.values(accountMap).some((v) => v.startsWith('add:credit_card')) ? ' Cards need their statement and due day – you’ll be asked after import.' : ''}
+                  </Text>
+                </Card>
+              ) : null}
+              {Object.values(accountMap).some((v) => SAVINGS.some((t) => v.startsWith(`add:${t}:`))) ? (
+                <Card style={{ backgroundColor: colors.primarySoft }}>
+                  <Text style={styles.insightText}>
+                    💡 New gold, property and investment accounts start with what you paid in (money moved into them in your file). After import, open each one from your accounts (Home → <Text style={{ fontWeight: '800' }}>Tap for all accounts</Text>) to add today’s value, grams or the property papers.
                   </Text>
                 </Card>
               ) : null}

@@ -332,3 +332,16 @@ export function buildImport(
   out.categories = [...fileCats.values()].sort((a, b) => b.rows - a.rows);
   return out;
 }
+
+/** Account types the import can create for a name from the file. */
+export type NewType = 'credit_card' | 'bank' | 'cash' | 'gold' | 'property' | 'investment' | 'deposit';
+// Card first, so "Amex Gold" stays a card; gold before cash, so "Gold wallet" is gold.
+export const guessType = (name: string): NewType =>
+  /card|visa|master|amex|\bcc\b|credit/i.test(name) ? 'credit_card'
+  : /gold|jewel/i.test(name) ? 'gold'
+  : /apartment|\bflat\b|villa|\bland\b|\bplot\b|property|house|\bshop\b/i.test(name) ? 'property'
+  : /stock|share|fund|crypto|invest|portfolio|\betf\b|\bsip\b/i.test(name) ? 'investment'
+  : /\bfd\b|deposit/i.test(name) ? 'deposit'
+  : /cash|wallet/i.test(name) ? 'cash' : 'bank';
+export const propertyKind = (name: string) => (/\bland\b|\bplot\b/i.test(name) ? 'land' : /villa|house/i.test(name) ? 'house' : /\bshop\b/i.test(name) ? 'shop' : /apartment|\bflat\b/i.test(name) ? 'flat' : undefined);
+export const investKind = (name: string) => (/crypto/i.test(name) ? 'crypto' : /stock|share/i.test(name) ? 'stocks' : undefined);

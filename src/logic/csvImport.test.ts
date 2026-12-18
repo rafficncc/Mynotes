@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { strToU8, zipSync } from 'fflate';
-import { autoMatchAccounts, buildImport, catKey, similarAccounts, fileAccounts, findHeader, guessMapping, parseAmount, parseCsv, parseDateText, SKIP } from './csvImport';
+import { autoMatchAccounts, buildImport, catKey, guessType, propertyKind, similarAccounts, fileAccounts, findHeader, guessMapping, parseAmount, parseCsv, parseDateText, SKIP } from './csvImport';
 import { readImportFile } from './xlsx';
 import { DEFAULT_CATEGORIES } from './defaults';
 import type { Account, Transaction } from './types';
@@ -197,5 +197,13 @@ describe('Excel export from another money app', () => {
     const again = buildImport(rows.slice(1), m, { ...opts, existing: saved });
     expect(again.txns).toHaveLength(0);
     expect(again.duplicates).toBe(4);
+  });
+});
+
+describe('new account type from a name in the file', () => {
+  it('spots cards, gold, property, investments, deposits and cash', () => {
+    const names = ['Amex Gold', 'Gold wallet', 'Apartment Marina', 'Land purchase', 'Stocks portfolio', 'Emirates NBD FD', 'Cash wallet', 'Salary account'];
+    expect(names.map(guessType)).toEqual(['credit_card', 'gold', 'property', 'property', 'investment', 'deposit', 'cash', 'bank']);
+    expect(['Apartment Marina', 'Land purchase', 'Villa', 'Plot 12'].map(propertyKind)).toEqual(['flat', 'land', 'house', 'land']);
   });
 });
