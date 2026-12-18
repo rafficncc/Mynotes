@@ -203,3 +203,13 @@ export function spendByWeekday(txns: Transaction[]): number[] {
 
 /** Share of income kept each month, in % (0 when there was no income). */
 export const savingsRates = (months: MonthTotals[]) => months.map((m) => (m.income > 0 ? Math.round(((m.income - m.expense) / m.income) * 100) : 0));
+
+/** Keeps each colour as-is unless an earlier one already used it; repeats get the first unused spare. */
+export function distinctColors(cols: string[], spare: string[]): string[] {
+  const used = new Set<string>();
+  return cols.map((c) => {
+    const pick = used.has(c.toLowerCase()) ? (spare.find((s) => !used.has(s.toLowerCase()) && !cols.some((x) => x.toLowerCase() === s.toLowerCase())) ?? c) : c;
+    used.add(pick.toLowerCase());
+    return pick;
+  });
+}

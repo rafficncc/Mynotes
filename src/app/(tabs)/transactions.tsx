@@ -17,7 +17,7 @@ import { toast } from '../../components/Toast';
 import { DonutChart } from '../../components/charts';
 import { Button, Chip, DescribeBar, Icon, Row, styles } from '../../components/ui';
 import { ACCOUNT_TYPE_ICON } from '../../logic/balances';
-import { spendByCategory } from '../../logic/analytics';
+import { distinctColors, spendByCategory } from '../../logic/analytics';
 import { addDays, cycleBounds, cycleKeyOf, cycleLabel, diffDays, formatDate, shiftMonthKey, toISODate } from '../../logic/dates';
 import { FREE_HISTORY_CYCLES } from '../../logic/premium';
 import type { TxnType } from '../../logic/types';
@@ -35,7 +35,7 @@ const PERIODS: [Period, string][] = [
 
 // Bright accents that stand out on the gradient card (category colours are too dark there).
 const BRIGHT = ['#FFD978', '#7EE3B5', '#9CC3FF', '#FF9E8A', '#C9A7FF'];
-// Category colours on the white chart card (bright ones in dark mode).
+// Spare chart colours for when two top categories share a colour (bright ones in dark mode).
 const PALETTE = isDark ? BRIGHT : ['#0E4D64', '#C9A54C', '#C2414F', '#2F6FC4', '#0E8A7A'];
 
 export default function Transactions() {
@@ -121,8 +121,10 @@ export default function Transactions() {
   const interestOf = useMemo(() => new Map(data.transactions.filter((t) => t.interestOf).map((t) => [t.interestOf!, t.amount])), [data.transactions]);
   const pickSlice = (key: string, keys: string[]) => setPicked(active?.key === key ? null : { key, keys });
   // Same grouping as the donut: top 5 categories, the rest as "Others".
+  // Category's own colour (matches the rows below); a repeat gets a spare so slices stay apart.
+  const sliceColors = distinctColors(byCat.slice(0, 5).map((c) => c.color), PALETTE);
   const slices = [
-    ...byCat.slice(0, 5).map((c, i) => ({ ...c, color: PALETTE[i], keys: [c.key], icon: data.categories.find((x) => x.id === c.key)?.icon ?? 'pricetag' })),
+    ...byCat.slice(0, 5).map((c, i) => ({ ...c, color: sliceColors[i], keys: [c.key], icon: data.categories.find((x) => x.id === c.key)?.icon ?? 'pricetag' })),
     ...(byCat.length > 5 ? [{ key: '_rest', label: 'Others', color: '#B0BEC5', icon: 'ellipsis-horizontal', value: byCat.slice(5).reduce((s, c) => s + c.value, 0), keys: byCat.slice(5).map((c) => c.key) }] : []),
   ];
   const pickedLabel = active ? (active.key === '_rest' ? 'Others' : byCat.find((c) => c.key === active.key)?.label) : null;
@@ -512,7 +514,7 @@ export default function Transactions() {
                   <View style={{ flexDirection: 'row', alignItems: 'center', gap: 10 }}>
                     <View>
                       <DonutChart
-                        data={byCat.map((c, i) => ({ ...c, color: PALETTE[i] ?? '#B0BEC5' }))}
+                        data={byCat.map((c, i) => ({ ...c, color: sliceColors[i] ?? '#B0BEC5' }))}
                         centerLabel={active ? (pickedLabel ?? 'Spent') : 'Spent'}
                         centerValue={compact(active ? list.reduce((s, t) => s + t.amount, 0) : totalOut)}
                         format={money}
