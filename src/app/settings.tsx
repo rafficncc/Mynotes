@@ -130,10 +130,10 @@ export default function Settings() {
 
       <Row>
         <View style={{ flex: 1 }}>
-          <Text style={styles.itemTitle}>Show Nuts 🐿️</Text>
+          <Text style={styles.itemTitle}>Show Nutty 🐿️</Text>
           <Text style={styles.itemSub}>The squirrel by the “Add or describe” bar and in the chat.</Text>
         </View>
-        <Switch value={s.showNuts !== false} onValueChange={(v) => updateSettings({ showNuts: v })} trackColor={{ true: colors.primary }} accessibilityLabel="Show Nuts the squirrel" />
+        <Switch value={s.showNuts !== false} onValueChange={(v) => updateSettings({ showNuts: v })} trackColor={{ true: colors.primary }} accessibilityLabel="Show Nutty the squirrel" />
       </Row>
 
       <SectionTitle title={t('Spending cycle')} />

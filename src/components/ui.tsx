@@ -283,7 +283,7 @@ export function DescribeBar({ onPlus, plusOpen }: { onPlus: () => void; plusOpen
         </Text>
       </Pressable>
       {showNuts ? (
-        <Pressable onPress={() => router.push('/voice')} accessibilityRole="button" accessibilityLabel="Nuts the squirrel: tell me what you spent">
+        <Pressable onPress={() => router.push('/voice')} accessibilityRole="button" accessibilityLabel="Nutty the squirrel: tell me what you spent">
           <Nuts height={36} />
         </Pressable>
       ) : null}
