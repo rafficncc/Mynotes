@@ -11,7 +11,7 @@ import { ask } from '../components/Dialog';
 import { Button, Card, Chip, ChipRow, Row, Screen, Stat, styles } from '../components/ui';
 import { currentCycleKey, cycleBounds, formatDate, monthLabel, shiftMonthKey, toISODate } from '../logic/dates';
 import { compareRanges, inRange, monthRange, netWorthHistory, rangeReport, reportHtml } from '../logic/reports';
-import { monthlyTotals, savingsRates, spendByMember, spendByMerchant, spendByPaymentMode } from '../logic/analytics';
+import { monthlyTotals, savingsRates, spendByMember, spendByMerchant, spendByPaymentMode, spreadTxns } from '../logic/analytics';
 import { shareMonthlyReport } from '../services/monthlyPdf';
 import { useAppData, useMoney } from '../store/hooks';
 import { colors } from '../theme';
@@ -45,8 +45,10 @@ function Reports() {
     return [from, to, 'Custom range'];
   }, [preset, from, to, sd]); // eslint-disable-line react-hooks/exhaustive-deps
 
-  const report = useMemo(() => rangeReport(data.transactions, data.categories, range[0], range[1]), [data, range]);
-  const compare = useMemo(() => compareRanges(data.transactions, data.categories, monthRange(monthA), monthRange(monthB)), [data, monthA, monthB]);
+  // Spread expenses (fees, rent) count a part each month; net worth and the PDF list use real entries.
+  const spread = useMemo(() => spreadTxns(data.transactions), [data.transactions]);
+  const report = useMemo(() => rangeReport(spread, data.categories, range[0], range[1]), [spread, data.categories, range]);
+  const compare = useMemo(() => compareRanges(spread, data.categories, monthRange(monthA), monthRange(monthB)), [spread, data.categories, monthA, monthB]);
   const history = useMemo(() => netWorthHistory(data.accounts, data.transactions, on, 12), [data]); // eslint-disable-line react-hooks/exhaustive-deps
   const months = Array.from({ length: 12 }, (_, i) => shiftMonthKey(nowKey, -i));
   const totalA = compare.reduce((s, r) => s + r.a, 0);
@@ -68,7 +70,7 @@ function Reports() {
 
   const w = Math.min(width, 720) - 64;
   const inR = inRange(data.transactions, range[0], range[1]);
-  const trend = monthlyTotals(data.transactions, currentCycleKey(on, sd), 12, sd);
+  const trend = monthlyTotals(spread, currentCycleKey(on, sd), 12, sd);
   const rates = savingsRates(trend);
   const top = compare.slice(0, 6);
   const maxChange = Math.max(1, ...compare.slice(0, 8).map((r) => Math.abs(r.change)));

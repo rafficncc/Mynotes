@@ -5,7 +5,7 @@ import { useRef, useState, type ComponentRef } from 'react';
 import { Platform, Share, Text, useWindowDimensions, View } from 'react-native';
 import { BarChart, DonutChart, HBars } from '../components/charts';
 import { GradientBg, HERO } from '../components/GradientBg';
-import { expenses, monthlyTotals, spendByCategory, spendByMember, spendByMerchant } from '../logic/analytics';
+import { expenses, monthlyTotals, spendByCategory, spendByMember, spendByMerchant, spreadTxns } from '../logic/analytics';
 import { computeBalances, computeNetWorth } from '../logic/balances';
 import { captureRef } from 'react-native-view-shot';
 import { ask } from '../components/Dialog';
@@ -21,14 +21,16 @@ function Year() {
   const { money, compact } = useMoney();
   const now = new Date();
   const [year, setYear] = useState(now.getMonth() < 2 ? now.getFullYear() - 1 : now.getFullYear());
-  const r = yearReview(data, year, now);
+  // Spread expenses (fees, rent) count a part each month; net worth uses real entries.
+  const spread = spreadTxns(data.transactions);
+  const r = yearReview({ ...data, transactions: spread }, year, now);
   const meter = savingsThisYear(data, year < now.getFullYear() ? new Date(year, 11, 31) : now);
   const card = useRef<ComponentRef<typeof View>>(null);
 
   const { width } = useWindowDimensions();
   const w = Math.min(width, 720) - 64;
-  const list = data.transactions.filter((t) => t.date.startsWith(String(year)));
-  const months = monthlyTotals(data.transactions, `${year}-12`, 12, 1);
+  const list = spread.filter((t) => t.date.startsWith(String(year)));
+  const months = monthlyTotals(spread, `${year}-12`, 12, 1);
   const best = [...months].filter((m) => m.income > 0).sort((x, y) => y.income - y.expense - (x.income - x.expense))[0];
   const end = year < now.getFullYear() ? `${year}-12-31` : toISODate(now);
   const nwAt = (date: string) => computeNetWorth(data.accounts, computeBalances(data.accounts, data.transactions.filter((t) => t.date <= date))).net;

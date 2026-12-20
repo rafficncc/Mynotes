@@ -1,4 +1,4 @@
-import { cycleKeyOf, cycleProgress, parseDate, shiftMonthKey } from './dates';
+import { cycleKeyOf, cycleProgress, parseDate, shiftMonthKey, toISODate } from './dates';
 import type { Account, AccountType, Category, Transaction } from './types';
 
 export const expenses = (txns: Transaction[]) => txns.filter((t) => t.type === 'expense');
@@ -211,5 +211,22 @@ export function distinctColors(cols: string[], spare: string[]): string[] {
     const pick = used.has(c.toLowerCase()) ? (spare.find((s) => !used.has(s.toLowerCase()) && !cols.some((x) => x.toLowerCase() === s.toLowerCase())) ?? c) : c;
     used.add(pick.toLowerCase());
     return pick;
+  });
+}
+
+/** Expenses with `spreadMonths` become equal monthly parts on the same day of each month (for Insights, budgets, reports); everything else is unchanged. */
+export function spreadTxns<T extends Transaction>(txns: T[]): T[] {
+  return txns.flatMap((t) => {
+    const n = t.type === 'expense' && t.spreadMonths && t.spreadMonths > 1 ? Math.min(Math.round(t.spreadMonths), 24) : 1;
+    if (n === 1) return [t];
+    const cents = Math.round(t.amount * 100);
+    const part = Math.floor(cents / n);
+    const [y, m, d] = t.date.split('-').map(Number);
+    return Array.from({ length: n }, (_, i) => {
+      const last = new Date(y, m + i, 0).getDate();
+      const date = toISODate(new Date(y, m - 1 + i, Math.min(d, last)));
+      // The first part takes the leftover cents so the parts add up exactly.
+      return { ...t, id: i ? `${t.id}~${i}` : t.id, date, amount: (part + (i ? 0 : cents - part * n)) / 100 };
+    });
   });
 }

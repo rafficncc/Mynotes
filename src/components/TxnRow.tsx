@@ -53,6 +53,7 @@ export function TxnRow({ t, accounts, categories, members, money, detailed, hide
     ...(big ? [['Big spend', colors.danger] as [string, string]] : []),
     ...(t.photoUri ? [['📷 Bill', colors.info] as [string, string]] : []),
     ...(t.emiPlanId ? [['💳 EMI', colors.accent] as [string, string]] : []),
+    ...(t.type === 'expense' && (t.spreadMonths ?? 1) > 1 ? [[`↔ Spread · ${t.spreadMonths} months · ${money(Math.round((t.amount / t.spreadMonths!) * 100) / 100)}/mo`, colors.primary] as [string, string]] : []),
     ...(t.fx ? [[`🌍 ${t.fx.currency}`, colors.info] as [string, string]] : []),
     ...(t.toAmount !== undefined ? [[crossIn ? `🌍 from ${t.amount.toLocaleString()} ${curOf(acc(t.accountId), settings)}` : `🌍 arrived ${t.toAmount.toLocaleString()} ${curOf(acc(t.toAccountId), settings)}`, colors.info] as [string, string]] : []),
     ...(t.warrantyUntil ? [['🛡 Warranty', colors.success] as [string, string]] : []),

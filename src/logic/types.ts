@@ -166,6 +166,8 @@ export interface Transaction {
   quantity?: number;
   /** Set when this purchase was converted to an EMI plan (credit card EMI). */
   emiPlanId?: string;
+  /** Expense paid once for several months (school fees, rent): Insights, budgets and reports count it in equal parts from its month. */
+  spreadMonths?: number;
   /** Lend / borrow / split: the other person (transfers to or from the "People" account). */
   person?: string;
   /** Photo of the bill, saved in the app's private folder. */

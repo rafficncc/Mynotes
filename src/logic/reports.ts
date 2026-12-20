@@ -121,7 +121,7 @@ export function yearReview(data: AppData, year: number, on: Date = new Date()): 
     biggest: [...spentList].sort((a, b) => b.amount - a.amount)[0],
     cheapestMonth: cheapest ? { key: cheapest[0], total: cheapest[1] } : undefined,
     noSpendDays: days,
-    transactions: list.length,
+    transactions: list.filter((t) => !t.id.includes('~')).length, // spread parts (id~n) aren't extra entries
     billsScanned: list.filter((t) => t.note?.startsWith('Scanned bill')).length,
   };
 }

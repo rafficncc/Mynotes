@@ -25,6 +25,7 @@ import {
   spendByCategory,
   spendByWeekday,
   sum,
+  spreadTxns,
 } from '../../logic/analytics';
 import { addDays, currentCycleKey, cycleBounds, diffDays, formatDate, formatShortDate, monthLabel, parseDate, shiftMonthKey, toISODate } from '../../logic/dates';
 import { inRange } from '../../logic/reports';
@@ -65,7 +66,9 @@ export default function Insights() {
   const v = useMemo(() => {
     const n = range === '3m' ? 3 : range === '6m' ? 6 : range === '12m' ? 12 : 1;
     const keys = range === 'last' ? [shiftMonthKey(key, -1)] : Array.from({ length: n }, (_, i) => shiftMonthKey(key, -i));
-    const txns = range === 'custom' ? inRange(data.transactions, from <= to ? from : to, from <= to ? to : from) : keys.flatMap((k) => inMonth(data.transactions, k, startDay));
+    // School fees, rent etc. paid for several months count a part in each month here.
+    const all = spreadTxns(data.transactions);
+    const txns = range === 'custom' ? inRange(all, from <= to ? from : to, from <= to ? to : from) : keys.flatMap((k) => inMonth(all, k, startDay));
     // Period shown in the picker: first day of the oldest cycle to the last day of the newest
     const span = range === 'custom' ? [from <= to ? from : to, from <= to ? to : from] : [toISODate(cycleBounds(keys[keys.length - 1], startDay).start), toISODate(cycleBounds(keys[0], startDay).end)];
     // Everything below follows the chosen period, compared with the period of the same length just before it.
@@ -76,14 +79,14 @@ export default function Insights() {
         ? { start: addDays(start, -len), end: addDays(start, -1) }
         : { start: cycleBounds(shiftMonthKey(keys[keys.length - 1], -keys.length), startDay).start, end: addDays(start, -1) };
     const prevLen = diffDays(prevB.end, prevB.start) + 1;
-    const prev = inRange(data.transactions, toISODate(prevB.start), toISODate(prevB.end));
+    const prev = inRange(all, toISODate(prevB.start), toISODate(prevB.end));
     const elapsed = Math.max(1, Math.min(diffDays(on, start) + 1, len));
     const pace = { current: cumulativeDaily(txns, start, elapsed), previous: cumulativeDaily(prev, prevB.start, prevLen) };
     // Cycles the period covers, for the income vs spending bars and the savings rate
     const lastKey = range === 'custom' ? currentCycleKey(parseDate(span[1]), startDay) : keys[0];
     let count = keys.length;
     if (range === 'custom') for (count = 1; count < 24 && shiftMonthKey(lastKey, -(count - 1)) > currentCycleKey(start, startDay); ) count++;
-    const months = monthlyTotals(data.transactions, lastKey, count, startDay);
+    const months = monthlyTotals(all, lastKey, count, startDay);
     // Budget-exceeded alerts live on the Budgets screen; Insights keeps saving ideas only.
     const insights = generateInsights(data, on).filter((i) => !i.id.startsWith('budget-over-'));
     return {

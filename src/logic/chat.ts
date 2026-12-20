@@ -34,7 +34,7 @@ function nameAfter(rest: string): string {
 const titleCase = (x: string) => x.replace(/\b\p{L}/gu, (c) => c.toUpperCase());
 
 export type ChatEntry =
-  | { kind: 'txn'; type: TxnType; amount: number; accountId: string; accountSaid?: boolean; newCategory?: NewName; newAccount?: NewName; categoryId?: string; merchant?: string }
+  | { kind: 'txn'; type: TxnType; amount: number; accountId: string; accountSaid?: boolean; newCategory?: NewName; newAccount?: NewName; categoryId?: string; merchant?: string; spreadMonths?: number }
   | { kind: 'split'; total: number; people: string[]; accountId: string; accountSaid?: boolean; newAccount?: NewName; categoryId?: string; merchant: string }
   | { kind: 'lend'; dir: 'lent' | 'borrowed' | 'paidMe' | 'iPaid'; person: string; amount: number; accountId: string; accountSaid?: boolean }
   | { kind: 'remit'; amount: number; accountId: string; accountSaid?: boolean; newAccount?: NewName }
@@ -107,6 +107,12 @@ function namedAccount(text: string, accounts: Account[]): Account | undefined {
  * names an account or a currency word for the other currency ("500 rupees groceries").
  */
 export function readEntry(said: string, data: AppData, view: string): ChatEntry {
+  // "School fees 3000 for 3 months": paid once, counted a part each month in Insights.
+  const sp = said.match(/\s*\b(?:spread\s+)?(?:for|over)\s+(\d{1,2})\s+months?\b/i);
+  if (sp && +sp[1] >= 2 && +sp[1] <= 12) {
+    const e = readEntry(said.replace(sp[0], ' ').trim(), data, view);
+    return e.kind === 'txn' && e.type === 'expense' ? { ...e, spreadMonths: +sp[1] } : e;
+  }
   const s = data.settings;
   // "…in category Beauty" names the category; those words aren't the shop name.
   // "Add haircut 250": the verb asks to save it; it isn't part of the shop name.
@@ -241,7 +247,7 @@ export function entryTxns(e: ChatEntry, date: string, memberId?: string): NewTxn
   const who = { memberId: memberId || undefined };
   switch (e.kind) {
     case 'txn':
-      return [{ type: e.type, amount: e.amount, date, accountId: e.accountId, categoryId: e.categoryId, merchant: e.merchant, ...who }];
+      return [{ type: e.type, amount: e.amount, date, accountId: e.accountId, categoryId: e.categoryId, merchant: e.merchant, spreadMonths: e.spreadMonths, ...who }];
     case 'move':
       return [{ type: 'transfer', amount: e.amount, date, accountId: e.accountId, toAccountId: e.toAccountId, ...who }];
     case 'remit':
@@ -260,7 +266,7 @@ export function entryTxns(e: ChatEntry, date: string, memberId?: string): NewTxn
 }
 
 // Words in category names too general to pick one ("Money sent home", "Personal care").
-const VAGUE = new Set(['other', 'money', 'sent', 'home', 'delivery', 'care', 'personal', 'rewards', 'income', 'business']);
+const VAGUE = new Set(['other', 'fees', 'money', 'sent', 'home', 'delivery', 'care', 'personal', 'rewards', 'income', 'business']);
 
 /** A category the words name ("Education 1200" → Education & Fees, "Camping 250" → a custom Camping). */
 export function categoryNamed(words: string, categories: Category[], income: boolean): string | undefined {

@@ -541,7 +541,7 @@ function Assist({ text, onFill }: { text: string; onFill: (x: string) => void })
     if (e.kind === 'txn') {
       const cat = all.categories.find((c) => c.id === e.categoryId);
       const shop = e.merchant && !normalize(cat?.name ?? '').includes(normalize(e.merchant)) ? ` · ${e.merchant}` : '';
-      card = { good: true, icon: cat?.icon ?? 'pricetag-outline', tint: cat?.color ?? colors.primary, title: `${cat?.name ?? 'Other'}${shop}`, amount: `${e.type === 'income' ? '+' : '−'}${fmt(e.amount, e.accountId)}`, sub: `${accName(e.accountId)} · ${when}` };
+      card = { good: true, icon: cat?.icon ?? 'pricetag-outline', tint: cat?.color ?? colors.primary, title: `${cat?.name ?? 'Other'}${shop}`, amount: `${e.type === 'income' ? '+' : '−'}${fmt(e.amount, e.accountId)}`, sub: `${accName(e.accountId)} · ${when}${e.spreadMonths ? ` · spread over ${e.spreadMonths} months` : ''}` };
     } else if (e.kind === 'remit') card = { good: true, icon: 'home-outline', tint: colors.primary, title: 'Money sent home', amount: fmt(e.amount, e.accountId), sub: `${accName(e.accountId)} · ${when}` };
     else if (e.kind === 'split') card = { good: true, icon: 'people-outline', tint: colors.primary, title: `Split with ${e.people.join(', ')}`, amount: fmt(e.total, e.accountId), sub: `${accName(e.accountId)} · ${when}` };
     else if (e.kind === 'lend') card = { good: true, icon: 'people-outline', tint: colors.primary, title: entryTxns(e, preview.date)[0]?.note ?? e.person, amount: fmt(e.amount, e.accountId), sub: `${accName(e.accountId)} · ${when}` };

@@ -23,7 +23,7 @@ import { emiAmount } from '../logic/emi';
 import { ACCOUNT_TYPE_ICON, canPayFrom, dipsIntoKept, ledgerAccountId, shortfall } from '../logic/balances';
 import { emiInterest, sipLastAfterPayment } from '../logic/payments';
 import { cardCycleInfo, recommendCards } from '../logic/creditCard';
-import { addDays, formatDate, formatShortDate, parseDate, toISODate } from '../logic/dates';
+import { addDays, formatDate, formatShortDate, monthLabel, parseDate, shiftMonthKey, toISODate } from '../logic/dates';
 import { autoCategory, categoryImpact, loggingStreak, shopHistory, suggestShops, topCategories, type ShopHint } from '../logic/autofill';
 import { inMonth } from '../logic/analytics';
 import { matchAccount } from '../logic/receipt';
@@ -109,6 +109,8 @@ export default function AddTransaction() {
   const [merchant, setMerchant] = useState(existing?.merchant ?? bill?.name ?? (emi && !emiIsTransfer ? `${emi.name} EMI` : params.merchant ?? receipt?.merchant ?? ''));
   const [memberId, setMemberId] = useState(existing ? existing.memberId ?? '' : store.settings.currentMemberId ?? '');
   const [emiOn, setEmiOn] = useState(!!existingEmi);
+  // Paid once for several months (school fees, rent): Insights and budgets count a part each month.
+  const [spread, setSpread] = useState(existing?.spreadMonths ?? 1);
   const [emiMonths, setEmiMonths] = useState(existingEmi ? existingEmi.totalMonths : 6);
   const [emiRate, setEmiRate] = useState(existingEmi?.interestRate ? String(existingEmi.interestRate) : '0');
   const [date, setDate] = useState(existing?.date ?? receipt?.date ?? toISODate(new Date()));
@@ -279,6 +281,7 @@ export default function AddTransaction() {
       odometer: existing?.odometer,
       litres: existing?.litres,
       date,
+      spreadMonths: type === 'expense' && !emiOn && spread > 1 ? spread : undefined,
       accountId,
       toAccountId: type === 'transfer' ? toAccountId : undefined,
       toAmount: type === 'transfer' && toCur !== cur ? arrivedAmt : undefined,
@@ -673,6 +676,24 @@ export default function AddTransaction() {
             quick={false}
             trigger={(open) => <FormRow label="When" value={date === toISODate(new Date()) ? `Today · ${formatDate(date)}` : formatDate(date)} icon="calendar-outline" color="#B8912F" onPress={open} />}
           />
+          {type === 'expense' && !emiOn ? (
+            <View style={{ gap: 8, paddingTop: 4, paddingHorizontal: 14, paddingBottom: 12 }}>
+              <Text style={styles.label}>Spread over</Text>
+              <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 8 }}>
+                {[1, 2, 3, 6, 12].map((n) => (
+                  <Chip key={n} label={n === 1 ? '1 month' : `${n} months`} selected={spread === n} onPress={() => setSpread(n)} />
+                ))}
+              </View>
+              {spread > 1 && amt > 0 ? (
+                <View style={{ backgroundColor: colors.primarySoft, borderRadius: 12, padding: 10, gap: 4 }}>
+                  <Text style={{ color: colors.text, fontSize: 13 }}>
+                    Paid once, counted as <Text style={{ fontWeight: '800', color: colors.primary }}>{money(Math.round(((splitWith.length ? myShare : amt) / spread) * 100) / 100)} a month</Text> in Insights, budgets and reports ({monthLabel(date.slice(0, 7))} – {monthLabel(shiftMonthKey(date.slice(0, 7), spread - 1))}).
+                  </Text>
+                  <Text style={{ color: colors.muted, fontSize: 12 }}>Your account balance still drops by {money(splitWith.length ? myShare : amt)} on {formatShortDate(parseDate(date))}.</Text>
+                </View>
+              ) : null}
+            </View>
+          ) : null}
         </View>
         </Rise>
 

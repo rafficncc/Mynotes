@@ -21,6 +21,13 @@ describe('readEntry', () => {
     expect(read('Groceries 85')).toMatchObject({ kind: 'txn', amount: 85, accountId: 'nbd' });
   });
 
+  it('spreads "school fees 3000 for 3 months" over three months', () => {
+    const e = read('School fees 3000 for 3 months');
+    expect(e).toMatchObject({ kind: 'txn', amount: 3000, categoryId: 'education', spreadMonths: 3 });
+    expect(entryTxns(e, '2027-01-05')[0]).toMatchObject({ amount: 3000, spreadMonths: 3 });
+    expect(read('House rent 7000 over 2 months')).toMatchObject({ amount: 7000, categoryId: 'rent', spreadMonths: 2 });
+  });
+
   it('picks the other currency from a currency word or an account name', () => {
     expect(read('500 rupees groceries')).toMatchObject({ kind: 'txn', amount: 500, accountId: 'sbi' });
     expect(read('Electricity 1800 from SBI')).toMatchObject({ kind: 'txn', amount: 1800, accountId: 'sbi' });
