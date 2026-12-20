@@ -1,4 +1,4 @@
-import { expenses, inMonth, incomes, sum } from './analytics';
+import { expenses, inMonth, incomes, spreadTxns, sum } from './analytics';
 import { computeBalances, emergencyFund } from './balances';
 import { currentCycleKey, shiftMonthKey } from './dates';
 import type { AppData } from './types';
@@ -14,7 +14,8 @@ export interface SafetyNet {
 export function safetyNet(data: AppData, on: Date = new Date()): SafetyNet {
   const sd = data.settings.cycleStartDay ?? 1;
   const thisKey = currentCycleKey(on, sd);
-  const months = [1, 2, 3].map((i) => inMonth(data.transactions, shiftMonthKey(thisKey, -i), sd));
+  const spread = spreadTxns(data.transactions); // fees, rent etc. count a part each month
+  const months = [1, 2, 3].map((i) => inMonth(spread, shiftMonthKey(thisKey, -i), sd));
   const income = months.reduce((s, m) => s + sum(incomes(m)), 0) / 3;
   const spend = months.reduce((s, m) => s + sum(expenses(m).filter((t) => data.categories.find((c) => c.id === t.categoryId)?.kind !== 'saving')), 0) / 3;
   const fund = emergencyFund(data.accounts, computeBalances(data.accounts, data.transactions));

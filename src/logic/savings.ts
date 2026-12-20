@@ -1,4 +1,4 @@
-import { expenses, inMonth } from './analytics';
+import { expenses, inMonth, spreadTxns } from './analytics';
 import { interestFreeDays } from './creditCard';
 import { currentCycleKey, cycleBounds, parseDate, shiftMonthKey, toISODate } from './dates';
 import { estimatedRewards } from './trackers';
@@ -44,9 +44,10 @@ export function savingsThisYear(data: AppData, on: Date): SavingsMeter {
   const firstEntry = data.transactions.reduce((m, t) => (t.date < m ? t.date : m), today);
   const budgeted = new Set(data.budgets.map((b) => b.categoryId));
   const limit = data.budgets.reduce((s, b) => s + b.monthlyLimit, 0);
+  const spread = spreadTxns(data.transactions); // fees, rent etc. count a part each month
   for (let key = shiftMonthKey(currentCycleKey(on, start), -1); cycleBounds(key, start).start.getFullYear() === on.getFullYear(); key = shiftMonthKey(key, -1)) {
     if (toISODate(cycleBounds(key, start).end) < firstEntry) break;
-    const cycle = expenses(inMonth(data.transactions, key, start));
+    const cycle = expenses(inMonth(spread, key, start));
     if (cycle.length < MIN_TRACKED) continue; // a barely-used month would look like a huge saving
     const spent = cycle.filter((t) => budgeted.has(t.categoryId ?? '')).reduce((s, t) => s + t.amount, 0);
     underBudget += Math.max(0, limit - spent);

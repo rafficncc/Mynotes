@@ -1,4 +1,4 @@
-import { monthlyTotals } from './analytics';
+import { monthlyTotals, spreadTxns } from './analytics';
 import { loggingStreak } from './autofill';
 import { currentCycleKey, cycleBounds, diffDays, parseDate, shiftMonthKey, toISODate } from './dates';
 import type { AppData } from './types';
@@ -43,7 +43,7 @@ export function upgradeNudge(data: AppData, on: Date, saved: number, money: (n: 
   if (loggingStreak(data.transactions, today) >= 30) {
     candidates.push({ id: 'streak30', emoji: '🎉', title: '30 days in a row!', text: 'You’ve logged every day for a month. That’s a real habit. Unlock everything FamilyFin can do with Premium.', cta: 'Try free' });
   }
-  const [before, last] = monthlyTotals(data.transactions, shiftMonthKey(key, -1), 2, sd);
+  const [before, last] = monthlyTotals(spreadTxns(data.transactions), shiftMonthKey(key, -1), 2, sd);
   if (before.expense > 0 && last.expense > 0 && last.expense < before.expense) {
     candidates.push({ id: `good-${last.key}`, emoji: '👏', title: `You spent ${money(before.expense - last.expense)} less last month`, text: 'See exactly where with 6- and 12-month Insights and full Reports in Premium.', cta: 'See Premium' });
   }

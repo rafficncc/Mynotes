@@ -1,4 +1,4 @@
-import { expenses, inMonth, incomes, spendByCategory, spendByMerchant, sum } from './analytics';
+import { expenses, inMonth, incomes, spendByCategory, spendByMerchant, spreadTxns, sum } from './analytics';
 import { computeBalances, computeNetWorth } from './balances';
 import { moneyOnHold } from './hold';
 import { addDays, currentCycleKey, shiftMonthKey, toISODate } from './dates';
@@ -33,7 +33,8 @@ export interface Affordability {
 export function affordability(data: AppData, price: number, on: Date = new Date()): Affordability {
   const sd = data.settings.cycleStartDay ?? 1;
   const key = currentCycleKey(on, sd);
-  const months = [1, 2, 3].map((i) => inMonth(data.transactions, shiftMonthKey(key, -i), sd));
+  const spread = spreadTxns(data.transactions); // fees, rent etc. count a part each month
+  const months = [1, 2, 3].map((i) => inMonth(spread, shiftMonthKey(key, -i), sd));
   const spend = months.reduce((s, m) => s + sum(expenses(m)), 0) / 3;
   const income = months.reduce((s, m) => s + sum(incomes(m)), 0) / 3;
   const liquid = computeNetWorth(data.accounts, computeBalances(data.accounts, data.transactions)).liquid;

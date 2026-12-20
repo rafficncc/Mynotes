@@ -5,6 +5,7 @@ import {
   needsWantsSavings,
   projectMonthSpend,
   spendByCategory,
+  spreadTxns,
   sum,
   weekdayVsWeekend,
 } from './analytics';
@@ -32,8 +33,10 @@ export function generateInsights(data: AppData, on: Date = new Date()): Insight[
   const progress = cycleProgress(on, sd);
   const thisKey = currentCycleKey(on, sd);
   const lastKey = shiftMonthKey(thisKey, -1);
-  const thisMonth = inMonth(txns, thisKey, sd);
-  const lastMonth = inMonth(txns, lastKey, sd);
+  // Monthly comparisons count spread payments (fees, rent) a part each month; balances and cards use real entries.
+  const spread = spreadTxns(txns);
+  const thisMonth = inMonth(spread, thisKey, sd);
+  const lastMonth = inMonth(spread, lastKey, sd);
   const catName = (id?: string) => categories.find((c) => c.id === id)?.name ?? 'Other';
   const balances = computeBalances(accounts, txns);
 
@@ -248,7 +251,7 @@ export function generateInsights(data: AppData, on: Date = new Date()): Insight[
   }
 
   // 11. Emergency fund
-  const avgMonthly = average([1, 2, 3].map((i) => sum(expenses(inMonth(txns, shiftMonthKey(thisKey, -i), sd)))).filter((x) => x > 0));
+  const avgMonthly = average([1, 2, 3].map((i) => sum(expenses(inMonth(spread, shiftMonthKey(thisKey, -i), sd)))).filter((x) => x > 0));
   const fund = emergencyFund(accounts, balances);
   if (avgMonthly > 0 && fund < avgMonthly * 3) {
     out.push({
@@ -332,7 +335,8 @@ export interface HealthScore {
 export function healthScore(data: AppData, on: Date = new Date()): HealthScore {
   const sd = data.settings.cycleStartDay ?? 1;
   const thisKey = currentCycleKey(on, sd);
-  const months = [1, 2, 3].map((i) => inMonth(data.transactions, shiftMonthKey(thisKey, -i), sd));
+  const spread = spreadTxns(data.transactions); // fees, rent etc. count a part each month
+  const months = [1, 2, 3].map((i) => inMonth(spread, shiftMonthKey(thisKey, -i), sd));
   const income = months.reduce((s, m) => s + sum(incomes(m)), 0);
   const spent = months.reduce((s, m) => s + sum(expenses(m).filter((t) => {
     const kind = data.categories.find((c) => c.id === t.categoryId)?.kind;
@@ -345,7 +349,7 @@ export function healthScore(data: AppData, on: Date = new Date()): HealthScore {
   parts.push({ name: 'Savings rate', score: clamp(Math.round((rate / 0.3) * 30), 0, 30), max: 30, hint: `${Math.round(rate * 100)}% of income saved (target 30%)` });
 
   // Budget discipline (20)
-  const thisMonth = inMonth(data.transactions, thisKey, sd);
+  const thisMonth = inMonth(spread, thisKey, sd);
   const budgets = data.budgets.filter((b) => b.monthlyLimit > 0);
   const within = budgets.filter((b) => projectMonthSpend(sum(expenses(thisMonth).filter((t) => t.categoryId === b.categoryId)), on, sd) <= b.monthlyLimit).length;
   parts.push({

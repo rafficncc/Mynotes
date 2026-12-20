@@ -1,5 +1,5 @@
 import { generateActions } from './actions';
-import { expenses, inMonth, incomes, sum } from './analytics';
+import { expenses, inMonth, incomes, spreadTxns, sum } from './analytics';
 import { computeBalances, computeNetWorth } from './balances';
 import { addDays, addMonths, currentCycleKey, diffDays, parseDate, shiftMonthKey, toISODate } from './dates';
 import { noSplurgeStreak } from './insights';
@@ -108,7 +108,7 @@ export interface Badge {
 export function badges(data: AppData, on: Date): Badge[] {
   const sd = data.settings.cycleStartDay ?? 1;
   const lastKey = shiftMonthKey(currentCycleKey(on, sd), -1);
-  const last = inMonth(data.transactions, lastKey, sd);
+  const last = inMonth(spreadTxns(data.transactions), lastKey, sd);
   const income = sum(incomes(last));
   const spent = sum(expenses(last).filter((t) => data.categories.find((c) => c.id === t.categoryId)?.kind !== 'saving'));
   const nw = computeNetWorth(data.accounts, computeBalances(data.accounts, data.transactions));

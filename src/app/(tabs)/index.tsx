@@ -11,7 +11,7 @@ import { ask } from '../../components/Dialog';
 import { startStoreUpdate, useStoreUpdate } from '../../services/appUpdate';
 import { DescribeBar, Icon, Row, type IconName } from '../../components/ui';
 import { t } from '../../i18n';
-import { expenses, inMonth, incomes, monthlyTotals, spendByCategory, sum } from '../../logic/analytics';
+import { expenses, inMonth, incomes, monthlyTotals, spendByCategory, spreadTxns, sum } from '../../logic/analytics';
 import { computeBalances, computeNetWorth } from '../../logic/balances';
 import { generateActions } from '../../logic/actions';
 import { monthLabel, shiftMonthKey, toISODate } from '../../logic/dates';
@@ -72,8 +72,10 @@ export default function Home() {
   const { key, startDay, label: cycleText, progress } = useCycle();
 
   const view = useMemo(() => {
-    const month = inMonth(data.transactions, key, startDay);
-    const last = inMonth(data.transactions, shiftMonthKey(key, -1), startDay);
+    // Fees, rent etc. spread over months count a part each month (same as Insights and Budgets).
+    const all = spreadTxns(data.transactions);
+    const month = inMonth(all, key, startDay);
+    const last = inMonth(all, shiftMonthKey(key, -1), startDay);
     const spent = sum(expenses(month));
     const earned = sum(incomes(month));
     const spentLast = sum(expenses(last));
@@ -99,7 +101,7 @@ export default function Home() {
       net,
       netChange: change(net.net, prevNet),
       history,
-      months: monthlyTotals(data.transactions, key, 6, startDay),
+      months: monthlyTotals(all, key, 6, startDay),
       byCat: spendByCategory(month, data.categories),
       upcoming: generateActions(data, on)
         .filter((a) => a.status !== 'done' && a.amount)
