@@ -73,11 +73,17 @@ export function Calendar({
           {Array.from({ length: 12 }, (_, i) => from + i).map((y) => pick(`${y}`, sel?.getFullYear() === y, y === thisYear, () => { setView({ y, m: view.m }); setMode('months'); }))}
         </View>
       ) : (
-      <View style={s.grid}>
-        {WEEK.map((w, i) => (
-          <Text key={i} style={s.week}>{w}</Text>
-        ))}
-        {cells.map((day, i) => {
+      // Rows of 7 with flex cells: 7 × 14.28% widths can round past 100% on iPhone and wrap after Friday.
+      <View>
+        <View style={s.row}>
+          {WEEK.map((w, i) => (
+            <Text key={i} style={s.week}>{w}</Text>
+          ))}
+        </View>
+        {Array.from({ length: cells.length / 7 }, (_, r) => (
+        <View key={r} style={s.row}>
+        {cells.slice(r * 7, r * 7 + 7).map((day, j) => {
+          const i = r * 7 + j;
           if (!day) return <View key={i} style={s.cell} />;
           const iso = toISODate(new Date(view.y, view.m, day));
           const selected = iso === value || (!!range && (iso === range[0] || iso === range[1]));
@@ -92,6 +98,8 @@ export function Calendar({
             </Pressable>
           );
         })}
+        </View>
+        ))}
       </View>
       )}
     </View>
@@ -221,8 +229,9 @@ const s = StyleSheet.create({
   pickCell: { width: `${100 / 3}%`, alignItems: 'center', paddingVertical: 6 },
   pick: { width: '86%', height: 44, borderRadius: 22, alignItems: 'center', justifyContent: 'center' },
   grid: { flexDirection: 'row', flexWrap: 'wrap' },
-  week: { width: `${100 / 7}%`, textAlign: 'center', fontSize: 12, color: colors.muted, paddingVertical: 4 },
-  cell: { width: `${100 / 7}%`, alignItems: 'center', paddingVertical: 2, minHeight: 42 },
+  row: { flexDirection: 'row' },
+  week: { flex: 1, textAlign: 'center', fontSize: 12, color: colors.muted, paddingVertical: 4 },
+  cell: { flex: 1, alignItems: 'center', paddingVertical: 2, minHeight: 42 },
   day: { width: 34, height: 34, borderRadius: 17, alignItems: 'center', justifyContent: 'center' },
   today: { borderWidth: 1, borderColor: colors.primary },
   dayText: { fontSize: 14, color: colors.text },
