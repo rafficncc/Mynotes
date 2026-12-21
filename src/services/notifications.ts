@@ -1,3 +1,4 @@
+import { unsentSpends } from '../logic/familySync';
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import { router, type Href } from 'expo-router';
 import { useEffect, useRef } from 'react';
@@ -100,6 +101,21 @@ export async function syncReminders(data: AppData, fmt: (n: number, code: string
     const trend = w.pct === null ? '' : w.pct <= 0 ? ` – ${-w.pct}% less than last week 👏` : ` – ${w.pct}% more than last week`;
     await Notifications.scheduleNotificationAsync({
       content: { title: 'Your week in FamilyFin', body: `You spent ${money(w.spent)} this week${trend}.`, data: { route: '/reports' } },
+      trigger: { type: Notifications.SchedulableTriggerInputTypes.DATE, date: sunday, channelId: 'reminders' },
+    });
+  }
+  // Family group: Sunday 8 PM nudge to send this phone's new spends to the others (only when there are some).
+  const meId = data.settings.currentMemberId;
+  const unsent = data.group && meId ? unsentSpends(data, meId) : { count: 0 };
+  if (unsent.count) {
+    const sunday = new Date();
+    sunday.setDate(sunday.getDate() + ((7 - sunday.getDay()) % 7));
+    sunday.setHours(20, 0, 0, 0);
+    if (sunday.getTime() <= now) sunday.setDate(sunday.getDate() + 7);
+    const others = data.members.filter((m) => m.id !== meId);
+    const to = others.length === 1 ? others[0].name : 'your family';
+    await Notifications.scheduleNotificationAsync({
+      content: { title: 'FamilyFin', body: `📤 You have ${unsent.count} spend${unsent.count === 1 ? '' : 's'} ${to} hasn’t seen. Tap to send.`, data: { route: '/family' } },
       trigger: { type: Notifications.SchedulableTriggerInputTypes.DATE, date: sunday, channelId: 'reminders' },
     });
   }

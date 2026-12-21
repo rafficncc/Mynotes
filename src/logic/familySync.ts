@@ -83,3 +83,31 @@ export function mergeTransactions(existing: Transaction[], incoming: Transaction
   const fresh = incoming.filter((t) => !ids.has(t.id)).map((t) => ({ ...t, accountId, toAccountId: undefined, emiPlanId: undefined }));
   return { merged: [...fresh, ...existing], added: fresh.length };
 }
+
+/** The FamilyFin code inside a pasted message (WhatsApp text around it is ignored). */
+export const findCode = (text: string): string | undefined => text.match(/FF[IU]1:[A-Za-z0-9+/=]+/)?.[0];
+
+/** The WhatsApp message: a short readable list for people, then the code for FamilyFin. */
+export function updateMessage(data: AppData, member: Member, money: (n: number) => string): string {
+  const fresh = ownSpends(data, member.id, data.group?.sentAt).filter((x) => x.type === 'expense');
+  const total = fresh.reduce((s, x) => s + x.amount, 0);
+  const named = fresh.slice(0, 3).map((x) => `${x.merchant || data.categories.find((c) => c.id === x.categoryId)?.name || 'Spend'} ${money(x.amount)}`);
+  const more = fresh.length > 3 ? ` · +${fresh.length - 3} more` : '';
+  const head = fresh.length ? `${fresh.length} new spend${fresh.length === 1 ? '' : 's'} · ${money(total)}\n${named.join(' · ')}${more}\n\n` : '';
+  return `📥 FamilyFin update from ${member.name}\n${head}Copy this message, then open FamilyFin to add them.\n\n${makeUpdate(data, member.id)}`;
+}
+
+/** Spends in an update code this phone doesn't have yet (for the "Priya sent 6 spends" pop-up). */
+export function newInUpdate(text: string, data: AppData): { memberId: string; transactions: Transaction[] } | undefined {
+  const code = findCode(text);
+  if (!code?.startsWith(UPDATE)) return undefined;
+  try {
+    const upd = parseUpdate(code, data);
+    if (!data.group || upd.memberId === data.settings.currentMemberId) return undefined;
+    const ids = new Set(data.transactions.map((t) => t.id));
+    const fresh = upd.transactions.filter((t) => !ids.has(t.id) && t.type === 'expense');
+    return fresh.length ? { memberId: upd.memberId, transactions: fresh } : undefined;
+  } catch {
+    return undefined;
+  }
+}

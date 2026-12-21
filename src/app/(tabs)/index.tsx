@@ -23,6 +23,7 @@ import { weekStory } from '../../logic/coach';
 import { daysUntil, moneyOnHold } from '../../logic/hold';
 import { backupNudge, dismissNudge, upgradeNudge } from '../../logic/nudges';
 import { DemoBanner } from '../../components/DemoBanner';
+import { FamilyInbox } from '../../components/FamilyInbox';
 import { useAllData, useAppData, useBalances, useCurrencies, useCycle, useMoney } from '../../store/hooks';
 import { CurrencySwitch } from '../../components/CurrencyBits';
 import { placeLabel, viewFor } from '../../logic/currencyView';
@@ -297,6 +298,8 @@ export default function Home() {
           </Pressable>
 
           <DemoBanner />
+
+          <FamilyInbox />
 
           <WelcomeOfferCard />
 

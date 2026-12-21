@@ -2,12 +2,14 @@ import { useNavigation } from 'expo-router';
 import { premiumOnly } from '../components/PremiumGate';
 import { ask } from '../components/Dialog';
 import { useEffect, useMemo, useState } from 'react';
-import { Modal, Pressable, ScrollView, Share, Text, TextInput, View } from 'react-native';
+import * as Clipboard from 'expo-clipboard';
+import { Linking, Modal, Pressable, ScrollView, Share, Text, TextInput, View } from 'react-native';
+import { toast } from '../components/Toast';
 import { KeyboardAvoidingView } from 'react-native-keyboard-controller';
 import { Button, Card, Chip, ChipRow, Field, Icon, ProgressBar, Row, Screen, SectionTitle, styles, HeaderAdd } from '../components/ui';
 import { expenses, inMonth } from '../logic/analytics';
 import { diffDays, formatDate, toISODate } from '../logic/dates';
-import { makeInvite, makeUpdate, newGroupCode, parseInvite, parseUpdate, unsentSpends } from '../logic/familySync';
+import { findCode, makeInvite, newGroupCode, parseInvite, parseUpdate, unsentSpends, updateMessage } from '../logic/familySync';
 
 import { uid, parseNum } from '../logic/money';
 import { useAllData, useAppData, useCycle, useMoney } from '../store/hooks';
@@ -46,7 +48,9 @@ function Family() {
   const allowanceTotal = data.members.reduce((s, m) => s + (m.budget ?? 0), 0);
   const me = data.members.find((m) => m.id === data.settings.currentMemberId);
   const others = data.members.filter((m) => m.id !== data.settings.currentMemberId);
-  const unsent = me && data.group && !data.group.isAdmin ? unsentSpends(all, me.id) : { count: 0, total: 0 };
+  const unsent = me && data.group ? unsentSpends(all, me.id) : { count: 0, total: 0 };
+  // Who this phone's spends go to: one name, or the whole family
+  const sendTo = others.length === 1 ? others[0].name : 'the family';
 
   const edit = (id: string) => {
     const m = data.members.find((x) => x.id === id)!;
@@ -82,8 +86,17 @@ function Family() {
       return false;
     }
   };
+  // Copies the message and opens WhatsApp with it typed; any other app via the share sheet if WhatsApp isn't there.
   const sendMine = async () => {
-    if (await share(`FamilyFin update from ${me!.name}:\n\n${makeUpdate(all, me!.id)}`)) setGroup({ ...data.group!, sentAt: new Date().toISOString() });
+    const message = updateMessage(all, me!, money);
+    await Clipboard.setStringAsync(message).catch(() => undefined);
+    const opened = await Linking.openURL(`whatsapp://send?text=${encodeURIComponent(message)}`).then(
+      () => true,
+      () => share(message),
+    );
+    if (!opened) return;
+    toast(`✓ Copied · pick ${sendTo} in WhatsApp and send`);
+    setGroup({ ...data.group!, sentAt: new Date().toISOString() });
   };
   const invite = () => share(`Join our family budget on FamilyFin.\nOpen More → Family & allowances → paste this code:\n\n${makeInvite(data.group!, data.members)}`);
   const askUpdate = (name: string) => share(`Hi ${name}, please send me your FamilyFin spends: open More → Family & allowances → “Send my spends”.`);
@@ -99,7 +112,8 @@ function Family() {
   };
 
   const handlePaste = () => {
-    const text = paste.trim();
+    // A whole WhatsApp message works too: only the code inside is read
+    const text = findCode(paste) ?? paste.trim();
     if (!text) return;
     try {
       if (text.startsWith('FFI1:')) {
@@ -190,7 +204,7 @@ function Family() {
         {!data.group ? (
           <>
             <Text style={styles.itemSub}>
-              Create a group so each member can log spends on their own phone against their allowance. Members send you an update code; you import it here.
+              Create a group so each person logs spends on their own phone. Everyone sends their spends to the others over WhatsApp, so you all see the whole family’s spending.
             </Text>
             <Field label="Group name" value={groupName} onChangeText={setGroupName} placeholder="e.g. Sharma family" />
             <Button title="Create family group" icon="people-outline" onPress={createGroup} />
@@ -207,45 +221,42 @@ function Family() {
                 </Text>
               </View>
             </Row>
-            {data.group.isAdmin ? (
-              <>
-                <Button title="Invite family members" icon="share-social-outline" onPress={invite} />
-                {others.length ? <Text style={[styles.label, { marginTop: 4 }]}>Members’ phones</Text> : null}
-                {others.map((m) => {
-                  const at = data.group!.updates?.[m.id];
-                  const days = at ? diffDays(new Date(), new Date(at)) : null;
-                  return (
-                    <Row key={m.id} style={{ paddingVertical: 4 }}>
-                      <View style={{ flex: 1 }}>
-                        <Text style={styles.itemTitle}>{m.name}</Text>
-                        <Text style={[styles.hint, days !== null && days >= 7 && { color: colors.warning }]}>
-                          {days === null ? 'No update yet' : `Last update ${days === 0 ? 'today' : days === 1 ? 'yesterday' : `${days} days ago`} · ${money(spent.get(m.id) ?? 0)} this cycle`}
-                        </Text>
-                      </View>
-                      <Chip label={days === null ? 'Send invite' : 'Ask for update'} icon={days === null ? 'share-social-outline' : 'chatbubble-outline'} onPress={() => (days === null ? invite() : askUpdate(m.name))} />
-                    </Row>
-                  );
-                })}
-              </>
-            ) : (
-              <>
-                <Text style={styles.itemSub}>
-                  This phone: <Text style={{ fontWeight: '800', color: colors.text }}>{me?.name ?? 'not chosen'}</Text> ·{' '}
-                  <Text style={{ color: colors.primary, fontWeight: '800' }} onPress={openPicker} accessibilityRole="button">{me ? 'Change' : 'Choose'}</Text>
-                </Text>
-                {me && unsent.count ? (
-                  <View style={{ backgroundColor: colors.warningSoft, borderRadius: 12, padding: 10 }}>
-                    <Text style={{ color: colors.warning, fontWeight: '700' }}>📤 {unsent.count} new spend{unsent.count === 1 ? '' : 's'} not sent to the organiser yet</Text>
+            {data.group.isAdmin ? <Button title="Invite family members" icon="share-social-outline" onPress={invite} /> : null}
+            {others.length ? <Text style={[styles.label, { marginTop: 4 }]}>Family phones</Text> : null}
+            {others.map((m) => {
+              const at = data.group!.updates?.[m.id];
+              const days = at ? diffDays(new Date(), new Date(at)) : null;
+              return (
+                <Row key={m.id} style={{ paddingVertical: 4 }}>
+                  <View style={{ flex: 1 }}>
+                    <Text style={styles.itemTitle}>{m.name}</Text>
+                    <Text style={[styles.hint, days !== null && days >= 7 && { color: colors.warning }]}>
+                      {days === null ? 'Nothing received yet' : `Received ${days === 0 ? 'today' : days === 1 ? 'yesterday' : `${days} days ago`} · ${money(spent.get(m.id) ?? 0)} this cycle`}
+                    </Text>
                   </View>
-                ) : null}
-                {me ? (
-                  <Button title="Send my spends to the organiser" icon="paper-plane-outline" variant={unsent.count ? 'primary' : 'secondary'} onPress={sendMine} />
-                ) : (
-                  <Button title="Choose who uses this phone" icon="person-outline" onPress={openPicker} />
-                )}
-                <Text style={styles.hint}>{data.group.sentAt ? `Last sent ${formatDate(toISODate(new Date(data.group.sentAt)))} · ` : ''}Opens WhatsApp or any app to send it.</Text>
-              </>
+                  {days === null && data.group!.isAdmin ? (
+                    <Chip label="Send invite" icon="share-social-outline" onPress={invite} />
+                  ) : (
+                    <Chip label="Ask for update" icon="chatbubble-outline" onPress={() => askUpdate(m.name)} />
+                  )}
+                </Row>
+              );
+            })}
+            <Text style={styles.itemSub}>
+              This phone: <Text style={{ fontWeight: '800', color: colors.text }}>{me?.name ?? 'not chosen'}</Text> ·{' '}
+              <Text style={{ color: colors.primary, fontWeight: '800' }} onPress={openPicker} accessibilityRole="button">{me ? 'Change' : 'Choose'}</Text>
+            </Text>
+            {me && unsent.count ? (
+              <View style={{ backgroundColor: colors.warningSoft, borderRadius: 12, padding: 10 }}>
+                <Text style={{ color: colors.warning, fontWeight: '700' }}>📤 {unsent.count} new spend{unsent.count === 1 ? '' : 's'} not sent to {sendTo} yet · {money(unsent.total)}</Text>
+              </View>
+            ) : null}
+            {me ? (
+              <Button title={`Send my spends to ${sendTo}`} icon="paper-plane-outline" variant={unsent.count ? 'primary' : 'secondary'} onPress={sendMine} />
+            ) : (
+              <Button title="Choose who uses this phone" icon="person-outline" onPress={openPicker} />
             )}
+            <Text style={styles.hint}>{data.group.sentAt ? `Last sent ${formatDate(toISODate(new Date(data.group.sentAt)))} · ` : ''}Opens WhatsApp with the message ready. When someone sends you theirs, copy it and open FamilyFin.</Text>
             <Button title="Leave group" variant="danger" icon="exit-outline" onPress={() => setGroup(undefined)} />
           </>
         )}
