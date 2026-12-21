@@ -15,6 +15,7 @@ import { readImportFile } from '../logic/xlsx';
 import { formatDate } from '../logic/dates';
 import { pickFileBytes } from '../services/files';
 import { placeLabel } from '../logic/currencyView';
+import { CURRENCIES } from '../logic/region';
 import { useAppData, useCurrencies, useMoney } from '../store/hooks';
 import { useStore } from '../store/useStore';
 import { colors } from '../theme';
@@ -52,6 +53,7 @@ function Import() {
   const addTransactions = useStore((s) => s.addTransactions);
   const addAccount = useStore((s) => s.addAccount);
   const addCategory = useStore((s) => s.addCategory);
+  const updateSettings = useStore((s) => s.updateSettings);
   const [rows, setRows] = useState<string[][] | null>(null);
   const [map, setMap] = useState<Mapping>({});
   const [editing, setEditing] = useState<Field | null>(null);
@@ -409,6 +411,27 @@ function Import() {
             <>
               {Object.entries(result.otherCurrency).map(([c, n]) => {
                 const other = two && (c === main || c === home);
+                // The whole file is in one currency the app doesn't use: say so, and offer to switch the app to it.
+                const all = !two && !result.txns.length && Object.keys(result.otherCurrency).length === 1;
+                const info = CURRENCIES.find((x) => x.code === c);
+                if (all) return (
+                  <Card key={c} style={{ backgroundColor: colors.warningSoft, gap: 6 }}>
+                    <Text style={[styles.insightText, { color: colors.warning, fontWeight: '800' }]}>⚠️ All {n} rows skipped: your file is in {c}, but FamilyFin is set to {main}.</Text>
+                    <Text style={[styles.insightText, { color: colors.warning }]}>Nothing was imported.{info ? ` If ${c} is the money you use day to day, switch FamilyFin to ${c}.` : ''}</Text>
+                    {info ? (
+                      <Button
+                        title={`Use ${c} in FamilyFin`}
+                        onPress={() =>
+                          ask(`Use ${c} in FamilyFin?`, `Amounts show as ${c} everywhere. Your existing entries keep their numbers — they are not converted.`, [
+                            { text: 'Cancel', style: 'cancel' },
+                            { text: `Use ${c}`, onPress: () => updateSettings({ currencyCode: info.code, currency: info.symbol, locale: info.locale }) },
+                          ])
+                        }
+                      />
+                    ) : null}
+                    <Text onPress={() => router.push('/settings')} accessibilityRole="button" style={{ color: colors.primary, fontWeight: '800' }}>Or set it in Settings → Currency ›</Text>
+                  </Card>
+                );
                 return (
                   <Card key={c} style={{ backgroundColor: colors.warningSoft, gap: 6 }}>
                     <Text style={[styles.insightText, { color: colors.warning }]}>

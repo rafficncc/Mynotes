@@ -1,6 +1,7 @@
 import { useState } from 'react';
 import { Text, View } from 'react-native';
 import { ask } from '../components/Dialog';
+import { toast } from '../components/Toast';
 import { Button, Card, Chip, ChipRow, Empty, ListItem, Screen, styles } from '../components/ui';
 import { formatDate } from '../logic/dates';
 import { deletePhoto } from '../services/billPhotos';
@@ -17,6 +18,9 @@ export default function Trash() {
   return (
     <Screen>
       <Text style={styles.itemSub}>Deleted transactions stay here for 30 days, then are removed for good.</Text>
+      {trash.length > 1 ? (
+        <Button title={`Restore all ${trash.length}`} icon="arrow-undo-outline" onPress={() => { const n = trash.length; trash.forEach((t) => restoreTransaction(t.id)); toast(`✓ ${n} restored`); }} />
+      ) : null}
       {trash.length === 0 ? <Empty icon="trash-outline" title="Recycle bin is empty" /> : null}
       {trash.map((t) => {
         const days = Math.max(0, 30 - Math.floor((openedAt - new Date(t.deletedAt ?? 0).getTime()) / 86400000));
