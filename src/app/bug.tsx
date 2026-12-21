@@ -5,7 +5,8 @@ import { router } from 'expo-router';
 import { useState } from 'react';
 import { Image, Linking, Platform, Text, View } from 'react-native';
 import { Pressable } from '../components/Tap';
-import { ask } from '../components/Dialog';
+import { ask, choose } from '../components/Dialog';
+import { composeUrl, offerable } from '../logic/mailApps';
 import { SUPPORT_EMAIL } from '../components/CrashScreen';
 import { GradientBg } from '../components/GradientBg';
 import { toast } from '../components/Toast';
@@ -26,25 +27,46 @@ export default function Bug() {
 
   const send = async () => {
     if (!what.trim()) return ask('What went wrong?', 'A line or two is enough.');
-    const model = (Platform.constants as { Model?: string }).Model ?? '';
+    const model = (Platform.constants as { Model?: string } | undefined)?.Model ?? '';
     const body = [
       what.trim(),
       steps.trim() ? `\nSteps to see it:\n${steps.trim()}` : '',
       `\n---\nFamilyFin ${Constants.expoConfig?.version ?? ''} · ${Platform.OS} ${Platform.Version}${model ? ` · ${model}` : ''}`,
     ].join('\n');
     const subject = `FamilyFin bug: ${what.trim().slice(0, 60)}`;
-    try {
-      if (await MailComposer.isAvailableAsync()) {
-        await MailComposer.composeAsync({ recipients: [SUPPORT_EMAIL], subject, body, attachments: shot ? [shot] : undefined });
-      } else {
-        // No mail account set up in the phone's mail app: hand off to any email app (no attachment possible this way).
-        await Linking.openURL(`mailto:${SUPPORT_EMAIL}?subject=${encodeURIComponent(subject)}&body=${encodeURIComponent(body)}`);
-      }
-      toast('Thanks! We read every report.');
+    const thanks = (msg = 'Thanks! We read every report.') => {
+      toast(msg);
       router.back();
-    } catch {
-      ask('No email app found', `Please email ${SUPPORT_EMAIL} and describe the problem.`);
-    }
+    };
+    const viaMail = async () => {
+      try {
+        if (await MailComposer.isAvailableAsync()) {
+          // Android: the phone's own chooser of email apps (Gmail, Outlook…), screenshot attached
+          await MailComposer.composeAsync({ recipients: [SUPPORT_EMAIL], subject, body, attachments: shot ? [shot] : undefined });
+        } else {
+          // No mail account set up in the phone's mail app: hand off to any email app (no attachment possible this way).
+          await Linking.openURL(`mailto:${SUPPORT_EMAIL}?subject=${encodeURIComponent(subject)}&body=${encodeURIComponent(body)}`);
+        }
+        thanks();
+      } catch {
+        ask('No email app found', `Please email ${SUPPORT_EMAIL} and describe the problem.`);
+      }
+    };
+    // iPhone: Apple's composer only uses Mail, so offer the email apps installed (Gmail, Outlook…)
+    const apps = Platform.OS === 'ios' ? offerable(MailComposer.getClients().map((c) => c.label)) : [];
+    if (apps.length < 2) return viaMail();
+    choose('Send with', `Email apps on your phone · to ${SUPPORT_EMAIL}`, [
+      ...apps.map((label) => ({
+        text: label,
+        onPress: () => {
+          const url = composeUrl(label, { to: SUPPORT_EMAIL, subject, body });
+          if (!url) return void viaMail();
+          // Other apps can't receive a file from us: remind them to attach the screenshot
+          Linking.openURL(url).then(() => thanks(shot ? `Add your screenshot in ${label} with 📎` : undefined), viaMail);
+        },
+      })),
+      { text: 'Cancel', style: 'cancel' as const },
+    ]);
   };
 
   return (

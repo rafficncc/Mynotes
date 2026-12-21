@@ -75,6 +75,7 @@
       "expo-quick-actions",
       "expo-iap",
       "./plugins/optional-portrait",
+      "./plugins/mail-queries",
       "expo-mail-composer",
       "react-native-cloud-storage"
     ],
