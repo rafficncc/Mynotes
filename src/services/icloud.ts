@@ -5,7 +5,7 @@ import { photosForFile } from './billPhotos';
 import type { AppData } from '../logic/types';
 import { selectData, useStore } from '../store/useStore';
 
-/** iPhone only: one backup file in FamilyFin's own (hidden) iCloud folder, private to the user's Apple ID. */
+/** iPhone only: backups in FamilyFin's own (hidden) iCloud folder, private to the user's Apple ID. */
 export const icloudSupported = Platform.OS === 'ios';
 const FILE = '/familyfin-backup.json';
 const SCOPE = CloudStorageScope.AppData;
@@ -19,11 +19,33 @@ export async function backupJson(data: AppData) {
 
 export const icloudAvailable = (): Promise<boolean> => (icloudSupported ? CloudStorage.isCloudAvailable().catch(() => false) : Promise.resolve(false));
 
-/** Writes the backup; returns the time it was saved. iOS uploads it to iCloud in the background. */
+export const KEEP = 5;
+/** Dated copy name: the time and entry count live in the name, so the list needs no downloads. */
+export const datedName = (at: Date, entries: number) => `familyfin-backup-${at.toISOString().slice(0, 19).replace(/:/g, '-')}Z-${entries}.json`;
+export function parseDated(name: string): { name: string; at: Date; entries: number } | null {
+  const m = name.match(/^familyfin-backup-(\d{4}-\d\d-\d\d)T(\d\d)-(\d\d)-(\d\d)Z-(\d+)\.json$/);
+  return m ? { name, at: new Date(`${m[1]}T${m[2]}:${m[3]}:${m[4]}Z`), entries: +m[5] } : null;
+}
+/** Newest first. */
+export const datedBackups = (names: string[]) => names.map(parseDated).filter((x) => !!x).sort((a, b) => b.at.getTime() - a.at.getTime());
+
+/** Writes the backup (the latest file, for older app versions and "Welcome back", plus a dated copy) and keeps the newest 5 dated copies. Returns the time it was saved. iOS uploads in the background. */
 export async function backupToICloud(data: AppData) {
   const { json } = await backupJson(data);
+  const at = new Date();
   await CloudStorage.writeFile(FILE, json, SCOPE);
-  return new Date().toISOString();
+  await CloudStorage.writeFile('/' + datedName(at, data.transactions.length), json, SCOPE);
+  const old = datedBackups(await CloudStorage.readdir('/', SCOPE).catch(() => [])).slice(KEEP);
+  await Promise.all(old.map((b) => CloudStorage.unlink('/' + b.name, SCOPE).catch(() => undefined)));
+  return at.toISOString();
+}
+
+export type ICloudCopy = { name: string; at: Date; entries: number; size?: number };
+/** The dated backups, newest first, with their sizes. */
+export async function icloudBackups(): Promise<ICloudCopy[]> {
+  if (!(await icloudAvailable())) return [];
+  const list = datedBackups(await CloudStorage.readdir('/', SCOPE).catch(() => [])).slice(0, KEEP);
+  return Promise.all(list.map(async (b) => ({ ...b, size: await CloudStorage.stat('/' + b.name, SCOPE).then((st) => st.size, () => undefined) })));
 }
 
 /** When the iCloud backup was saved and how big it is, or null if there is none. */
@@ -33,10 +55,11 @@ export async function icloudBackupInfo(): Promise<{ at: Date; size: number } | n
   return { at: st.mtime, size: st.size };
 }
 
-/** The backup's text. On a new iPhone it may not be downloaded yet, so ask for it first. */
-export async function readICloudBackup() {
-  await CloudStorage.downloadFile(FILE, SCOPE).catch(() => undefined);
-  return CloudStorage.readFile(FILE, SCOPE);
+/** A backup's text (the latest unless `name` is given). On a new iPhone it may not be downloaded yet, so ask for it first. */
+export async function readICloudBackup(name?: string) {
+  const path = name ? '/' + name : FILE;
+  await CloudStorage.downloadFile(path, SCOPE).catch(() => undefined);
+  return CloudStorage.readFile(path, SCOPE);
 }
 
 let running = false;
