@@ -13,7 +13,7 @@ import { colors } from '../theme';
 
 const STEPS = ['salary', 'payday', 'cash', 'cards', 'rent'] as const;
 type Step = (typeof STEPS)[number];
-const DAYS = Array.from({ length: 28 }, (_, i) => i + 1);
+const DAYS = Array.from({ length: 31 }, (_, i) => i + 1);
 
 /** Optional accounts part of first-time setup: the few things that make every screen useful from day one. */
 export function SetupSteps({ onDone }: { onDone: () => void }) {
@@ -99,7 +99,7 @@ export function SetupSteps({ onDone }: { onDone: () => void }) {
               </Pressable>
             ))}
           </View>
-          <Text style={styles.hint}>Paid at month end (29th–31st)? Pick 28.</Text>
+          <Text style={styles.hint}>Paid on the 29th–31st? In shorter months your cycle starts on the last day.</Text>
         </Card>
       ) : null}
 

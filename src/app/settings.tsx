@@ -10,7 +10,7 @@ import { PinPad } from '../components/LockScreen';
 import { pinLength } from '../services/appLock';
 import { Button, Card, Chip, ChipRow, ListItem, Row, Screen, SectionTitle, styles } from '../components/ui';
 import { transactionsToCsv } from '../logic/csv';
-import { cycleLabel, currentCycleKey, toISODate } from '../logic/dates';
+import { cycleBounds, cycleLabel, currentCycleKey, formatShortDate, shiftMonthKey, toISODate } from '../logic/dates';
 import { CURRENCIES, currencyInfo } from '../logic/region';
 import { DEFAULT_REMINDER_HOUR, notificationsSupported, requestReminderPermission, syncReminders } from '../services/notifications';
 import { useAllData, useCurrencies } from '../store/hooks';
@@ -21,7 +21,7 @@ import { colors } from '../theme';
 import { openStoreListing } from '../services/review';
 import { getLangPref, getThemePref, setThemePref, type LangPref, type ThemePref } from '../theme/prefs';
 
-const DAYS = Array.from({ length: 28 }, (_, i) => i + 1);
+const DAYS = Array.from({ length: 31 }, (_, i) => i + 1);
 
 export default function Settings() {
   // Everything, in every currency: backups, exports and the currency settings themselves
@@ -152,7 +152,20 @@ export default function Settings() {
             </Pressable>
           ))}
         </View>
-        <Text style={styles.hint}>Day 1 = calendar month. For salary on the 29th–31st, pick 28.</Text>
+        {s.cycleStartDay > 28 ? (
+          <View style={{ backgroundColor: colors.warningSoft, borderRadius: 12, padding: 10, gap: 2 }}>
+            <Text style={{ color: colors.text, fontSize: 13 }}>
+              📅 <Text style={{ fontWeight: '800' }}>Day {s.cycleStartDay}:</Text> in shorter months your cycle starts on the last day.
+            </Text>
+            <Text style={{ color: colors.text, fontSize: 13 }}>
+              Next starts:{' '}
+              {[1, 2, 3, 4]
+                .map((n) => formatShortDate(cycleBounds(shiftMonthKey(currentCycleKey(new Date(), s.cycleStartDay), n), s.cycleStartDay).start))
+                .join(' · ')}
+            </Text>
+          </View>
+        ) : null}
+        <Text style={styles.hint}>Day 1 = calendar month.</Text>
       </Card>
 
       <SectionTitle title={t('Currency & country')} />
