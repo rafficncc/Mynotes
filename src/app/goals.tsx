@@ -1,5 +1,5 @@
 import { parseNum } from '../logic/money';
-import { useNavigation } from 'expo-router';
+import { useLocalSearchParams, useNavigation } from 'expo-router';
 import { ask } from '../components/Dialog';
 import { useEffect, useState } from 'react';
 import { DateField } from '../components/DateField';
@@ -54,6 +54,13 @@ export default function Goals() {
     setFromAccountId(g.fromAccountId ?? '');
     setToAccountId(g.toAccountId ?? '');
   };
+  // Opened with ?edit=<goalId> (from Actions ✏️): open that goal's monthly saving, once
+  const params = useLocalSearchParams<{ edit?: string }>();
+  const [editParamUsed, setEditParamUsed] = useState(false);
+  if (!editParamUsed && params.edit && data.goals.some((x) => x.id === params.edit)) {
+    setEditParamUsed(true);
+    openAuto(params.edit);
+  }
   const saveAuto = () => {
     const amt = parseNum(autoAmount) || undefined;
     const day = Math.min(28, Math.max(1, Math.trunc(parseNum(autoDay)) || 1));

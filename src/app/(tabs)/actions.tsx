@@ -71,6 +71,22 @@ export default function Actions() {
   const sel = SECTIONS.find((x) => x.key === status);
   const counts = (k: ActionStatus) => actions.filter((a) => a.status === k).length;
 
+  // ✏️ opens the item's own edit form
+  const editRoute = (a: ActionItem): string | undefined => {
+    if (a.kind === 'bill') return a.billId?.startsWith('policy:') ? '/policies' : `/bills?edit=${a.billId}`;
+    if (a.kind === 'emi') return `/emis?edit=${a.emiId}`;
+    const ref = (a.plan ?? a.children?.[0]?.plan)?.ref;
+    if (!ref) return undefined;
+    return ref.kind === 'goal' ? `/goals?edit=${ref.goalId}` : ref.kind === 'sip' ? `/account-form?id=${ref.fundId}` : '/emergency';
+  };
+  const editBtn = (a: ActionItem) => {
+    const r = editRoute(a);
+    return r ? (
+      <Pressable onPress={() => router.push(r as Href)} accessibilityRole="button" accessibilityLabel={`Edit ${a.title}`} style={{ width: 44, alignItems: 'center', justifyContent: 'center', backgroundColor: colors.primarySoft, borderRadius: 12, paddingVertical: 7 }}>
+        <Icon name="create-outline" size={16} color={colors.primary} />
+      </Pressable>
+    ) : null;
+  };
   const pay = (a: ActionItem) => {
     if (a.route) return router.push(a.route as Href);
     if (a.kind === 'card') return router.push(`/add?type=transfer&to=${a.accountId}&amount=${Math.round(a.amount ?? 0)}`);
@@ -376,9 +392,12 @@ export default function Actions() {
                           <Text style={{ flex: 1, color: colors.primary, fontWeight: '700', fontSize: 12 }}>Bank auto-debit · keep {money(a.amount ?? 0)} in {a.auto.fromName} for the rest of this month’s SIPs.</Text>
                         </View>
                       ) : null}
-                      <Pressable onPress={() => { smoothLayout(); setOpen((o) => ({ ...o, [a.id]: !o[a.id] })); }} accessibilityRole="button" style={{ alignItems: 'center', backgroundColor: colors.primarySoft, borderRadius: 12, paddingVertical: 7 }}>
+                      <Row style={{ gap: 8 }}>
+<Pressable onPress={() => { smoothLayout(); setOpen((o) => ({ ...o, [a.id]: !o[a.id] })); }} accessibilityRole="button" style={{ flex: 1, alignItems: 'center', backgroundColor: colors.primarySoft, borderRadius: 12, paddingVertical: 7 }}>
                         <Text style={{ color: colors.primary, fontWeight: '800', fontSize: 13 }}>{open[a.id] ? '▴ Hide' : `▾ Show ${kids.length} SIPs`}</Text>
                       </Pressable>
+                      {editBtn(a)}
+                      </Row>
                     </>
                   ) : null}
                   {!done && a.auto && !kids ? (
@@ -415,6 +434,7 @@ export default function Actions() {
                       <Pressable onPress={() => skipPlan(a)} accessibilityRole="button" style={{ flex: 1, alignItems: 'center', justifyContent: 'center', backgroundColor: colors.border, borderRadius: 12, paddingVertical: 7 }}>
                         <Text style={{ color: colors.muted, fontWeight: '800', fontSize: 13 }}>{t('Skip month')}</Text>
                       </Pressable>
+                      {editBtn(a)}
                     </Row>
                   ) : !done ? (
                     <Row style={{ gap: 8 }}>
@@ -437,6 +457,7 @@ export default function Actions() {
                           <Text style={{ color: colors.success, fontWeight: '800', fontSize: 13 }}>{a.kind === 'bill' && !a.amount ? t('Mark done') : t('Mark paid')}</Text>
                         </Pressable>
                       ) : null}
+                      {editBtn(a)}
                     </Row>
                   ) : null}
                   {paying === a.id ? (

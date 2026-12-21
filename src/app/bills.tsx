@@ -48,8 +48,9 @@ export default function Bills() {
   const { money } = useMoney();
   const on = new Date();
 
-  const params = useLocalSearchParams<{ add?: string }>();
+  const params = useLocalSearchParams<{ add?: string; edit?: string }>();
   const [editing, setEditing] = useState<string | null>(null);
+  const [editParamUsed, setEditParamUsed] = useState(false);
   // Free plan: 5 bills & reminders at a time (existing ones keep working)
   const billsFull = !data.settings.premium && activeBills(data.bills) >= FREE_BILLS;
   const [adding, setAdding] = useState(params.add === '1' && !billsFull);
@@ -128,6 +129,12 @@ export default function Bills() {
     setCur(cx.of(b));
     setHoldOn(b.hold !== false);
   };
+  // Opened with ?edit=<id> (from Actions ✏️): start editing that bill, once
+  const toEdit = !editParamUsed && params.edit ? data.bills.find((x) => x.id === params.edit) : undefined;
+  if (toEdit) {
+    setEditParamUsed(true);
+    edit(toEdit);
+  }
   const reset = () => {
     setEditing(null);
     setAdding(false);
