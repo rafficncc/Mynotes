@@ -57,7 +57,8 @@ interface Actions {
   addGoal: (g: Omit<Goal, 'id'>) => void;
   updateGoal: (id: string, patch: Partial<Goal>) => void;
   deleteGoal: (id: string) => void;
-  addMember: (m: Omit<Member, 'id'>) => void;
+  /** Returns the new member's id. */
+  addMember: (m: Omit<Member, 'id'>) => string;
   updateMember: (id: string, patch: Partial<Member>) => void;
   deleteMember: (id: string) => void;
   saveBill: (b: Omit<Bill, 'id'> & { id?: string }) => void;
@@ -218,7 +219,11 @@ export const useStore = create<Store>()(
       updateGoal: (id, patch) => set((s) => ({ goals: s.goals.map((g) => (g.id === id ? { ...g, ...patch } : g)) })),
       deleteGoal: (id) => set((s) => ({ goals: s.goals.filter((g) => g.id !== id) })),
 
-      addMember: (m) => set((s) => ({ members: [...s.members, { ...m, id: uid() }] })),
+      addMember: (m) => {
+        const id = uid();
+        set((s) => ({ members: [...s.members, { ...m, id }] }));
+        return id;
+      },
       updateMember: (id, patch) => set((s) => ({ members: s.members.map((m) => (m.id === id ? { ...m, ...patch } : m)) })),
       deleteMember: (id) => set((s) => ({ members: s.members.filter((m) => m.id !== id) })),
 

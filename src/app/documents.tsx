@@ -1,4 +1,5 @@
 import { ask } from '../components/Dialog';
+import { AddPersonChip } from '../components/AddPerson';
 import { useLocalSearchParams, useNavigation } from 'expo-router';
 import { useEffect, useMemo, useState } from 'react';
 import { Text, View } from 'react-native';
@@ -126,6 +127,7 @@ export default function Documents() {
             {data.members.map((m) => (
               <Chip key={m.id} label={m.name} icon="person-outline" selected={memberId === m.id} onPress={() => setMemberId(m.id)} />
             ))}
+            <AddPersonChip onAdded={setMemberId} />
           </ChipRow>
           <Field label="Document number (optional)" value={number} onChangeText={setNumber} placeholder="Stored only on this phone" />
           <DateField label="Expiry date" value={expiry} onChange={setExpiry} optional quick={false} />

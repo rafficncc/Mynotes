@@ -1,4 +1,5 @@
 import { parseNum } from '../logic/money';
+import { AddPersonChip } from '../components/AddPerson';
 import { premiumOnly } from '../components/PremiumGate';
 import { router, useLocalSearchParams, useNavigation } from 'expo-router';
 import { useEffect, useState } from 'react';
@@ -126,6 +127,7 @@ function Policies() {
             {data.members.map((m) => (
               <Chip key={m.id} label={m.name} selected={f.memberId === m.id} onPress={() => set({ memberId: m.id })} />
             ))}
+            <AddPersonChip onAdded={(id) => set({ memberId: id })} />
           </ChipRow>
           <Field label="Nominee" value={f.nominee} onChangeText={(v) => set({ nominee: v })} placeholder="Name and relation" />
           <Button title={editing ? 'Save policy' : 'Add policy'} icon="checkmark" onPress={save} />

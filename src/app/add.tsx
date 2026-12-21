@@ -1,4 +1,5 @@
 import { numericOnly, parseNum, uid } from '../logic/money';
+import { AddPersonForm } from '../components/AddPerson';
 import { BankBadge } from '../components/BankBadge';
 import { bankOf } from '../logic/banks';
 import { ask } from '../components/Dialog';
@@ -109,6 +110,7 @@ export default function AddTransaction() {
   const [merchant, setMerchant] = useState(existing?.merchant ?? bill?.name ?? (emi && !emiIsTransfer ? `${emi.name} EMI` : params.merchant ?? receipt?.merchant ?? ''));
   const [memberId, setMemberId] = useState(existing ? existing.memberId ?? '' : store.settings.currentMemberId ?? '');
   const [emiOn, setEmiOn] = useState(!!existingEmi);
+  const [addingPerson, setAddingPerson] = useState(false);
   // Paid once for several months (school fees, rent): Insights and budgets count a part each month.
   const [spread, setSpread] = useState(existing?.spreadMonths ?? 1);
   const [emiMonths, setEmiMonths] = useState(existingEmi ? existingEmi.totalMonths : 6);
@@ -668,7 +670,9 @@ export default function AddTransaction() {
               hint={amt > 0 && parseNum(arrived) > 0 ? parseNum(arrived) >= amt ? `Rate: 1 ${cur} = ${(parseNum(arrived) / amt).toFixed(2)} ${toCur}` : `Rate: 1 ${toCur} = ${(amt / parseNum(arrived)).toFixed(2)} ${cur}` : `${money(amt || 0)} leaves in ${cur}. Enter what reached the account.`}
             />
           ) : null}
-          {store.members.length > 1 ? <FormRow label="For" value={member?.name ?? t('Whole family')} icon="person-outline" color="#14918B" onPress={() => setSheet('member')} /> : null}
+          {/* Always shown: "＋ Add person" in the sheet lets a one-person family add someone here. */}
+          <FormRow label="For" value={member?.name ?? t('Whole family')} icon="person-outline" color="#14918B" onPress={() => setSheet('member')} />
+          {addingPerson ? <View style={{ paddingHorizontal: 14, paddingBottom: 12 }}><AddPersonForm onCancel={() => setAddingPerson(false)} onAdded={(id) => { setMemberId(id); setAddingPerson(false); }} /></View> : null}
           <DateField
             label="When"
             value={date}
@@ -951,9 +955,9 @@ export default function AddTransaction() {
         visible={sheet === 'member'}
         title="For whom"
         onClose={() => setSheet(null)}
-        items={[{ key: '', label: t('Whole family'), icon: 'people-outline' }, ...store.members.map((m) => ({ key: m.id, label: m.name, icon: 'person-outline' }))]}
+        items={[{ key: '', label: t('Whole family'), icon: 'people-outline' }, ...store.members.map((m) => ({ key: m.id, label: m.name, icon: 'person-outline' })), { key: '__add', label: 'Add person', icon: 'add' }]}
         selected={memberId}
-        onPick={(id) => { setMemberId(id); setSheet(null); }}
+        onPick={(id) => { if (id === '__add') setAddingPerson(true); else setMemberId(id); setSheet(null); }}
       />
       <Modal
         visible={!!done}
