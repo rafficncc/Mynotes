@@ -334,10 +334,11 @@ export function buildImport(
 }
 
 /** Account types the import can create for a name from the file. */
-export type NewType = 'credit_card' | 'bank' | 'cash' | 'gold' | 'property' | 'investment' | 'deposit';
-// Card first, so "Amex Gold" stays a card; gold before cash, so "Gold wallet" is gold.
+export type NewType = 'credit_card' | 'bank' | 'cash' | 'gold' | 'property' | 'investment' | 'deposit' | 'loan';
+// Card first, so "Amex Gold" stays a card; loan next, so "Gold loan" is a loan; gold before cash, so "Gold wallet" is gold.
 export const guessType = (name: string): NewType =>
   /card|visa|master|amex|\bcc\b|credit/i.test(name) ? 'credit_card'
+  : /loan|mortgage|\bfinance\b/i.test(name) ? 'loan'
   : /gold|jewel/i.test(name) ? 'gold'
   : /apartment|\bflat\b|villa|\bland\b|\bplot\b|property|house|\bshop\b/i.test(name) ? 'property'
   : /stock|share|fund|crypto|invest|portfolio|\betf\b|\bsip\b/i.test(name) ? 'investment'

@@ -32,7 +32,7 @@ const FIELDS: [Field, string][] = [
   ['currency', 'Currency'],
 ];
 
-const NEW_LABEL: Record<string, string> = { credit_card: 'card', bank: 'bank account', cash: 'cash account', gold: 'gold & jewellery', property: 'property', investment: 'investment', deposit: 'deposit' };
+const NEW_LABEL: Record<string, string> = { credit_card: 'card', bank: 'bank account', cash: 'cash account', gold: 'gold & jewellery', property: 'property', investment: 'investment', deposit: 'deposit', loan: 'loan' };
 const SAVINGS: NewType[] = ['gold', 'property', 'investment', 'deposit'];
 // Icon for a category created from the file, by its name
 const ICON_WORDS: [RegExp, string][] = [
@@ -108,7 +108,7 @@ function Import() {
         : id.startsWith('add:')
           ? `＋ New ${NEW_LABEL[id.split(':')[1]]}`
           : id.startsWith('new:')
-            ? id.startsWith('new:credit_card') ? 'New closed card' : 'New closed account'
+            ? id.startsWith('new:credit_card') ? 'New closed card' : id.startsWith('new:loan') ? 'New closed loan' : 'New closed account'
             : (data.accounts.find((a) => a.id === id)?.name ?? 'Choose');
   const nameOf = (id?: string) => (id?.startsWith('?:') ? `Choose account for “${id.slice(2)}”` : made(id) ? id!.split(':').slice(2).join(':') : (data.accounts.find((a) => a.id === id)?.name ?? ''));
   // Rows of a file account not matched yet show as "Choose account" in the preview (saving waits for a match).
@@ -232,7 +232,7 @@ function Import() {
                   const how = acctPick[name] ? '' : auto[name] ? '✓ same name' : similar[name]?.sure ? '✓ similar name' : similar[name] ? 'best guess – check' : cur ? '' : 'not in FamilyFin';
                   const guess = how === 'best guess – check';
                   const type = guessType(name);
-                  const closed = type === 'credit_card' ? `new:credit_card:${name}` : `new:bank:${name}`;
+                  const closed = type === 'credit_card' || type === 'loan' ? `new:${type}:${name}` : `new:bank:${name}`;
                   const pick = (v: string) => {
                     setAcctPick({ ...acctPick, [name]: v });
                     setEditingAcct(null);
@@ -254,7 +254,7 @@ function Import() {
                       {missing.some((m) => m.name === name) && editingAcct !== name ? (
                         <ChipRow>
                           <Chip label={`＋ New ${NEW_LABEL[type]}${type === 'property' && propertyKind(name) ? ` (${propertyKind(name)})` : ''} “${name}”`} selected={false} onPress={() => pick(`add:${type}:${name}`)} />
-                          <Chip label={`Closed ${type === 'credit_card' ? 'card' : 'account'}`} selected={false} onPress={() => pick(closed)} />
+                          <Chip label={`Closed ${type === 'credit_card' ? 'card' : type === 'loan' ? 'loan' : 'account'}`} selected={false} onPress={() => pick(closed)} />
                         </ChipRow>
                       ) : null}
                       {editingAcct === name ? (
@@ -276,6 +276,11 @@ function Import() {
                               </ChipRow>
                             </View>
                           ))}
+                          <Text style={[styles.hint, { fontWeight: '700', color: colors.text }]}>Loans</Text>
+                          <ChipRow>
+                            <Chip label="＋ New loan" selected={cur === `add:loan:${name}`} onPress={() => pick(`add:loan:${name}`)} />
+                            <Chip label="Closed loan" selected={cur === `new:loan:${name}`} onPress={() => pick(`new:loan:${name}`)} />
+                          </ChipRow>
                           <Text style={[styles.hint, { fontWeight: '700', color: colors.text }]}>Other</Text>
                           <ChipRow>
                             <Chip label="Closed card" selected={cur === `new:credit_card:${name}`} onPress={() => pick(`new:credit_card:${name}`)} />
@@ -301,6 +306,13 @@ function Import() {
                 <Card style={{ backgroundColor: colors.primarySoft }}>
                   <Text style={styles.insightText}>
                     💡 New gold, property and investment accounts start with what you paid in (money moved into them in your file). After import, open each one from your accounts (Home → <Text style={{ fontWeight: '800' }}>Tap for all accounts</Text>) to add today’s value, grams or the property papers.
+                  </Text>
+                </Card>
+              ) : null}
+              {Object.values(accountMap).some((v) => v.startsWith('add:loan:')) ? (
+                <Card style={{ backgroundColor: colors.primarySoft }}>
+                  <Text style={styles.insightText}>
+                    💡 New loans start at 0 and only show the EMIs paid in your file. After import, open each loan (Home → <Text style={{ fontWeight: '800' }}>Tap for all accounts</Text>) and set the <Text style={{ fontWeight: '800' }}>outstanding amount</Text> and EMI.
                   </Text>
                 </Card>
               ) : null}

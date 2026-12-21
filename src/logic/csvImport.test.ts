@@ -204,6 +204,7 @@ describe('new account type from a name in the file', () => {
   it('spots cards, gold, property, investments, deposits and cash', () => {
     const names = ['Amex Gold', 'Gold wallet', 'Apartment Marina', 'Land purchase', 'Stocks portfolio', 'Emirates NBD FD', 'Cash wallet', 'Salary account'];
     expect(names.map(guessType)).toEqual(['credit_card', 'gold', 'property', 'property', 'investment', 'deposit', 'cash', 'bank']);
+    expect(['Car loan ADCB', 'Home mortgage', 'Gold loan', 'Dubai Islamic Finance', 'ADCB credit card'].map(guessType)).toEqual(['loan', 'loan', 'loan', 'loan', 'credit_card']);
     expect(['Apartment Marina', 'Land purchase', 'Villa', 'Plot 12'].map(propertyKind)).toEqual(['flat', 'land', 'house', 'land']);
   });
 });
