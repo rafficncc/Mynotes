@@ -3,7 +3,8 @@ import { parseNum } from '../logic/money';
 import { ask } from '../components/Dialog';
 import { router, useLocalSearchParams, useNavigation } from 'expo-router';
 import { useEffect, useState } from 'react';
-import { Switch, Text, View } from 'react-native';
+import { Text, View } from 'react-native';
+import { Switch } from '../components/Switch';
 import { DateField } from '../components/DateField';
 import { Button, Card, Chip, ChipRow, Empty, Field, ProgressBar, Row, Screen, SectionTitle, styles, HeaderAdd } from '../components/ui';
 import { formatDate, toISODate } from '../logic/dates';
@@ -184,7 +185,7 @@ export default function Emis() {
                     {loanBlocked ? 'The free plan’s loan accounts are all used. Upgrade to Premium to add more.' : `No loan account picked. Adds ${name.trim() ? `“${name.trim()}”` : 'the loan'} to Accounts so net worth and the loan balance are right.`}
                   </Text>
                 </View>
-                {loanBlocked ? null : <Switch value={createLoan} onValueChange={setCreateLoan} trackColor={{ true: colors.primary }} accessibilityLabel="Also create a loan account" />}
+                {loanBlocked ? null : <Switch value={createLoan} onValueChange={setCreateLoan} accessibilityLabel="Also create a loan account" />}
               </Row>
               {createLoan && !loanBlocked && newLoanOwed > 0 ? <Text style={[styles.hint, { color: colors.success, fontWeight: '700' }]}>Still owed now: {money(newLoanOwed)} (loan amount only, without future interest)</Text> : null}
             </View>
@@ -228,7 +229,7 @@ export default function Emis() {
                   <Text style={styles.itemTitle}>Auto-debit (ECS / NACH)</Text>
                   <Text style={styles.hint}>{autoOn ? 'The bank debits it. Actions reminds you to keep the money ready; tap Mark paid once it’s debited.' : 'Off: you pay it yourself (you can pay early).'}</Text>
                 </View>
-                <Switch value={autoOn} onValueChange={setAutoOn} trackColor={{ true: colors.primary }} accessibilityLabel="Auto-debit" />
+                <Switch value={autoOn} onValueChange={setAutoOn} accessibilityLabel="Auto-debit" />
               </Row>
               {payable.length ? (
                 <>

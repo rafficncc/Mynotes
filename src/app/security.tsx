@@ -1,11 +1,11 @@
 import { useEffect, useState } from 'react';
 import { useLocalSearchParams } from 'expo-router';
-import { Switch, Text, TextInput, View } from 'react-native';
+import { Text, TextInput, View } from 'react-native';
+import { Switch } from '../components/Switch';
 import { ask } from '../components/Dialog';
 import { Button, Card, Chip, ChipRow, Row, Screen, SectionTitle, styles } from '../components/ui';
 import { biometricsAvailable, clearPin, setPin, unlockWithBiometrics, verifyPin } from '../services/appLock';
 import { useStore } from '../store/useStore';
-import { colors } from '../theme';
 
 const AFTER = [0, 1, 5, 15];
 
@@ -74,7 +74,6 @@ export default function Security() {
           <Switch
             value={step === 'off' ? false : step === 'new' || step === 'confirm' || !!settings.lockEnabled}
             onValueChange={(v) => (v === !!settings.lockEnabled ? (setStep('idle'), setPinText('')) : v ? setStep('new') : turnOff())}
-            trackColor={{ true: colors.primary }}
             accessibilityLabel="App lock"
           />
         </Row>
@@ -107,7 +106,7 @@ export default function Security() {
             {bioOk ? (
               <Row>
                 <Text style={[styles.itemTitle, { flex: 1 }]}>Use fingerprint / face</Text>
-                <Switch value={!!settings.useBiometrics} onValueChange={(v) => updateSettings({ useBiometrics: v })} trackColor={{ true: colors.primary }} accessibilityLabel="Use fingerprint or face" />
+                <Switch value={!!settings.useBiometrics} onValueChange={(v) => updateSettings({ useBiometrics: v })} accessibilityLabel="Use fingerprint or face" />
               </Row>
             ) : null}
             <Button title="Change PIN" variant="secondary" icon="key-outline" onPress={() => setStep('new')} />
@@ -122,7 +121,7 @@ export default function Security() {
             <Text style={styles.itemTitle}>Hide amounts</Text>
             <Text style={styles.itemSub}>Shows ₹•••• instead of numbers, for using the app in public. Tap the eye on Home to switch quickly.</Text>
           </View>
-          <Switch value={!!settings.hideAmounts} onValueChange={(v) => updateSettings({ hideAmounts: v })} trackColor={{ true: colors.primary }} accessibilityLabel="Hide amounts" />
+          <Switch value={!!settings.hideAmounts} onValueChange={(v) => updateSettings({ hideAmounts: v })} accessibilityLabel="Hide amounts" />
         </Row>
       </Card>
 

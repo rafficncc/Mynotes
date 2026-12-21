@@ -2,7 +2,8 @@ import { parseNum } from '../logic/money';
 import { ask } from '../components/Dialog';
 import { router, useLocalSearchParams, useNavigation } from 'expo-router';
 import { useEffect, useMemo, useState } from 'react';
-import { Switch, Text, View } from 'react-native';
+import { Text, View } from 'react-native';
+import { Switch } from '../components/Switch';
 import { DateField } from '../components/DateField';
 import { Button, Card, Chip, ChipRow, Field, HeaderAdd, ListItem, Row, Screen, SectionTitle, Stat, styles } from '../components/ui';
 import { addMonths, diffDays, formatShortDate, parseDate, toISODate } from '../logic/dates';
@@ -256,7 +257,7 @@ export default function Bills() {
                 {frequency === 'monthly' ? 'Kept aside from your money until it’s paid.' : 'A little is put aside every month, so the full amount is ready on the due date (Premium).'}
               </Text>
             </View>
-            <Switch value={holdOn} onValueChange={setHoldOn} trackColor={{ true: colors.primary }} accessibilityLabel={`Keep money aside for this ${noun}`} />
+            <Switch value={holdOn} onValueChange={setHoldOn} accessibilityLabel={`Keep money aside for this ${noun}`} />
           </Row>
           </>
           ) : null}

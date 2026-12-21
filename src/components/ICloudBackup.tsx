@@ -1,6 +1,7 @@
 import { router } from 'expo-router';
 import { useEffect, useState, type ReactNode } from 'react';
-import { ActivityIndicator, Switch, Text, View } from 'react-native';
+import { ActivityIndicator, Text, View } from 'react-native';
+import { Switch } from './Switch';
 import { formatDate, toISODate } from '../logic/dates';
 import { relinkPhotos } from '../logic/photos';
 import type { AppData } from '../logic/types';
@@ -101,7 +102,6 @@ export function ICloudBackupPanel() {
           value={auto}
           disabled={off}
           onValueChange={(v) => (premium ? updateSettings({ icloudBackup: v }) : router.push('/premium'))}
-          trackColor={{ true: colors.primary }}
           accessibilityLabel="Back up to iCloud automatically"
         />
       </Row>

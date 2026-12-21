@@ -7,7 +7,8 @@ import { t } from '../i18n';
 import { router, useLocalSearchParams, useNavigation } from 'expo-router';
 import { useEffect, useMemo, useState, type ReactNode } from 'react';
 import { challengeAtRisk } from '../logic/motivation';
-import { Animated, Image, Modal, Platform, ScrollView, Switch, Text, TextInput, View } from 'react-native';
+import { Animated, Image, Modal, Platform, ScrollView, Text, TextInput, View } from 'react-native';
+import { Switch } from '../components/Switch';
 import { KeyboardAvoidingView, KeyboardStickyView } from 'react-native-keyboard-controller';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { Pressable } from '../components/Tap';
@@ -865,7 +866,7 @@ export default function AddTransaction() {
                     <Text style={styles.itemTitle}>Converted to EMI?</Text>
                     <Text style={styles.itemSub}>The card bill will then include only the monthly instalment.</Text>
                   </View>
-                  <Switch value={emiOn} onValueChange={setEmiOn} trackColor={{ true: colors.primary }} accessibilityLabel="Converted to EMI" />
+                  <Switch value={emiOn} onValueChange={setEmiOn} accessibilityLabel="Converted to EMI" />
                 </Row>
                 {emiOn ? (
                   <>

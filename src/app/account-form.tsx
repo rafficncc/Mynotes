@@ -3,7 +3,8 @@ import { DateField } from '../components/DateField';
 import { ask } from '../components/Dialog';
 import { router, useLocalSearchParams } from 'expo-router';
 import { useState } from 'react';
-import { Switch, Text, View } from 'react-native';
+import { Text, View } from 'react-native';
+import { Switch } from '../components/Switch';
 import { Pressable } from '../components/Tap';
 import { Button, Card, Chip, ChipRow, Field, Icon, ProgressBar, Row, Screen, styles } from '../components/ui';
 import { ACCOUNT_GROUP_OF, ACCOUNT_GROUPS, ACCOUNT_TYPE_ICON, ACCOUNT_TYPE_LABEL, INVEST_OPTIONS, investOption, isLiability } from '../logic/balances';
@@ -542,7 +543,7 @@ export default function AccountForm() {
               <Text style={styles.itemTitle}>EMI for this loan</Text>
               <Text style={styles.hint}>{linkedEmi ? 'Linked to your EMIs. Changes here update it.' : 'Adds it to EMIs with reminders. No need to add it again.'}</Text>
             </View>
-            {linkedEmi ? null : <Switch value={emiOn} onValueChange={setEmiOn} trackColor={{ true: colors.primary }} accessibilityLabel="EMI for this loan" />}
+            {linkedEmi ? null : <Switch value={emiOn} onValueChange={setEmiOn} accessibilityLabel="EMI for this loan" />}
           </Row>
           {emiOn ? (
             <ChipRow>
@@ -788,7 +789,7 @@ function CardOwed(p: {
       )}
       <Row style={{ backgroundColor: colors.bg, borderRadius: 12, padding: 10 }}>
         <Text style={[styles.itemTitle, { flex: 1 }]}>Easy payment plan / EMI on this card</Text>
-        <Switch value={p.eppOn} onValueChange={p.setEppOn} trackColor={{ true: colors.primary }} accessibilityLabel="Easy payment plan or EMI on this card" />
+        <Switch value={p.eppOn} onValueChange={p.setEppOn} accessibilityLabel="Easy payment plan or EMI on this card" />
       </Row>
       {p.eppOn ? (
         <>

@@ -4,7 +4,8 @@ import * as Google from 'expo-auth-session/providers/google';
 import * as WebBrowser from 'expo-web-browser';
 import { useEffect, useState } from 'react';
 import { router } from 'expo-router';
-import { ActivityIndicator, Switch, Text, View } from 'react-native';
+import { ActivityIndicator, Text, View } from 'react-native';
+import { Switch } from './Switch';
 import { formatDate, toISODate } from '../logic/dates';
 import { backupDue, backupToDrive, fetchGoogleProfile, freshGoogle, GOOGLE_SCOPES, googleConfigured, googleIds, downloadBackup, listBackups, restorePhotosFromDrive, type DriveBackup, tokenValid } from '../services/google';
 import { relinkPhotos } from '../logic/photos';
@@ -111,7 +112,6 @@ export function GoogleBackupPanel() {
       <Switch
         value={auto}
         onValueChange={(v) => (premium ? useStore.getState().updateSettings({ autoBackup: v }) : router.push('/premium'))}
-        trackColor={{ true: colors.primary }}
         accessibilityLabel="Back up every day"
       />
     </Row>

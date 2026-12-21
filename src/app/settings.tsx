@@ -3,7 +3,8 @@ import { ask } from '../components/Dialog';
 import { router } from 'expo-router';
 import Constants from 'expo-constants';
 import { useMemo, useState } from 'react';
-import { Modal, Platform, Switch, Text, TextInput, View } from 'react-native';
+import { Modal, Platform, Text, TextInput, View } from 'react-native';
+import { Switch } from '../components/Switch';
 import { Pressable } from '../components/Tap';
 import { shareTextFile } from '../services/files';
 import { PinPad } from '../components/LockScreen';
@@ -133,7 +134,7 @@ export default function Settings() {
           <Text style={styles.itemTitle}>Show Nutty 🐿️</Text>
           <Text style={styles.itemSub}>The squirrel by the “Add or describe” bar and in the chat.</Text>
         </View>
-        <Switch value={s.showNuts !== false} onValueChange={(v) => updateSettings({ showNuts: v })} trackColor={{ true: colors.primary }} accessibilityLabel="Show Nutty the squirrel" />
+        <Switch value={s.showNuts !== false} onValueChange={(v) => updateSettings({ showNuts: v })} accessibilityLabel="Show Nutty the squirrel" />
       </Row>
 
       <SectionTitle title={t('Spending cycle')} />
@@ -197,14 +198,14 @@ export default function Settings() {
             <Text style={styles.itemTitle}>Payment & expiry reminders</Text>
             <Text style={styles.itemSub}>Phone notifications at 9 AM, using the “remind me” days you set on each bill, EMI, card and document.</Text>
           </View>
-          <Switch value={s.notificationsEnabled} onValueChange={toggleReminders} trackColor={{ true: colors.primary }} accessibilityLabel="Payment and expiry reminders" />
+          <Switch value={s.notificationsEnabled} onValueChange={toggleReminders} accessibilityLabel="Payment and expiry reminders" />
         </Row>
         <Row>
           <View style={{ flex: 1 }}>
             <Text style={styles.itemTitle}>Daily expense reminder</Text>
             <Text style={styles.itemSub}>An evening nudge to add what you spent. Skipped on days you already added something.</Text>
           </View>
-          <Switch value={s.dailyReminder !== false} onValueChange={(v) => updateSettings({ dailyReminder: v })} trackColor={{ true: colors.primary }} accessibilityLabel="Daily expense reminder" />
+          <Switch value={s.dailyReminder !== false} onValueChange={(v) => updateSettings({ dailyReminder: v })} accessibilityLabel="Daily expense reminder" />
         </Row>
         {s.dailyReminder !== false ? (
           <ChipRow>
@@ -218,14 +219,14 @@ export default function Settings() {
             <Text style={styles.itemTitle}>Weekly summary</Text>
             <Text style={styles.itemSub}>Sunday evening: how much you spent this week vs last week.</Text>
           </View>
-          <Switch value={s.weeklySummary !== false} onValueChange={(v) => updateSettings({ weeklySummary: v })} trackColor={{ true: colors.primary }} accessibilityLabel="Weekly summary" />
+          <Switch value={s.weeklySummary !== false} onValueChange={(v) => updateSettings({ weeklySummary: v })} accessibilityLabel="Weekly summary" />
         </Row>
         <Row>
           <View style={{ flex: 1 }}>
             <Text style={styles.itemTitle}>Monthly summary</Text>
             <Text style={styles.itemSub}>When a new cycle starts: what came in, what went out and where it went.</Text>
           </View>
-          <Switch value={s.monthlySummary !== false} onValueChange={(v) => updateSettings({ monthlySummary: v })} trackColor={{ true: colors.primary }} accessibilityLabel="Monthly summary" />
+          <Switch value={s.monthlySummary !== false} onValueChange={(v) => updateSettings({ monthlySummary: v })} accessibilityLabel="Monthly summary" />
         </Row>
         <Text style={styles.label}>Remind me at</Text>
         <ChipRow>
@@ -260,7 +261,7 @@ export default function Settings() {
             <Text style={styles.itemTitle}>I always pay card bills in full</Text>
             <Text style={styles.itemSub}>Turn off if you carry a card balance – then the app won’t suggest paying by card.</Text>
           </View>
-          <Switch value={s.payCardsInFull} onValueChange={(v) => updateSettings({ payCardsInFull: v })} trackColor={{ true: colors.primary }} accessibilityLabel="I always pay card bills in full" />
+          <Switch value={s.payCardsInFull} onValueChange={(v) => updateSettings({ payCardsInFull: v })} accessibilityLabel="I always pay card bills in full" />
         </Row>
       </Card>
 
