@@ -10,11 +10,53 @@ import { colors } from '../theme';
 import { Pressable } from './Tap';
 import { Button, Chip, ChipRow, Field, Icon, Row } from './ui';
 
-export const CATEGORY_ICONS = [
-  'pricetag-outline', 'paw-outline', 'barbell-outline', 'bicycle-outline', 'book-outline', 'construct-outline', 'flower-outline',
-  'game-controller-outline', 'heart-outline', 'leaf-outline', 'musical-notes-outline', 'people-outline', 'restaurant-outline',
-  'shirt-outline', 'sparkles-outline', 'hammer-outline', 'water-outline', 'wine-outline', 'boat-outline', 'bus-outline',
-  'cafe-outline', 'color-palette-outline', 'globe-outline', 'laptop-outline', 'cash-outline', 'gift-outline',
+/** Icons offered for a category: one per common kind of spend or income, with a short name. */
+export const CATEGORY_ICONS: { icon: string; label: string }[] = [
+  { icon: 'cart-outline', label: 'Groceries' },
+  { icon: 'home-outline', label: 'Rent' },
+  { icon: 'flash-outline', label: 'Utilities' },
+  { icon: 'water-outline', label: 'Water' },
+  { icon: 'wifi-outline', label: 'Internet' },
+  { icon: 'phone-portrait-outline', label: 'Mobile' },
+  { icon: 'calendar-number-outline', label: 'EMIs' },
+  { icon: 'card-outline', label: 'Card bill' },
+  { icon: 'library-outline', label: 'Govt & fees' },
+  { icon: 'shield-checkmark-outline', label: 'Insurance' },
+  { icon: 'car-outline', label: 'Car & fuel' },
+  { icon: 'bus-outline', label: 'Transport' },
+  { icon: 'airplane-outline', label: 'Travel' },
+  { icon: 'restaurant-outline', label: 'Dining' },
+  { icon: 'fast-food-outline', label: 'Delivery' },
+  { icon: 'cafe-outline', label: 'Coffee' },
+  { icon: 'medkit-outline', label: 'Medical' },
+  { icon: 'fitness-outline', label: 'Fitness' },
+  { icon: 'school-outline', label: 'School' },
+  { icon: 'book-outline', label: 'Books' },
+  { icon: 'happy-outline', label: 'Kids' },
+  { icon: 'easel-outline', label: 'Tuition' },
+  { icon: 'football-outline', label: 'Sports class' },
+  { icon: 'musical-notes-outline', label: 'Music class' },
+  { icon: 'color-palette-outline', label: 'Art class' },
+  { icon: 'people-outline', label: 'Family' },
+  { icon: 'paw-outline', label: 'Pets' },
+  { icon: 'bag-handle-outline', label: 'Shopping' },
+  { icon: 'shirt-outline', label: 'Clothes' },
+  { icon: 'diamond-outline', label: 'Gold' },
+  { icon: 'cut-outline', label: 'Salon' },
+  { icon: 'film-outline', label: 'Movies' },
+  { icon: 'game-controller-outline', label: 'Games' },
+  { icon: 'repeat-outline', label: 'Apps & subs' },
+  { icon: 'gift-outline', label: 'Gifts' },
+  { icon: 'moon-outline', label: 'Ramadan' },
+  { icon: 'heart-outline', label: 'Charity' },
+  { icon: 'construct-outline', label: 'Repairs' },
+  { icon: 'paper-plane-outline', label: 'Sent home' },
+  { icon: 'trending-up-outline', label: 'Investing' },
+  { icon: 'cash-outline', label: 'Cash' },
+  { icon: 'briefcase-outline', label: 'Salary' },
+  { icon: 'storefront-outline', label: 'Business' },
+  { icon: 'stats-chart-outline', label: 'Dividends' },
+  { icon: 'pricetag-outline', label: 'Other' },
 ];
 export const CATEGORY_COLORS = ['#2E7D32', '#1565C0', '#6A1B9A', '#C62828', '#EF6C00', '#00838F', '#AD1457', '#5D4037', '#F9A825', '#455A64'];
 
@@ -25,7 +67,7 @@ export function NewBudgetCategory({ visible, onClose }: { visible: boolean; onCl
   const { categories, addCategory, setBudget } = useStore();
   const [name, setName] = useState('');
   const [kind, setKind] = useState<CategoryKind>('want');
-  const [icon, setIcon] = useState(CATEGORY_ICONS[1]);
+  const [icon, setIcon] = useState('pricetag-outline');
   const [color, setColor] = useState(CATEGORY_COLORS[2]);
   const [limit, setLimit] = useState('');
   const amount = parseNum(limit) || 0;
@@ -71,13 +113,7 @@ export function NewBudgetCategory({ visible, onClose }: { visible: boolean; onCl
               <Chip label="Need" selected={kind === 'need'} onPress={() => setKind('need')} />
               <Chip label="Want" selected={kind === 'want'} onPress={() => setKind('want')} />
             </ChipRow>
-            <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 6 }}>
-              {CATEGORY_ICONS.map((i) => (
-                <Pressable key={i} onPress={() => setIcon(i)} accessibilityLabel={`Icon ${i.replace('-outline', '')}`} style={{ padding: 8, borderRadius: 10, backgroundColor: icon === i ? `${color}22` : colors.bg, borderWidth: 1, borderColor: icon === i ? color : 'transparent' }}>
-                  <Icon name={i} color={icon === i ? color : colors.muted} />
-                </Pressable>
-              ))}
-            </View>
+            <IconPicker icon={icon} color={color} onPick={setIcon} />
             <Row style={{ flexWrap: 'wrap', gap: 10 }}>
               {CATEGORY_COLORS.map((c) => (
                 <Pressable key={c} onPress={() => setColor(c)} accessibilityLabel={`Colour ${c}`} style={{ width: 30, height: 30, borderRadius: 15, backgroundColor: c, borderWidth: 3, borderColor: color === c ? colors.text : 'transparent' }} />
@@ -90,5 +126,23 @@ export function NewBudgetCategory({ visible, onClose }: { visible: boolean; onCl
         </View>
       </KeyboardAvoidingView>
     </Modal>
+  );
+}
+
+/** Grid of category icons with their names; the picked one takes the category colour. */
+export function IconPicker({ icon, color, onPick }: { icon: string; color: string; onPick: (icon: string) => void }) {
+  return (
+    <View style={{ flexDirection: 'row', flexWrap: 'wrap', rowGap: 8 }}>
+      {CATEGORY_ICONS.map(({ icon: i, label }) => (
+        <Pressable key={i} onPress={() => onPick(i)} accessibilityRole="button" accessibilityLabel={`${label} icon`} accessibilityState={{ selected: icon === i }} style={{ width: '16.66%', alignItems: 'center', gap: 3 }}>
+          <View style={{ padding: 8, borderRadius: 10, backgroundColor: icon === i ? `${color}22` : colors.bg, borderWidth: 1, borderColor: icon === i ? color : 'transparent' }}>
+            <Icon name={i} color={icon === i ? color : colors.muted} />
+          </View>
+          <Text style={{ fontSize: 10, color: icon === i ? color : colors.muted, textAlign: 'center' }} numberOfLines={2}>
+            {label}
+          </Text>
+        </Pressable>
+      ))}
+    </View>
   );
 }

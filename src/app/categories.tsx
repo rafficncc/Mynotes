@@ -3,8 +3,8 @@ import { router, useLocalSearchParams, useNavigation } from 'expo-router';
 import { useEffect, useState } from 'react';
 import { Text, View } from 'react-native';
 import { Pressable } from '../components/Tap';
-import { CATEGORY_COLORS, CATEGORY_ICONS } from '../components/NewBudgetCategory';
-import { Button, Card, Chip, ChipRow, Field, HeaderAdd, Icon, ListItem, Screen, SectionTitle, styles } from '../components/ui';
+import { CATEGORY_COLORS, IconPicker } from '../components/NewBudgetCategory';
+import { Button, Card, Chip, ChipRow, Field, HeaderAdd, ListItem, Screen, SectionTitle, styles } from '../components/ui';
 import type { CategoryKind } from '../logic/types';
 import { useStore } from '../store/useStore';
 import { colors } from '../theme';
@@ -16,7 +16,6 @@ const KINDS: { key: CategoryKind; label: string; hint: string }[] = [
   { key: 'income', label: 'Income', hint: 'Money coming in' },
 ];
 
-const ICONS = CATEGORY_ICONS;
 const COLORS = CATEGORY_COLORS;
 
 export default function Categories() {
@@ -24,7 +23,7 @@ export default function Categories() {
   const { categories, addCategory, updateCategory, deleteCategory } = useStore();
   const [name, setName] = useState('');
   const [kind, setKind] = useState<CategoryKind>(params.kind ?? 'want');
-  const [icon, setIcon] = useState(ICONS[0]);
+  const [icon, setIcon] = useState('cart-outline');
   const [color, setColor] = useState(COLORS[0]);
   const [editing, setEditing] = useState<string | null>(null);
   // Opened from Add transaction with ?kind= → go straight to the new-category form.
@@ -78,13 +77,7 @@ export default function Categories() {
           </ChipRow>
           <Text style={styles.hint}>{KINDS.find((k) => k.key === kind)?.hint}. Used for the 50-30-20 check.</Text>
           <Text style={styles.label}>Icon</Text>
-          <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 8 }}>
-            {ICONS.map((i) => (
-              <Pressable key={i} onPress={() => setIcon(i)} accessibilityRole="button" accessibilityLabel={`${i.replace(/-outline$/, '').replace(/-/g, ' ')} icon`} accessibilityState={{ selected: icon === i }} style={{ padding: 8, borderRadius: 10, backgroundColor: icon === i ? `${color}22` : colors.bg, borderWidth: 1, borderColor: icon === i ? color : 'transparent' }}>
-                <Icon name={i} color={icon === i ? color : colors.muted} />
-              </Pressable>
-            ))}
-          </View>
+          <IconPicker icon={icon} color={color} onPick={setIcon} />
           <Text style={styles.label}>Colour</Text>
           <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 10 }}>
             {COLORS.map((c) => (
