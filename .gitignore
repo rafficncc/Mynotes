@@ -40,3 +40,6 @@ yarn-error.*
 /ios
 /android
 play-service-account.json
+
+# local build outputs (AAB/APK, site zips) - never commit
+release/
