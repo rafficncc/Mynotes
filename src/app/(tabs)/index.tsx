@@ -455,7 +455,7 @@ export default function Home() {
                 </Pressable>
               ))}
               <View style={{ alignItems: 'flex-end', justifyContent: 'center' }}>
-                <Text style={{ color: colors.muted, fontSize: 11 }}>Kept</Text>
+                <Text style={{ color: colors.muted, fontSize: 11 }}>Left</Text>
                 <CountUp value={view.savings} format={compact} style={{ fontSize: 19, fontWeight: '900', color: view.savings >= 0 ? colors.text : L.red }} />
               </View>
             </Row>

@@ -66,7 +66,7 @@ export default function Actions() {
   const [status, setStatus] = useState<ActionStatus | null>(null);
   const on = new Date();
   const actions = useMemo(() => generateActions(data, on), [data]); // eslint-disable-line react-hooks/exhaustive-deps
-  const shown = actions.filter((a) => (filter === 'all' || a.kind === filter) && (!status || a.status === status));
+  const shown = actions.filter((a) => (filter === 'all' || a.kind === filter) && (status ? a.status === status : a.status !== 'done'));
   const toPay = actions.filter((a) => a.status !== 'done' && a.amount).reduce((s, a) => s + (a.amount ?? 0), 0);
   const sel = SECTIONS.find((x) => x.key === status);
   const counts = (k: ActionStatus) => actions.filter((a) => a.status === k).length;
@@ -408,7 +408,7 @@ export default function Actions() {
                       </Text>
                     </View>
                   ) : null}
-                  {!kids && done && (a.kind === 'plan' || a.kind === 'bill' || a.kind === 'emi') ? (
+                  {!kids && done && (a.kind === 'plan' || a.kind === 'bill' || a.kind === 'emi' || a.kind === 'card') ? (
                     <Row style={{ gap: 8 }}>
                       <Pressable onPress={() => undoDone(a)} accessibilityRole="button" accessibilityLabel={`Undo ${a.title}`} style={{ flex: 1, flexDirection: 'row', gap: 6, alignItems: 'center', justifyContent: 'center', backgroundColor: colors.warningSoft, borderRadius: 12, paddingVertical: 7 }}>
                         <Icon name="arrow-undo-outline" size={15} color={colors.warning} />
@@ -476,6 +476,13 @@ export default function Actions() {
           </View>
         );
       })}
+      {!status && counts('done') ? (
+        <Pressable onPress={() => setStatus('done')} accessibilityRole="button" hitSlop={6} style={{ alignItems: 'center', paddingVertical: 6 }}>
+          <Text style={{ color: colors.muted, fontSize: 13 }}>
+            ✓ {counts('done')} done this cycle · tap <Text style={{ color: colors.success, fontWeight: '800' }}>Done</Text> to see {counts('done') === 1 ? 'it' : 'them'}
+          </Text>
+        </Pressable>
+      ) : null}
 
       <SectionTitle title={t('Manage')} />
       <ChipRow>

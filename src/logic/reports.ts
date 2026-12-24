@@ -150,7 +150,7 @@ function tiles(income: number, spent: number, net: number, money: (n: number) =>
   return `<div class="tiles">
     <div class="tile g1"><div class="k">Income</div><div class="v">${esc(money(income))}</div></div>
     <div class="tile g2"><div class="k">Spent</div><div class="v">${esc(money(spent))}</div>${spentNote ? `<div class="s">${spentNote}</div>` : ''}</div>
-    <div class="tile g3"><div class="k">Kept</div><div class="v">${esc(money(income - spent))}</div>${kept !== null ? `<div class="s">${kept}% of income</div>` : ''}</div>
+    <div class="tile g3"><div class="k">Left</div><div class="v">${esc(money(income - spent))}</div>${kept !== null ? `<div class="s">${kept}% of income</div>` : ''}</div>
     <div class="tile g4"><div class="k">Net worth</div><div class="v">${esc(money(net))}</div></div>
   </div>`;
 }

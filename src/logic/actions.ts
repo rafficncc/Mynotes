@@ -89,7 +89,15 @@ export function generateActions(data: AppData, on: Date = new Date()): ActionIte
   for (const card of data.accounts) {
     if (card.archived || !isCreditCardConfigured(card)) continue;
     const info = cardCycleInfo(card, data.transactions, balances[card.id] ?? 0, on, data.emis);
-    if (info.amountDue <= 0) continue;
+    if (info.amountDue <= 0) {
+      // Bill fully paid: listed as done until the next statement, under its latest payment
+      const pay = info.paidSince > 0 ? data.transactions.filter((t) => t.type === 'transfer' && t.toAccountId === card.id && diffDays(parseDate(t.date), info.lastStatement) > 0).sort((x, y) => y.date.localeCompare(x.date))[0] : undefined;
+      if (pay) {
+        const from = name(pay.accountId);
+        out.push({ id: `card-done-${card.id}`, kind: 'card', title: `${card.name} bill`, subtitle: `Paid ${toISODate(parseDate(pay.date))}${from ? ` from ${from}` : ''}`, date: parseDate(pay.date), remindOn: parseDate(pay.date), amount: info.paidSince, status: 'done', icon: 'card', accountId: card.id, transactionId: pay.id });
+      }
+      continue;
+    }
     const remindOn = addDays(info.dueDate, -(card.remindDaysBefore ?? CARD_REMIND_DEFAULT));
     if (!inScope(info.dueDate, remindOn)) continue;
     out.push({

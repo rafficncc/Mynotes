@@ -130,6 +130,16 @@ describe('actions & reminders on demo data', () => {
     expect(actions.some((a) => a.title.includes('Driving licence'))).toBe(false);
   });
 
+  it('a fully paid card bill moves to done until the next statement', () => {
+    const due = actions.find((a) => a.kind === 'card' && a.status !== 'done')!;
+    const pay = txn({ id: 'pay', type: 'transfer', amount: due.amount!, date: toISODate(on), accountId: 'bank', toAccountId: due.accountId });
+    const after = generateActions({ ...data, transactions: [...data.transactions, pay] }, on).filter((a) => a.accountId === due.accountId && a.kind === 'card');
+    expect(after.map((a) => [a.status, a.amount, a.transactionId])).toEqual([['done', due.amount, 'pay']]);
+    // Paying half leaves it to pay, not done
+    const half = generateActions({ ...data, transactions: [...data.transactions, { ...pay, amount: due.amount! / 2 }] }, on).find((a) => a.accountId === due.accountId && a.kind === 'card');
+    expect(half?.status).not.toBe('done');
+  });
+
   it('groups by days to the due date, not the reminder date', () => {
     // e.g. an EMI due in 4 days with a 3-day reminder is due soon; a visa 25 days away with a 30-day reminder is later
     for (const a of actions.filter((x) => x.status !== 'done')) {

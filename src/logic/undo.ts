@@ -8,6 +8,8 @@ export const paidKey = (a: Pick<ActionItem, 'kind' | 'billId' | 'emiId'>) => (a.
 /** What Mark done / Pay & record recorded for a done item: the payment and any EMI interest part. */
 export function paidTxns(data: AppData, a: ActionItem): Transaction[] {
   const iso = toISODate(a.date);
+  // A paid card bill: its latest payment to the card
+  if (a.kind === 'card') return data.transactions.filter((t) => t.id === a.transactionId);
   const main = a.plan
     ? data.transactions.filter((t) => t.planKey === `${a.plan!.id}@${iso}` || (a.plan!.ref.kind === 'emergency' && t.planKey === `plan-ef@${iso}`))
     : data.transactions.filter((t) => t.paidFor && t.paidFor === paidKey(a) && t.date === iso);
