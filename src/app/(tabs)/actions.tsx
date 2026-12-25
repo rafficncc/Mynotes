@@ -1,7 +1,7 @@
-import { router, type Href } from 'expo-router';
+import { router, useFocusEffect, type Href } from 'expo-router';
 import { CurrencySwitch } from '../../components/CurrencyBits';
 import { t } from '../../i18n';
-import { useMemo, useState } from 'react';
+import { useCallback, useMemo, useState } from 'react';
 import { ScrollView, Text, View } from 'react-native';
 import { Pressable } from '../../components/Tap';
 import { GradientBg } from '../../components/GradientBg';
@@ -13,10 +13,11 @@ import { toast } from '../../components/Toast';
 import { ask, choose } from '../../components/Dialog';
 import { canPayFrom } from '../../logic/balances';
 import { alreadyPaid, billPayment, emiInterest, emiPayment, premiumPayment, recordEmiPayment } from '../../logic/payments';
-import { notifyBalance, useAppData, useBalances, useCycle, useMoney } from '../../store/hooks';
+import { notifyBalance, useAllData, useAppData, useBalances, useCurrencies, useCycle, useMoney } from '../../store/hooks';
+import { placeLabel, viewFor } from '../../logic/currencyView';
 import { useStore } from '../../store/useStore';
 import { colors, isDark } from '../../theme';
-import { CountUp, Pop, smoothLayout } from '../../components/Motion';
+import { CountUp, Pulse3, Pop, smoothLayout } from '../../components/Motion';
 import { PlanConfirm } from '../../components/PlanConfirm';
 import { planHandled, planUndo } from '../../logic/plans';
 import { lastPaidBefore, paidKey, paidTxns } from '../../logic/undo';
@@ -70,6 +71,18 @@ export default function Actions() {
   const toPay = actions.filter((a) => a.status !== 'done' && a.amount).reduce((s, a) => s + (a.amount ?? 0), 0);
   const sel = SECTIONS.find((x) => x.key === status);
   const counts = (k: ActionStatus) => actions.filter((a) => a.status === k).length;
+  // Two currencies: what is still to do in each, so the one not shown isn't missed
+  const all = useAllData();
+  const cx = useCurrencies();
+  const other = cx.two ? (cx.view === cx.main ? cx.home! : cx.main) : undefined;
+  const todoHere = actions.filter((a) => a.status !== 'done');
+  const otherAll = useMemo(() => (other ? generateActions(viewFor(all, other), new Date()).filter((a) => a.status !== 'done') : []), [all, other]);
+  // Documents and warranties show in both currencies: count only what belongs to each one
+  const both = new Set(otherAll.filter((a) => todoHere.some((h) => h.id === a.id)).map((a) => a.id));
+  const otherTodo = otherAll.filter((a) => !both.has(a.id)).sort((a, b) => +a.date - +b.date);
+  const todoBy = other ? { [cx.view]: todoHere.filter((a) => !both.has(a.id)).length, [other]: otherTodo.length } : undefined;
+  const [blink, setBlink] = useState(0);
+  useFocusEffect(useCallback(() => setBlink((n) => n + 1), []));
 
   // ✏️ opens the item's own edit form
   const editRoute = (a: ActionItem): string | undefined => {
@@ -240,7 +253,18 @@ export default function Actions() {
   return (
     <View style={{ flex: 1 }}>
     <Screen>
-      <CurrencySwitch />
+      <CurrencySwitch counts={todoBy} blink={blink} />
+      {other && otherTodo.length ? (
+        <Pulse3 run={blink}>
+          <Pressable onPress={() => cx.setView(other)} accessibilityRole="button" accessibilityLabel={`${otherTodo.length} to do in ${other}. Show them`} style={{ flexDirection: 'row', alignItems: 'center', gap: 8, backgroundColor: colors.warningSoft, borderRadius: 12, paddingHorizontal: 12, paddingVertical: 10 }}>
+            <Text style={{ flex: 1, color: isDark ? '#E8C97A' : '#7A5A12', fontWeight: '700', fontSize: 13 }}>
+              {otherTodo.length} to do in {placeLabel(other)}
+              {otherTodo.some((a) => a.amount) ? ` · ${cx.fmt(otherTodo.reduce((t, a) => t + (a.amount ?? 0), 0), other)}` : ''} · next {formatShortDate(otherTodo[0].date)}
+            </Text>
+            <Text style={{ color: colors.primary, fontWeight: '900', fontSize: 13 }}>See ›</Text>
+          </Pressable>
+        </Pulse3>
+      ) : null}
       <TipCard
         id="actions"
         title="How the Actions tab works"

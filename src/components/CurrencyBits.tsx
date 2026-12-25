@@ -7,6 +7,7 @@ import { useCurrencies } from '../store/hooks';
 import { useStore } from '../store/useStore';
 import { colors } from '../theme';
 import { Chip, ChipRow, Field, styles } from './ui';
+import { Pulse3 } from './Motion';
 
 // Countries people most often keep money in while living abroad
 const HOME_CHOICES = ['INR', 'PKR', 'BDT', 'LKR', 'NPR', 'PHP', 'EGP', 'NGN', 'KES', 'IDR'];
@@ -57,9 +58,10 @@ export function HomeCurrencyPicker() {
 }
 
 /** Shows which currency the screen is in and switches between main and home (two-currency users only). */
-export function CurrencySwitch() {
+export function CurrencySwitch({ counts, blink = 0 }: { counts?: Record<string, number>; blink?: number } = {}) {
   const { two, main, home, view, setView } = useCurrencies();
   if (!two) return null;
+  const badge = (c: string) => <View style={{ minWidth: 20, height: 20, borderRadius: 10, backgroundColor: colors.danger, alignItems: 'center', justifyContent: 'center', paddingHorizontal: 5 }}><Text style={{ color: '#fff', fontSize: 11, fontWeight: '900' }}>{counts![c]}</Text></View>;
   return (
     <View style={{ flexDirection: 'row', backgroundColor: colors.card, borderRadius: 14, padding: 4, borderWidth: 1, borderColor: colors.border }}>
       {[main, home!].map((c) => (
@@ -68,9 +70,11 @@ export function CurrencySwitch() {
           accessibilityRole="button"
           accessibilityState={{ selected: view === c }}
           onPress={() => setView(c)}
-          style={{ flex: 1, paddingVertical: 8, borderRadius: 10, alignItems: 'center', backgroundColor: view === c ? colors.primary : 'transparent' }}
+          accessibilityLabel={`${placeLabel(c)} ${c}${counts?.[c] ? `, ${counts[c]} to do` : ''}`}
+          style={{ flex: 1, paddingVertical: 8, borderRadius: 10, flexDirection: 'row', justifyContent: 'center', alignItems: 'center', gap: 6, backgroundColor: view === c ? colors.primary : 'transparent' }}
         >
           <Text style={{ color: view === c ? '#fff' : colors.text, fontWeight: '800', fontSize: 13 }}>{placeLabel(c)} · {c}</Text>
+          {counts?.[c] ? (view === c ? badge(c) : <Pulse3 run={blink}>{badge(c)}</Pulse3>) : null}
         </Pressable>
       ))}
     </View>

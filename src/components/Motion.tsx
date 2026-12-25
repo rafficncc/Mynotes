@@ -133,3 +133,17 @@ export function Stagger({ children }: { children: ReactNode }) {
     </Rise>
   ));
 }
+
+/** Pulses 3 times, then stays still; runs again whenever `run` changes. Nothing with "Reduce motion". */
+export function Pulse3({ run, children, style }: { run: number; children: ReactNode; style?: StyleProp<ViewStyle> }) {
+  const [v] = useState(() => new Animated.Value(0));
+  useEffect(() => {
+    if (reduceMotion) return;
+    const one = Animated.sequence([
+      Animated.timing(v, { toValue: 1, duration: 260, useNativeDriver: native }),
+      Animated.timing(v, { toValue: 0, duration: 260, useNativeDriver: native }),
+    ]);
+    Animated.sequence([one, Animated.delay(120), one, Animated.delay(120), one]).start();
+  }, [run, v]);
+  return <Animated.View style={[style, { opacity: v.interpolate({ inputRange: [0, 1], outputRange: [1, 0.55] }), transform: [{ scale: v.interpolate({ inputRange: [0, 1], outputRange: [1, 1.12] }) }] }]}>{children}</Animated.View>;
+}
