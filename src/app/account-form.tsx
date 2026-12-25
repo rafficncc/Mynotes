@@ -49,6 +49,8 @@ export default function AccountForm() {
   // The field shows today's balance (opening + recorded transactions); saving maps it back to an opening balance
   const balances = useBalances();
   const moved = existing ? (balances[existing.id] ?? existing.openingBalance) - existing.openingBalance : 0;
+  // New investment, deposit or gold bought now: the amount comes out of this account as a transfer ('' = already held)
+  const [paidFrom, setPaidFrom] = useState('');
   const [balance, setBalance] = useState(() => {
     if (!existing) return params.balance ?? '';
     const now = existing.openingBalance + moved;
@@ -110,6 +112,9 @@ export default function AccountForm() {
   const [inv, setInv] = useState<Inv>(() => invFrom(existing));
   const setI = (patch: Partial<Inv>) => setInv((x) => ({ ...x, ...patch }));
   const kindForm = KIND_FORM[investKind];
+  // Chit funds and pensions (EPF/NPS) aren't bought in one go from a bank account
+  const canBuyNow = !existing && (type === 'deposit' || type === 'gold' || (type === 'investment' && !['chit', 'epf', 'nps'].includes(investKind)));
+  const payFromAccounts = store.accounts.filter((a) => !a.archived && ['cash', 'bank', 'wallet'].includes(a.type));
   const setSip = (i: number, patch: Partial<(typeof sips)[number]>) => setSips((l) => l.map((s, j) => (j === i ? { ...s, ...patch } : s)));
   // Opened from Investments (or editing one): only investment choices, no loans or cards.
   const investOnly = group === 'investment' && (params.type === 'investment' || !!existing);
@@ -288,9 +293,15 @@ export default function AccountForm() {
       linkedBankId: type === 'debit_card' ? linkedBankId || undefined : undefined,
       logo: showLogo ? logo : undefined,
     };
+    const buyNow = !existing && canBuyNow && paidFrom && amt > 0;
+    if (buyNow) {
+      payload.openingBalance = 0;
+      if (type === 'investment' && kindForm.gain && !payload.invested) payload.invested = amt;
+    }
     let id = existing?.id;
     if (existing) store.updateAccount(existing.id, payload);
     else id = store.addAccount(payload);
+    if (buyNow && id) store.addTransaction({ type: 'transfer', amount: amt, date: toISODate(new Date()), accountId: paidFrom, toAccountId: id, note: `Invested in ${name.trim()}` });
     // Card easy payment plan: created, updated only when its fields changed (so its dates stay), or removed when switched off.
     if (isCard && epp && (!eppInit || eppTouched)) {
       store.saveEmi({
@@ -475,6 +486,24 @@ export default function AccountForm() {
           keyboardType="numbers-and-punctuation"
           placeholder="0"
         />
+      ) : null}
+      {canBuyNow ? (
+        <Card style={{ gap: 8 }}>
+          <Text style={styles.itemTitle}>Is this money you’re putting in now?</Text>
+          <Chip label="No, I already have it" selected={!paidFrom} onPress={() => setPaidFrom('')} />
+          <Text style={styles.hint}>The amount is its value today. No account changes.</Text>
+          <Text style={styles.label}>Yes, paid now from</Text>
+          <ChipRow>
+            {payFromAccounts.map((a) => (
+              <Chip key={a.id} label={a.name} selected={paidFrom === a.id} onPress={() => setPaidFrom(a.id)} />
+            ))}
+          </ChipRow>
+          {paidFrom && parseNum(balance) > 0 ? (
+            <Text style={[styles.hint, { color: colors.success, fontWeight: '700' }]}>
+              ✓ Records a transfer: {payFromAccounts.find((a) => a.id === paidFrom)?.name} → {name.trim() || 'this investment'} · {money(parseNum(balance))} today. That account goes down, this one goes up, net worth stays the same.
+            </Text>
+          ) : null}
+        </Card>
       ) : null}
 
       {type === 'deposit' ? (

@@ -3,7 +3,7 @@ import { useEffect, useState } from 'react';
 import { Text, View } from 'react-native';
 import { GradientBg } from '../components/GradientBg';
 import { Pressable } from '../components/Tap';
-import { Card, Empty, Icon, ListItem, Row, Screen, Stat, styles } from '../components/ui';
+import { Button, Card, Empty, Icon, ListItem, Row, Screen, Stat, styles } from '../components/ui';
 import { ACCOUNT_TYPE_LABEL, investOption, isLiability, keptAside } from '../logic/balances';
 import { emiBlocked } from '../logic/creditCard';
 import { curOf } from '../logic/currencyView';
@@ -78,10 +78,16 @@ export default function AccountStatement() {
           <Text style={{ color: '#fff', fontSize: 26, fontWeight: '900' }}>{owes ? money(Math.max(0, -now) + emiLeft) : show(now)}</Text>
           {emiLeft ? <Text style={{ color: '#ffffffcc', fontSize: 12 }}>incl. {money(emiLeft)} EMI still to bill</Text> : null}
           {acc.type === 'credit_card' && acc.creditLimit ? <Text style={{ color: '#ffffffcc', fontSize: 12 }}>{money(Math.max(0, acc.creditLimit + Math.min(0, now) - emiLeft))} available of {money(acc.creditLimit)}</Text> : null}
-          {invest ? <Text style={{ color: '#ffffffcc', fontSize: 12 }}>Update the value with Edit when it changes</Text> : null}
           {keptAside(acc, now) ? <Text style={{ color: '#ffffffcc', fontSize: 12 }}>☂️ {show(keptAside(acc, now))} kept aside for emergencies</Text> : null}
         </View>
       </View>
+      {/* Invest more: a transfer in from a bank. Update value: market price changes, no money moves. */}
+      {invest ? (
+        <Row>
+          <View style={{ flex: 1 }}><Button title="Invest more" icon="add" onPress={() => router.push(`/add?type=transfer&to=${acc.id}&invest=1`)} /></View>
+          <View style={{ flex: 1 }}><Button title="Update value" variant="secondary" icon="create-outline" onPress={() => router.push(`/account-form?id=${acc.id}`)} /></View>
+        </Row>
+      ) : null}
 
       {range ? (
         <Pressable onPress={() => setPicking(true)} accessibilityRole="button" accessibilityLabel="Change dates" style={{ flexDirection: 'row', alignItems: 'center', gap: 8, backgroundColor: colors.primary, borderRadius: 12, paddingHorizontal: 12, paddingVertical: 9 }}>

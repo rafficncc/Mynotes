@@ -49,7 +49,7 @@ const TYPES: { key: TxnType; label: string; icon: string }[] = [
 ];
 
 export default function AddTransaction() {
-  const params = useLocalSearchParams<{ id?: string; type?: TxnType; to?: string; amount?: string; billId?: string; emiId?: string; scanned?: string; policyId?: string; merchant?: string; categoryId?: string; accountId?: string; voice?: string }>();
+  const params = useLocalSearchParams<{ id?: string; type?: TxnType; to?: string; amount?: string; billId?: string; emiId?: string; scanned?: string; policyId?: string; merchant?: string; categoryId?: string; accountId?: string; voice?: string; invest?: string }>();
   // A bill scanned on the Scan screen becomes ONE expense for its total.
   const [scan] = useState(() => (params.scanned ? takeScanDraft() : null));
   const receipt = scan?.receipt;
@@ -300,8 +300,11 @@ export default function AddTransaction() {
     };
     const txnId = existing ? existing.id : store.addTransaction(payload);
     if (existing) store.updateTransaction(existing.id, payload);
+    // Invest more (from an investment's screen): what was put in grows too
+    const investInto = !existing && params.invest === '1' && type === 'transfer' ? store.accounts.find((a) => a.id === toAccountId && a.invested) : undefined;
+    if (investInto) store.updateAccount(investInto.id, { invested: (investInto.invested ?? 0) + amt });
     // Money moved into savings: offer to count it towards a goal (goals saving into this account first)
-    const dest = !existing && type === 'transfer' && !split && !emi && !bill && !policy ? store.accounts.find((a) => a.id === toAccountId) : undefined;
+    const dest = !existing && type === 'transfer' && !split && !emi && !bill && !policy && params.invest !== '1' ? store.accounts.find((a) => a.id === toAccountId) : undefined;
     if (dest && !['credit_card', 'loan', 'people', 'cash', 'wallet', 'debit_card'].includes(dest.type)) {
       const live = store.goals.filter((g) => !g.usedOn && g.saved < g.target);
       const matched = live.filter((g) => g.toAccountId === dest.id);
