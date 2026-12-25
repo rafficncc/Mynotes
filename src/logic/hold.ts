@@ -2,6 +2,7 @@ import { generateActions } from './actions';
 import { computeBalances, computeNetWorth, keptAside, LIQUID_TYPES } from './balances';
 import { cardCycleInfo, isCreditCardConfigured } from './creditCard';
 import { currentCycleKey, cycleBounds, diffDays, parseDate, toISODate } from './dates';
+import { emiStatus, nextEmiDate } from './emi';
 import { FREQ_MONTHS, nextBillDate } from './recurring';
 import { policyBills } from './trackers';
 import type { AppData, Bill } from './types';
@@ -117,6 +118,19 @@ export function moneyOnHold(data: AppData, on: Date = new Date()): MoneyOnHold {
     const monthsLeft = Math.min(period, diffDays(due, on) / 30.44);
     const amount = Math.round(b.amount * Math.max(0, 1 - monthsLeft / period));
     const item: HoldItem = { id: `build-${b.id}`, kind: 'build', title: b.name, sub: `Due ${toISODate(due)}`, amount, date: toISODate(due), icon: 'hourglass-outline', build: { total: b.amount, perMonth: Math.round(b.amount / period) } };
+    if (data.settings.premium) items.push(item);
+    else locked.push(item);
+  }
+
+  // Other instalments every 2+ months, next due after this cycle: the same monthly build-up as bills
+  for (const e of data.emis) {
+    const period = e.every ?? 1;
+    if (period <= 1 || emiStatus(e, on).finished) continue;
+    const due = nextEmiDate(e, on);
+    if (!due || diffDays(due, end) <= 0) continue;
+    const monthsLeft = Math.min(period, diffDays(due, on) / 30.44);
+    const amount = Math.round(e.monthlyAmount * Math.max(0, 1 - monthsLeft / period));
+    const item: HoldItem = { id: `build-emi-${e.id}`, kind: 'build', title: e.name, sub: `Due ${toISODate(due)}`, amount, date: toISODate(due), icon: 'hourglass-outline', build: { total: e.monthlyAmount, perMonth: Math.round(e.monthlyAmount / period) } };
     if (data.settings.premium) items.push(item);
     else locked.push(item);
   }

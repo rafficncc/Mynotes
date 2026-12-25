@@ -299,7 +299,10 @@ export interface EmiPlan {
   transactionId?: string;
   principal: number;
   monthlyAmount: number;
+  /** Number of instalments (months for monthly EMIs) */
   totalMonths: number;
+  /** Other instalments only: months between payments (2, 3, 6 or 12). Unset = monthly. */
+  every?: number;
   /** Date of the first instalment */
   startDate: string;
   interestRate?: number;

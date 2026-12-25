@@ -12,8 +12,12 @@ export function emiAmount(principal: number, annualRatePct: number, months: numb
 
 export function instalmentDate(plan: EmiPlan, index: number): Date {
   const start = parseDate(plan.startDate);
-  return addMonths(start, index, start.getDate());
+  return addMonths(start, index * (plan.every ?? 1), start.getDate());
 }
+
+/** How often an instalment is paid: months between payments → label */
+export const EVERY_LABEL: Record<number, string> = { 1: 'Monthly', 2: 'Every 2 months', 3: 'Quarterly', 6: 'Every 6 months', 12: 'Yearly' };
+export const everyText = (every = 1) => (every === 1 ? 'a month' : every === 12 ? 'every year' : `every ${every} months`);
 
 export function instalmentDates(plan: EmiPlan): Date[] {
   return Array.from({ length: plan.totalMonths }, (_, i) => instalmentDate(plan, i));

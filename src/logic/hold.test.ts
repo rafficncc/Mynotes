@@ -104,3 +104,18 @@ describe('money on hold', () => {
     expect(p.items[0]).toMatchObject({ next: true, lastPaid: true });
   });
 });
+
+describe('instalments every few months', () => {
+  const plan = { id: 'flat', name: 'Flat instalment', kind: 'other' as const, principal: 40000, monthlyAmount: 5000, totalMonths: 8, every: 3, startDate: '2026-10-15', remindDaysBefore: 3 };
+  it('falls every 3 months and builds up a monthly share before it is due', async () => {
+    const { instalmentDates, emiStatus } = await import('./emi');
+    expect(instalmentDates(plan).slice(0, 3).map((d) => d.toISOString().slice(0, 10))).toEqual(['2026-10-15', '2027-01-15', '2027-04-15'].map((x) => new Date(`${x}T00:00:00`).toISOString().slice(0, 10)));
+    expect(emiStatus(plan, on)).toMatchObject({ done: 1, remaining: 7, remainingAmount: 35000 });
+    const h = moneyOnHold(base({ bills: [], emis: [plan] }), on);
+    // Next due Jan 15: about 1.5 of 3 months left → about half of 5,000 kept aside, 1,667 a month
+    expect(h.items).toHaveLength(1);
+    expect(h.items[0]).toMatchObject({ kind: 'build', title: 'Flat instalment', build: { total: 5000, perMonth: 1667 } });
+    expect(h.items[0].amount).toBeGreaterThan(2000);
+    expect(h.items[0].amount).toBeLessThan(3000);
+  });
+});

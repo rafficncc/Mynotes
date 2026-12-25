@@ -8,7 +8,7 @@ import { Switch } from '../components/Switch';
 import { DateField } from '../components/DateField';
 import { Button, Card, Chip, ChipRow, Empty, Field, ProgressBar, Row, Screen, SectionTitle, styles, HeaderAdd } from '../components/ui';
 import { formatDate, toISODate } from '../logic/dates';
-import { EMI_KIND_LABEL, emiAmount, emiStatus, loanOutstanding, onCardBill } from '../logic/emi';
+import { EMI_KIND_LABEL, emiAmount, emiStatus, EVERY_LABEL, everyText, loanOutstanding, onCardBill } from '../logic/emi';
 import { canPayFrom } from '../logic/balances';
 import { defaultPayAccount } from '../logic/payments';
 import { accountLimitReached } from '../logic/region';
@@ -43,6 +43,9 @@ export default function Emis() {
   const [accountId, setAccountId] = useState(params.card ?? '');
   const [principal, setPrincipal] = useState('');
   const [months, setMonths] = useState('12');
+  // Other instalments: months between payments (1 = monthly)
+  const [every, setEvery] = useState(1);
+  const spaced = kind === 'other' && every > 1;
   const [rate, setRate] = useState('');
   const [interestMode, setInterestMode] = useState<'none' | 'rate' | 'total'>('none');
   const [interestTotal, setInterestTotal] = useState('');
@@ -62,7 +65,7 @@ export default function Emis() {
   const totalNum = interestMode === 'total' ? parseNum(interestTotal) || 0 : 0;
   const computed = p > 0 && n > 0 ? (totalNum ? Math.round(((p + totalNum) / n) * 100) / 100 : emiAmount(p, rateNum, n)) : 0;
   const feeNum = editing ? 0 : parseNum(fee) || 0;
-  const mShown = parseNum(monthly) || computed;
+  const mShown = parseNum(monthly) || (spaced ? 0 : computed);
 
   const edit = (e: EmiPlan) => {
     setEditing(e.id);
@@ -71,6 +74,7 @@ export default function Emis() {
     setAccountId(e.accountId ?? '');
     setPrincipal(String(e.principal));
     setMonths(String(e.totalMonths));
+    setEvery(e.every ?? 1);
     setRate(e.interestRate ? String(e.interestRate) : '');
     const extra = Math.round((e.monthlyAmount * e.totalMonths - e.principal) * 100) / 100;
     setInterestMode(e.interestRate ? 'rate' : extra > 0 ? 'total' : 'none');
@@ -99,6 +103,7 @@ export default function Emis() {
     setInterestTotal('');
     setFee('');
     setCreateLoan(true);
+    setEvery(1);
   };
 
   // A new loan EMI with no loan account picked can create the loan account too (net worth, interest split).
@@ -113,9 +118,9 @@ export default function Emis() {
   })();
 
   const save = () => {
-    const m = parseNum(monthly) || computed;
+    const m = parseNum(monthly) || (spaced ? 0 : computed);
     if (!name.trim()) return ask('Name the EMI', 'e.g. “iPhone on card”, “Home loan”');
-    if (!n || !m) return ask('Enter the number of months and the loan amount or EMI amount');
+    if (!n || !m) return ask(spaced ? 'Enter the amount per payment and the number of payments' : 'Enter the number of months and the loan amount or EMI amount');
     const existing = data.emis.find((e) => e.id === editing);
     const loanId =
       offerLoan && createLoan && !loanBlocked && newLoanOwed > 0
@@ -131,6 +136,7 @@ export default function Emis() {
       principal: p || m * n,
       monthlyAmount: m,
       totalMonths: n,
+      every: spaced ? every : undefined,
       startDate,
       interestRate: rateNum || undefined,
       remindDaysBefore: remind,
@@ -148,7 +154,7 @@ export default function Emis() {
 
   const active = data.emis.filter((e) => !emiStatus(e, on).finished);
   const finished = data.emis.filter((e) => emiStatus(e, on).finished);
-  const monthlyTotal = active.reduce((s, e) => s + e.monthlyAmount, 0);
+  const monthlyTotal = active.reduce((s, e) => s + e.monthlyAmount / (e.every ?? 1), 0);
   const remainingTotal = active.reduce((s, e) => s + emiStatus(e, on).remainingAmount, 0);
 
   if (formOpen) {
@@ -158,10 +164,20 @@ export default function Emis() {
         <Card>
           <ChipRow>
             {KINDS.map((k) => (
-              <Chip key={k} label={EMI_KIND_LABEL[k]} selected={kind === k} onPress={() => { setKind(k); setAccountId(''); if (!editing) setAutoOn(k === 'loan_emi'); }} />
+              <Chip key={k} label={EMI_KIND_LABEL[k]} selected={kind === k} onPress={() => { setKind(k); setAccountId(''); if (k !== 'other') setEvery(1); if (!editing) setAutoOn(k === 'loan_emi'); }} />
             ))}
           </ChipRow>
-          <Field label="Name" value={name} onChangeText={setName} placeholder={kind === 'card_emi' ? 'e.g. Phone on Rewards Card' : 'e.g. Home loan'} />
+          <Field label="Name" value={name} onChangeText={setName} placeholder={kind === 'card_emi' ? 'e.g. Phone on Rewards Card' : kind === 'other' ? 'e.g. Flat instalment' : 'e.g. Home loan'} />
+          {kind === 'other' ? (
+            <>
+              <Text style={styles.label}>How often</Text>
+              <ChipRow>
+                {[1, 2, 3, 6, 12].map((m) => (
+                  <Chip key={m} label={EVERY_LABEL[m]} selected={every === m} onPress={() => setEvery(m)} />
+                ))}
+              </ChipRow>
+            </>
+          ) : null}
           {accounts.length ? (
             <>
               <Text style={styles.label}>{kind === 'card_emi' ? 'Credit card' : 'Loan / paid from'}</Text>
@@ -190,38 +206,57 @@ export default function Emis() {
               {createLoan && !loanBlocked && newLoanOwed > 0 ? <Text style={[styles.hint, { color: colors.success, fontWeight: '700' }]}>Still owed now: {money(newLoanOwed)} (loan amount only, without future interest)</Text> : null}
             </View>
           ) : null}
-          <Row style={{ alignItems: 'flex-start' }}>
-            <View style={{ flex: 1 }}><Field label="Loan / purchase amount" value={principal} onChangeText={setPrincipal} keyboardType="decimal-pad" placeholder="60000" /></View>
-            <View style={{ flex: 1 }}><Field label="Months" value={months} onChangeText={setMonths} keyboardType="number-pad" placeholder="12" /></View>
-          </Row>
-          <Text style={styles.label}>Interest</Text>
-          <ChipRow>
-            <Chip label="No-cost" selected={interestMode === 'none'} onPress={() => setInterestMode('none')} />
-            <Chip label="% per year" selected={interestMode === 'rate'} onPress={() => setInterestMode('rate')} />
-            <Chip label="Total amount" selected={interestMode === 'total'} onPress={() => setInterestMode('total')} />
-          </ChipRow>
-          {interestMode === 'rate' ? <Field label="Interest % / year" value={rate} onChangeText={setRate} keyboardType="decimal-pad" placeholder="e.g. 12" /> : null}
-          {interestMode === 'total' ? <Field label="Total interest" value={interestTotal} onChangeText={setInterestTotal} keyboardType="decimal-pad" placeholder="e.g. 45" hint="Interest over the whole EMI, as on the bank's EMI letter" /> : null}
-          {editing ? null : (
-            <Field label="Processing fee (one-time, optional)" value={fee} onChangeText={setFee} keyboardType="decimal-pad" placeholder="Include VAT if charged" hint={kind === 'card_emi' ? 'Added to the card on the first instalment date. Leave blank if already recorded.' : 'Recorded as an expense on the first instalment date. Leave blank if already recorded.'} />
-          )}
-          <Row style={{ alignItems: 'flex-start' }}>
-            <View style={{ flex: 1 }}><Field label="EMI amount" value={monthly} onChangeText={setMonthly} keyboardType="decimal-pad" placeholder={computed ? String(computed) : 'auto'} hint={computed ? `Calculated: ${money(computed)}` : 'Leave blank to calculate'} /></View>
-            <View style={{ flex: 1 }} />
-          </Row>
-          {p > 0 && n > 0 && mShown > 0 ? (
-            <View style={{ backgroundColor: colors.primarySoft, borderRadius: 12, padding: 10, gap: 2 }}>
-              <Text style={styles.itemTitle}>Total cost of this EMI</Text>
-              <Row style={{ justifyContent: 'space-between' }}><Text style={styles.hint}>Purchase / loan</Text><Text style={{ color: colors.text }}>{money(p)}</Text></Row>
-              <Row style={{ justifyContent: 'space-between' }}><Text style={styles.hint}>Interest</Text><Text style={{ color: colors.text }}>{money(Math.max(0, mShown * n - p))}</Text></Row>
-              {feeNum > 0 ? <Row style={{ justifyContent: 'space-between' }}><Text style={styles.hint}>Processing fee</Text><Text style={{ color: colors.text }}>{money(feeNum)}</Text></Row> : null}
-              <Row style={{ justifyContent: 'space-between', borderTopWidth: 1, borderTopColor: colors.border, paddingTop: 4, marginTop: 2 }}>
-                <Text style={{ color: colors.text, fontWeight: '800' }}>You pay in total</Text>
-                <Text style={{ color: colors.text, fontWeight: '800' }}>{money(Math.max(p, mShown * n) + feeNum)}</Text>
+          {spaced ? (
+            <>
+              <Row style={{ alignItems: 'flex-start' }}>
+                <View style={{ flex: 1 }}><Field label="Amount per payment" value={monthly} onChangeText={setMonthly} keyboardType="decimal-pad" placeholder="5000" /></View>
+                <View style={{ flex: 1 }}><Field label="Number of payments" value={months} onChangeText={setMonths} keyboardType="number-pad" placeholder="8" /></View>
               </Row>
-            </View>
-          ) : null}
-          <DateField label="First instalment date" value={startDate} onChange={setStartDate} quick={false} hint="For an EMI that's already running, pick the date of the first instalment – paid ones are counted automatically." />
+              {mShown > 0 && n > 0 ? (
+                <View style={{ backgroundColor: colors.primarySoft, borderRadius: 12, padding: 10, gap: 2 }}>
+                  <Text style={styles.itemTitle}>{n} payment{n === 1 ? '' : 's'} of {money(mShown)}, {everyText(every)}</Text>
+                  <Text style={styles.hint}>
+                    Total {money(mShown * n)} · last payment {formatDate(toISODate(emiStatus({ id: '', name: '', kind: 'other', principal: 0, monthlyAmount: mShown, totalMonths: n, every, startDate, remindDaysBefore: 0 }, on).endDate))}
+                  </Text>
+                </View>
+              ) : null}
+            </>
+          ) : (
+            <>
+            <Row style={{ alignItems: 'flex-start' }}>
+              <View style={{ flex: 1 }}><Field label="Loan / purchase amount" value={principal} onChangeText={setPrincipal} keyboardType="decimal-pad" placeholder="60000" /></View>
+              <View style={{ flex: 1 }}><Field label="Months" value={months} onChangeText={setMonths} keyboardType="number-pad" placeholder="12" /></View>
+            </Row>
+            <Text style={styles.label}>Interest</Text>
+            <ChipRow>
+              <Chip label="No-cost" selected={interestMode === 'none'} onPress={() => setInterestMode('none')} />
+              <Chip label="% per year" selected={interestMode === 'rate'} onPress={() => setInterestMode('rate')} />
+              <Chip label="Total amount" selected={interestMode === 'total'} onPress={() => setInterestMode('total')} />
+            </ChipRow>
+            {interestMode === 'rate' ? <Field label="Interest % / year" value={rate} onChangeText={setRate} keyboardType="decimal-pad" placeholder="e.g. 12" /> : null}
+            {interestMode === 'total' ? <Field label="Total interest" value={interestTotal} onChangeText={setInterestTotal} keyboardType="decimal-pad" placeholder="e.g. 45" hint="Interest over the whole EMI, as on the bank's EMI letter" /> : null}
+            {editing ? null : (
+              <Field label="Processing fee (one-time, optional)" value={fee} onChangeText={setFee} keyboardType="decimal-pad" placeholder="Include VAT if charged" hint={kind === 'card_emi' ? 'Added to the card on the first instalment date. Leave blank if already recorded.' : 'Recorded as an expense on the first instalment date. Leave blank if already recorded.'} />
+            )}
+            <Row style={{ alignItems: 'flex-start' }}>
+              <View style={{ flex: 1 }}><Field label="EMI amount" value={monthly} onChangeText={setMonthly} keyboardType="decimal-pad" placeholder={computed ? String(computed) : 'auto'} hint={computed ? `Calculated: ${money(computed)}` : 'Leave blank to calculate'} /></View>
+              <View style={{ flex: 1 }} />
+            </Row>
+            {p > 0 && n > 0 && mShown > 0 ? (
+              <View style={{ backgroundColor: colors.primarySoft, borderRadius: 12, padding: 10, gap: 2 }}>
+                <Text style={styles.itemTitle}>Total cost of this EMI</Text>
+                <Row style={{ justifyContent: 'space-between' }}><Text style={styles.hint}>Purchase / loan</Text><Text style={{ color: colors.text }}>{money(p)}</Text></Row>
+                <Row style={{ justifyContent: 'space-between' }}><Text style={styles.hint}>Interest</Text><Text style={{ color: colors.text }}>{money(Math.max(0, mShown * n - p))}</Text></Row>
+                {feeNum > 0 ? <Row style={{ justifyContent: 'space-between' }}><Text style={styles.hint}>Processing fee</Text><Text style={{ color: colors.text }}>{money(feeNum)}</Text></Row> : null}
+                <Row style={{ justifyContent: 'space-between', borderTopWidth: 1, borderTopColor: colors.border, paddingTop: 4, marginTop: 2 }}>
+                  <Text style={{ color: colors.text, fontWeight: '800' }}>You pay in total</Text>
+                  <Text style={{ color: colors.text, fontWeight: '800' }}>{money(Math.max(p, mShown * n) + feeNum)}</Text>
+                </Row>
+              </View>
+            ) : null}
+            </>
+          )}
+          <DateField label={spaced ? 'First payment date' : 'First instalment date'} value={startDate} onChange={setStartDate} quick={false} hint="For an EMI that's already running, pick the date of the first instalment – paid ones are counted automatically." />
           {kind !== 'card_emi' ? (
             <View style={{ backgroundColor: colors.primarySoft, borderRadius: 12, padding: 10, gap: 6 }}>
               <Row style={{ alignItems: 'center' }}>
@@ -288,7 +323,7 @@ export default function Emis() {
             <Row style={{ justifyContent: 'space-between' }}>
               <View style={{ flex: 1 }}>
                 <Text style={styles.sectionTitle}>{e.name}</Text>
-                <Text style={styles.itemSub}>{EMI_KIND_LABEL[e.kind]}{acc ? ` · ${acc}` : ''}{e.transactionId ? ' · converted purchase' : ''}{onCardBill(e) ? ' · paid with the card bill' : ''}</Text>
+                <Text style={styles.itemSub}>{e.every && e.every > 1 ? `${EVERY_LABEL[e.every] ?? everyText(e.every)} · ` : ''}{EMI_KIND_LABEL[e.kind]}{acc ? ` · ${acc}` : ''}{e.transactionId ? ' · converted purchase' : ''}{onCardBill(e) ? ' · paid with the card bill' : ''}</Text>
               </View>
               <Text style={styles.statValue}>{money(e.monthlyAmount)}</Text>
             </Row>
@@ -296,7 +331,7 @@ export default function Emis() {
             <Text style={styles.itemSub}>
               {st.done} of {e.totalMonths} paid · {money(st.remainingAmount)} left · ends {formatDate(toISODate(st.endDate))}
               {st.next ? ` · next ${formatDate(toISODate(st.next))}` : ''}
-              {st.totalInterest > 0 ? ` · total interest ${money(st.totalInterest)}` : ' · no-cost'}
+              {e.every && e.every > 1 ? '' : st.totalInterest > 0 ? ` · total interest ${money(st.totalInterest)}` : ' · no-cost'}
             </Text>
             <ChipRow>
               <Chip label="Edit" icon="create-outline" onPress={() => edit(e)} />
