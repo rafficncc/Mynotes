@@ -6,7 +6,7 @@ import { GradientBg } from '../components/GradientBg';
 import { NewBudgetCategory } from '../components/NewBudgetCategory';
 import { Pressable } from '../components/Tap';
 import { Icon, Row, Screen, styles } from '../components/ui';
-import { expenses, inMonth, spreadTxns, projectMonthSpend, sum } from '../logic/analytics';
+import { budgetSpends, inMonth, spreadTxns, projectMonthSpend, sum } from '../logic/analytics';
 import { shiftMonthKey } from '../logic/dates';
 import { useAppData, useCycle, useMoney } from '../store/hooks';
 import { useStore } from '../store/useStore';
@@ -23,8 +23,8 @@ export default function Budgets() {
 
   const rows = useMemo(() => {
     const all = spreadTxns(data.transactions); // spread expenses count a part each month
-    const month = expenses(inMonth(all, key, startDay));
-    const prev3 = [1, 2, 3].map((i) => expenses(inMonth(all, shiftMonthKey(key, -i), startDay)));
+    const month = budgetSpends(inMonth(all, key, startDay));
+    const prev3 = [1, 2, 3].map((i) => budgetSpends(inMonth(all, shiftMonthKey(key, -i), startDay)));
     return data.categories
       .filter((c) => c.kind !== 'income')
       .map((c) => {

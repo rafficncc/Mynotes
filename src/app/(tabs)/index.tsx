@@ -521,6 +521,12 @@ export default function Home() {
                 ))}
               </Row>
             )}
+            {/* Last days of the cycle: offer to move what's left into a goal */}
+            {view.hold.daysLeft <= 3 && view.hold.safe > 0 && data.goals.some((g) => !g.usedOn && g.saved < g.target) ? (
+              <Pressable onPress={() => router.push('/goals?leftover=1')} accessibilityRole="button" style={{ backgroundColor: colors.successSoft, borderRadius: 10, padding: 8 }}>
+                <Text style={{ color: colors.success, fontWeight: '800', fontSize: 12 }}>💰 {money(view.hold.safe)} left this cycle · move it to a goal ›</Text>
+              </Pressable>
+            ) : null}
             {view.hold.emergency ? (
               <Row style={{ gap: 6 }}>
                 <Text style={{ flex: 1, color: colors.text, fontSize: 12 }}>☂️ Emergency fund</Text>

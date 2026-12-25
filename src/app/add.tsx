@@ -2,7 +2,7 @@ import { numericOnly, parseNum, uid } from '../logic/money';
 import { AddPersonForm } from '../components/AddPerson';
 import { BankBadge } from '../components/BankBadge';
 import { bankOf } from '../logic/banks';
-import { ask } from '../components/Dialog';
+import { ask, choose } from '../components/Dialog';
 import { t } from '../i18n';
 import { router, useLocalSearchParams, useNavigation } from 'expo-router';
 import { useEffect, useMemo, useState, type ReactNode } from 'react';
@@ -300,6 +300,15 @@ export default function AddTransaction() {
     };
     const txnId = existing ? existing.id : store.addTransaction(payload);
     if (existing) store.updateTransaction(existing.id, payload);
+    // Money moved into savings: offer to count it towards a goal (goals saving into this account first)
+    const dest = !existing && type === 'transfer' && !split && !emi && !bill && !policy ? store.accounts.find((a) => a.id === toAccountId) : undefined;
+    if (dest && !['credit_card', 'loan', 'people', 'cash', 'wallet', 'debit_card'].includes(dest.type)) {
+      const live = store.goals.filter((g) => !g.usedOn && g.saved < g.target);
+      const matched = live.filter((g) => g.toAccountId === dest.id);
+      const goals = (matched.length ? matched : live.filter((g) => !g.toAccountId)).slice(0, 3);
+      if (goals.length)
+        setTimeout(() => choose(`Saved: ${money(amt)}`, 'Add this to a goal?', [...goals.map((g) => ({ text: g.name, onPress: () => store.updateTransaction(txnId, { goalId: g.id }) })), { text: 'Not for a goal', style: 'cancel' as const }]), 500);
+    }
     // Each person's share: update the ones already there, add new people, remove people taken off.
     const oldShares = existing?.splitId ? store.transactions.filter((x) => x.splitId === existing.splitId && x.type === 'transfer') : [];
     const newShares = split ? sharedBill({ total: amt, payer, people: splitWith, shares, accountId, date, what: merchant.trim() || 'bill', splitId, extra: { eventId: eventId || undefined } }).slice(1) : [];
@@ -396,7 +405,9 @@ export default function AddTransaction() {
     const ids = existing!.splitId ? store.transactions.filter((x) => x.splitId === existing!.splitId).map((x) => x.id) : [existing!.id, ...(existingInterest ? [existingInterest.id] : [])];
     ids.forEach((id) => store.deleteTransaction(id));
     router.back();
-    toast('Moved to recycle bin', { label: 'Undo', onPress: () => ids.forEach((id) => store.restoreTransaction(id)) });
+    const goal = existing!.goalId ? store.goals.find((g) => g.id === existing!.goalId) : undefined;
+    const goalNote = goal ? ` · ${money(existing!.amount)} ${existing!.goalOut ? 'back on' : 'taken off'} “${goal.name}”` : '';
+    toast(`Moved to recycle bin${goalNote}`, { label: 'Undo', onPress: () => ids.forEach((id) => store.restoreTransaction(id)) });
   };
 
   // Expenses and income use spendable accounts; transfers can also move money into investments, loans, etc.

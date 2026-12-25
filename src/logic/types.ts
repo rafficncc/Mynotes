@@ -144,6 +144,9 @@ export interface Transaction {
   id: string;
   /** Recorded by "Mark done" on a monthly plan: `<plan id>@<due date>`, so Undo can remove it. */
   planKey?: string;
+  /** Money saved for (or, with goalOut, taken out of / spent from) a savings goal. The goal's saved amount follows it: edit or delete this and the goal changes too. */
+  goalId?: string;
+  goalOut?: boolean;
   /** Recorded for a bill (its id, `policy:<id>`) or `emi:<id>` from Actions or Pay & record, so Undo finds it. */
   paidFor?: string;
   /** That bill's or EMI's "last paid" before this payment ('' = never), restored by Undo. */
@@ -231,6 +234,12 @@ export interface Goal {
   lastAuto?: string;
   /** `lastAuto` was skipped, not saved. */
   autoSkipped?: string;
+  /** Amounts counted towards the goal without a transaction ("just count it"); negative = taken off. */
+  counted?: { id: string; date: string; amount: number }[];
+  /** Day the goal was made (for the on-track check). */
+  createdOn?: string;
+  /** Goal finished: the money was used for it on this date. */
+  usedOn?: string;
 }
 
 export interface Member {

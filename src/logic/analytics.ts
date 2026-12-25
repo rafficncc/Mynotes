@@ -3,6 +3,8 @@ import type { Account, AccountType, Category, Transaction } from './types';
 
 export const expenses = (txns: Transaction[]) => txns.filter((t) => t.type === 'expense');
 export const incomes = (txns: Transaction[]) => txns.filter((t) => t.type === 'income');
+/** Spending checked against budgets: money used from a savings goal was planned, so it isn't overspending. */
+export const budgetSpends = (txns: Transaction[]) => txns.filter((t) => t.type === 'expense' && !t.goalId);
 /** Money sent to clear a credit card or a loan (principal; loan interest is an expense). Not spending: card purchases already count when made. */
 export const paidOff = (txns: Transaction[], accounts: Account[]) => {
   const debt = new Set(accounts.filter((a) => a.type === 'credit_card' || a.type === 'loan').map((a) => a.id));

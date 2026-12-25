@@ -9,6 +9,7 @@ import { PEOPLE_ACCOUNT_ID } from '../logic/money2';
 import { uid } from '../logic/money';
 import { keepMarkedFunds, settleKept } from '../logic/balances';
 import { toISODate } from '../logic/dates';
+import { syncGoals } from '../logic/goals';
 import type {
   Account,
   AppData,
@@ -85,7 +86,8 @@ const now = () => new Date().toISOString();
 /** New transactions, with kept-aside emergency money shrunk to what each account still holds. */
 const withTxns = (s: Store, transactions: Transaction[]) => {
   const accounts = settleKept(s.accounts, transactions, toISODate(new Date()));
-  return accounts ? { transactions, accounts } : { transactions };
+  const goals = syncGoals(s.goals, s.transactions, transactions);
+  return { transactions, ...(accounts ? { accounts } : {}), ...(goals ? { goals } : {}) };
 };
 
 export const emptyData = (): AppData => ({
@@ -215,9 +217,10 @@ export const useStore = create<Store>()(
         })),
 
 
-      addGoal: (g) => set((s) => ({ goals: [...s.goals, { ...g, id: uid() }] })),
+      addGoal: (g) => set((s) => ({ goals: [...s.goals, { createdOn: toISODate(new Date()), ...g, id: uid() }] })),
       updateGoal: (id, patch) => set((s) => ({ goals: s.goals.map((g) => (g.id === id ? { ...g, ...patch } : g)) })),
-      deleteGoal: (id) => set((s) => ({ goals: s.goals.filter((g) => g.id !== id) })),
+      // The goal's transactions stay, as plain transfers or spending
+      deleteGoal: (id) => set((s) => ({ goals: s.goals.filter((g) => g.id !== id), transactions: s.transactions.map((t) => (t.goalId === id ? { ...t, goalId: undefined, goalOut: undefined } : t)) })),
 
       addMember: (m) => {
         const id = uid();

@@ -72,7 +72,7 @@ export function planUndo(data: AppData, ref: PlanRef, dueIso: string, added = 0)
   const prev = toISODate(addMonths(due, -1, due.getDate()));
   if (ref.kind === 'goal') {
     const g = data.goals.find((x) => x.id === ref.goalId);
-    return g ? { goal: { id: g.id, patch: { lastAuto: prev, autoSkipped: undefined, saved: Math.max(0, g.saved - added) } } } : {};
+    return g ? { goal: { id: g.id, patch: { lastAuto: prev, autoSkipped: undefined, ...(added ? { saved: Math.max(0, g.saved - added) } : {}) } } } : {};
   }
   if (ref.kind === 'emergency') {
     const f = data.accounts.find((a) => a.id === ref.fundId);
@@ -90,7 +90,7 @@ export function planUndo(data: AppData, ref: PlanRef, dueIso: string, added = 0)
 export function planHandled(data: AppData, ref: PlanRef, dueIso: string, skip = false, amount = 0): { settings?: Partial<Settings>; account?: { id: string; patch: Partial<Account> }; goal?: { id: string; patch: Partial<Goal> } } {
   if (ref.kind === 'goal') {
     const g = data.goals.find((x) => x.id === ref.goalId);
-    return g ? { goal: { id: g.id, patch: { lastAuto: dueIso, autoSkipped: skip ? dueIso : undefined, ...(skip ? {} : { saved: Math.min(g.target, g.saved + amount) }) } } } : {};
+    return g ? { goal: { id: g.id, patch: { lastAuto: dueIso, autoSkipped: skip ? dueIso : undefined, ...(skip || !amount ? {} : { saved: Math.min(g.target, g.saved + amount) }) } } } : {};
   }
   if (ref.kind === 'emergency') {
     const f = data.accounts.find((a) => a.id === ref.fundId);

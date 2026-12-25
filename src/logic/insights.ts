@@ -1,4 +1,5 @@
 import {
+  budgetSpends,
   expenses,
   inMonth,
   incomes,
@@ -43,7 +44,7 @@ export function generateInsights(data: AppData, on: Date = new Date()): Insight[
   // 1. Budgets – overspent or on pace to overspend
   for (const b of data.budgets) {
     if (b.monthlyLimit <= 0) continue;
-    const spent = sum(expenses(thisMonth).filter((t) => t.categoryId === b.categoryId));
+    const spent = sum(budgetSpends(thisMonth).filter((t) => t.categoryId === b.categoryId));
     const projected = projectMonthSpend(spent, on, sd);
     if (spent > b.monthlyLimit) {
       out.push({
@@ -351,7 +352,7 @@ export function healthScore(data: AppData, on: Date = new Date()): HealthScore {
   // Budget discipline (20)
   const thisMonth = inMonth(spread, thisKey, sd);
   const budgets = data.budgets.filter((b) => b.monthlyLimit > 0);
-  const within = budgets.filter((b) => projectMonthSpend(sum(expenses(thisMonth).filter((t) => t.categoryId === b.categoryId)), on, sd) <= b.monthlyLimit).length;
+  const within = budgets.filter((b) => projectMonthSpend(sum(budgetSpends(thisMonth).filter((t) => t.categoryId === b.categoryId)), on, sd) <= b.monthlyLimit).length;
   parts.push({
     name: 'Budget discipline',
     score: budgets.length ? Math.round((within / budgets.length) * 20) : 10,

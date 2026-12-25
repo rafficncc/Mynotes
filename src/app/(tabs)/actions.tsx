@@ -117,8 +117,11 @@ export default function Actions() {
     setConfirming(null);
     celebrate(a.id, () => {
       const to = a.plan!.toId;
-      if (to) addTransaction({ type: 'transfer', amount, date, accountId: fromId, toAccountId: to, note: a.plan!.note, planKey: `${a.plan!.id}@${toISODate(a.date)}` });
-      handlePlan(a, false, amount);
+      const ref = a.plan!.ref;
+      const goalId = ref.kind === 'goal' && to ? ref.goalId : undefined;
+      if (to) addTransaction({ type: 'transfer', amount, date, accountId: fromId, toAccountId: to, note: a.plan!.note, planKey: `${a.plan!.id}@${toISODate(a.date)}`, goalId });
+      // A linked transfer grows the goal itself, so it isn't added twice
+      handlePlan(a, false, goalId ? 0 : amount);
       if (to) notifyBalance(to, `${a.title} recorded`);
       else toast(a.plan!.ref.kind === 'emergency' ? `${money(amount)} kept aside for emergencies` : `${money(amount)} added to the goal`);
     });
@@ -151,7 +154,8 @@ export default function Actions() {
         onPress: () => {
           smoothLayout();
           if (a.plan) {
-            const r = planUndo(data, a.plan.ref, toISODate(a.date), skipped ? 0 : main?.amount ?? a.amount ?? 0);
+            // A linked transfer takes its amount off the goal when it's deleted below
+            const r = planUndo(data, a.plan.ref, toISODate(a.date), skipped || main?.goalId ? 0 : main?.amount ?? a.amount ?? 0);
             if (r.goal) updateGoal(r.goal.id, r.goal.patch);
             if (r.settings) updateSettings(r.settings);
             // Before the transfer goes, so taking it back doesn't read as using the emergency fund
