@@ -24,7 +24,8 @@ vi.mock('expo-secure-store', () => ({
 vi.mock('expo-crypto', () => ({
   AESEncryptionKey: { generate: async () => ({ encoded: async () => 'k' }), import: async () => ({}) },
   AESSealedData: { fromCombined: (c: string) => c },
-  aesEncryptAsync: async (b64: string) => ({ combined: async () => b64 }),
+  // Plaintext comes as base64 text or as bytes, like the real API
+  aesEncryptAsync: async (p: string | Uint8Array) => ({ combined: async () => (typeof p === 'string' ? p : btoa(String.fromCharCode(...p))) }),
   aesDecryptAsync: async (sealed: string) => sealed,
 }));
 
@@ -40,5 +41,17 @@ describe('encrypted storage on a phone with a broken keystore', () => {
     await encryptedStorage.setItem('familyfin', '{"onboarded":true}');
     await encryptedStorage.setItem('familyfin', '{"onboarded":true,"n":2}');
     expect(await encryptedStorage.getItem('familyfin')).toBe('{"onboarded":true,"n":2}');
+  });
+
+  it('saves only the newest of quick changes, with non-English text intact', async () => {
+    const { encryptedStorage } = await import('./secureStorage');
+    let writes = 0;
+    const real = disk.set.bind(disk);
+    disk.set = (k, v) => (writes++, real(k, v));
+    const saves = ['1', '2', '{"note":"café ₹ عربي हिंदी"}'].map((v) => encryptedStorage.setItem('familyfin', v));
+    await Promise.all(saves);
+    disk.set = real;
+    expect(writes).toBe(1);
+    expect(await encryptedStorage.getItem('familyfin')).toBe('{"note":"café ₹ عربي हिंदी"}');
   });
 });

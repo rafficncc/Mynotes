@@ -38,6 +38,10 @@ function getKey(): Promise<AESEncryptionKey> {
 
 // Writes run one after another so an older state can never overwrite a newer one.
 let queue: Promise<void> = Promise.resolve();
+// Only the newest value per key is written: quick changes in a row save once, not once each.
+const pending = new Map<string, string>();
+// The same UTF-8 bytes as utf8ToBase64, without the slow string conversion (fallback for runtimes without TextEncoder).
+const utf8 = (text: string) => (typeof TextEncoder !== 'undefined' ? new TextEncoder().encode(text) : utf8ToBase64(text));
 
 export const encryptedStorage: StateStorage = {
   getItem: async (name) => {
@@ -52,14 +56,18 @@ export const encryptedStorage: StateStorage = {
       return null;
     }
   },
-  setItem: (name, value) => {
+  setItem: (name, latest) => {
+    pending.set(name, latest);
     // One failed save must never block the saves after it.
     queue = queue.catch(() => undefined).then(async () => {
+      const value = pending.get(name);
+      if (value === undefined) return; // already written by an earlier turn of the queue
+      pending.delete(name);
       if (!encrypt) return AsyncStorage.setItem(name, value);
       const key = await getKey().catch(() => null);
       // Keystore not working on this phone: keep the data (unencrypted, like the web) rather than lose it.
       if (!key) return AsyncStorage.setItem(name, value);
-      const sealed = await aesEncryptAsync(utf8ToBase64(value), key);
+      const sealed = await aesEncryptAsync(utf8(value), key);
       await AsyncStorage.setItem(name, PREFIX + (await sealed.combined('base64')));
     });
     return queue;
