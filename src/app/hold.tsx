@@ -15,9 +15,9 @@ export default function Hold() {
   const data = useAppData();
   const { money } = useMoney();
   const h = useMemo(() => moneyOnHold(data), [data]);
-  const now = h.items.filter((i) => i.kind !== 'build' && i.kind !== 'card');
-  const cards = h.items.filter((i) => i.kind === 'card');
-  const building = h.items.filter((i) => i.kind === 'build');
+  const now = h.items.filter((i) => !i.next);
+  const cards = h.items.filter((i) => i.next);
+  const building = now.some((i) => i.build);
   const total = (l: HoldItem[]) => money(l.reduce((s, i) => s + i.amount, 0));
 
   const row = (i: HoldItem, last: boolean) => {
@@ -25,8 +25,8 @@ export default function Hold() {
     const tag = i.overdue ? `${-d} day${d === -1 ? '' : 's'} late` : d <= 0 ? 'today' : `in ${d} day${d === 1 ? '' : 's'}`;
     return (
       <View key={i.id} style={{ flexDirection: 'row', gap: 12, alignItems: 'center', paddingVertical: 10, borderBottomWidth: last ? 0 : 1, borderColor: colors.border }}>
-        <View style={{ width: 40, height: 40, borderRadius: 12, backgroundColor: i.overdue ? colors.dangerSoft : colors.primarySoft, alignItems: 'center', justifyContent: 'center' }}>
-          <Icon name={i.icon} size={20} color={i.overdue ? colors.danger : colors.primary} />
+        <View style={{ width: 40, height: 40, borderRadius: 12, backgroundColor: i.overdue ? colors.dangerSoft : i.lastPaid ? colors.successSoft : i.next ? colors.infoSoft : colors.primarySoft, alignItems: 'center', justifyContent: 'center' }}>
+          <Icon name={i.lastPaid ? 'checkmark' : i.icon} size={20} color={i.overdue ? colors.danger : i.lastPaid ? colors.success : i.next ? colors.info : colors.primary} />
         </View>
         <View style={{ flex: 1 }}>
           <Text style={styles.itemTitle} numberOfLines={1}>{i.title}</Text>
@@ -40,14 +40,18 @@ export default function Hold() {
             </>
           ) : (
             <Text style={styles.hint} numberOfLines={2}>
+              {i.lastPaid ? <Text style={{ color: colors.success, fontWeight: '800' }}>✓ Last bill paid · </Text> : null}
               {i.sub.replace(/\d{4}-\d{2}-\d{2}/g, (x) => formatDate(x))}
-              {i.unbilled ? ` · includes ${money(i.unbilled)} not billed yet` : ''}
             </Text>
           )}
         </View>
         <View style={{ alignItems: 'flex-end' }}>
           <Text style={{ fontWeight: '900', color: colors.text }}>{money(i.amount)}</Text>
-          {i.build ? null : (
+          {i.build ? null : i.next ? (
+            <View style={{ borderRadius: 999, paddingHorizontal: 8, paddingVertical: 2, marginTop: 3, backgroundColor: colors.infoSoft }}>
+              <Text style={{ fontSize: 11, fontWeight: '800', color: colors.info }}>next bill</Text>
+            </View>
+          ) : (
             <View style={{ borderRadius: 999, paddingHorizontal: 8, paddingVertical: 2, marginTop: 3, backgroundColor: i.overdue ? colors.dangerSoft : d <= 5 ? colors.warningSoft : colors.bg }}>
               <Text style={{ fontSize: 11, fontWeight: '800', color: i.overdue ? colors.danger : d <= 5 ? colors.warning : colors.muted }}>{tag}</Text>
             </View>
@@ -119,26 +123,20 @@ export default function Hold() {
         </View>
       </Card>
 
-      <SectionTitle title={`Due this cycle · ${total(now)}`} />
+      <SectionTitle title={`📅 Due to pay · ${total(now)}`} />
+      <Text style={[styles.hint, { marginTop: -2 }]}>A fixed amount with a due date: card bills, loan EMIs, rent, property payments, fees.</Text>
       {now.length ? (
         <Card style={{ gap: 0, paddingVertical: 4 }}>{now.map((i, n) => row(i, n === now.length - 1))}</Card>
       ) : (
         <Card><Text style={styles.itemSub}>Nothing due before your next salary. Add rent, school fees and other bills, and FamilyFin keeps the money aside each month.</Text></Card>
       )}
+      {building ? <Text style={[styles.hint, { marginTop: -4 }]}>Bills that come every few months: a little is kept aside each month so the full amount is ready.</Text> : null}
 
       {cards.length ? (
         <>
-          <SectionTitle title={`Credit cards · ${total(cards)}`} />
+          <SectionTitle title={`🛒 Spent, not billed yet · ${total(cards)}`} />
+          <Text style={[styles.hint, { marginTop: -2 }]}>Card spends that come on the next card bill. Kept aside because the money is already spent.</Text>
           <Card style={{ gap: 0, paddingVertical: 4 }}>{cards.map((i, n) => row(i, n === cards.length - 1))}</Card>
-          <Text style={[styles.hint, { marginTop: -4 }]}>What you owe on your cards. Kept aside until you pay the card.</Text>
-        </>
-      ) : null}
-
-      {building.length ? (
-        <>
-          <SectionTitle title={`Saving up for later · ${total(building)}`} />
-          <Card style={{ gap: 0, paddingVertical: 4 }}>{building.map((i, n) => row(i, n === building.length - 1))}</Card>
-          <Text style={[styles.hint, { marginTop: -4 }]}>Bills that come every few months. A little is kept aside each month so the full amount is ready.</Text>
         </>
       ) : null}
 

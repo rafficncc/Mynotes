@@ -11,7 +11,7 @@ import { ask } from '../../components/Dialog';
 import { startStoreUpdate, useStoreUpdate } from '../../services/appUpdate';
 import { DescribeBar, Icon, Row, type IconName } from '../../components/ui';
 import { t } from '../../i18n';
-import { expenses, inMonth, incomes, monthlyTotals, spendByCategory, spreadTxns, sum } from '../../logic/analytics';
+import { expenses, inMonth, incomes, monthlyTotals, paidOff, spendByCategory, spreadTxns, sum } from '../../logic/analytics';
 import { computeBalances, computeNetWorth } from '../../logic/balances';
 import { generateActions } from '../../logic/actions';
 import { monthLabel, shiftMonthKey, toISODate } from '../../logic/dates';
@@ -20,7 +20,7 @@ import { netWorthHistory } from '../../logic/reports';
 import { savingsThisYear } from '../../logic/savings';
 import { safetyNet } from '../../logic/insights';
 import { weekStory } from '../../logic/coach';
-import { daysUntil, moneyOnHold } from '../../logic/hold';
+import { moneyOnHold } from '../../logic/hold';
 import { backupNudge, dismissNudge, upgradeNudge } from '../../logic/nudges';
 import { DemoBanner } from '../../components/DemoBanner';
 import { FamilyInbox } from '../../components/FamilyInbox';
@@ -96,6 +96,7 @@ export default function Home() {
       spent,
       earned,
       savings: earned - spent,
+      paid: paidOff(month, data.accounts),
       changes: { income: change(earned, earnedLast), spent: change(spent, spentLast), savings: change(earned - spent, earnedLast - spentLast), debt: change(net.liabilities, debtLast) },
       budgetTotal,
       budgetSpent,
@@ -435,7 +436,7 @@ export default function Home() {
               {(
                 [
                   { key: 'income', label: t('Income'), value: view.earned, pct: view.changes.income, good: (p: number) => p >= 0, color: L.navyText, href: '/transactions?type=income' },
-                  { key: 'expense', label: 'Expense', value: view.spent, pct: view.changes.spent, good: (p: number) => p <= 0, color: L.red, href: '/transactions?type=expense' },
+                  { key: 'expense', label: 'Spent', value: view.spent, pct: view.changes.spent, good: (p: number) => p <= 0, color: L.red, href: '/transactions?type=expense' },
                 ] as const
               ).map((x, n) => (
                 <Pressable
@@ -446,7 +447,7 @@ export default function Home() {
                   style={{ flex: 1, borderLeftWidth: n ? 1 : 0, borderColor: colors.border, paddingLeft: n ? 12 : 0 }}
                 >
                   <Text style={{ color: colors.muted, fontSize: 11 }}>{x.label}</Text>
-                  <CountUp value={x.value} format={compact} style={{ fontSize: 19, fontWeight: '900', color: x.color }} />
+                  <CountUp value={x.value} format={compact} style={{ fontSize: 17, fontWeight: '900', color: x.color }} numberOfLines={1} adjustsFontSizeToFit />
                   {x.pct !== null ? (
                     <Text style={{ fontSize: 10, fontWeight: '800', color: x.good(x.pct) ? L.up : L.red }}>
                       {x.pct >= 0 ? '▲' : '▼'} {Math.abs(x.pct)}%
@@ -454,11 +455,29 @@ export default function Home() {
                   ) : null}
                 </Pressable>
               ))}
-              <View style={{ alignItems: 'flex-end', justifyContent: 'center' }}>
-                <Text style={{ color: colors.muted, fontSize: 11 }}>Left</Text>
-                <CountUp value={view.savings} format={compact} style={{ fontSize: 19, fontWeight: '900', color: view.savings >= 0 ? colors.text : L.red }} />
-              </View>
+              {/* Not "income − spent": card purchases already count in Spent, so paying the bill must not look like more spending */}
+              <Pressable
+                onPress={() => {
+                  const name = (id?: string) => data.accounts.find((a) => a.id === id)?.name ?? 'Account';
+                  const lines = view.paid.map((t) => `• ${data.accounts.find((a) => a.id === t.toAccountId)?.type === 'loan' ? 'Loan' : 'Card bill'} · ${name(t.toAccountId)}: ${money(t.amount)}`);
+                  ask(
+                    `Paid off this cycle: ${money(sum(view.paid))}`,
+                    `${lines.length ? lines.join('\n') : 'No card bills or loan payments yet this cycle.'}\n\nExample: groceries on a card for ${money(500)} count in Spent when you buy. Paying the card bill later counts here, in Paid off. Your spending was ${money(500)}, not ${money(1000)}.\n\nLoan interest counts in Spent.`,
+                    [{ text: 'OK' }, { text: 'Safe to spend ›', onPress: () => router.push('/hold') }],
+                  );
+                }}
+                accessibilityRole="button"
+                accessibilityLabel={`Paid off, card bills and loans, ${compact(sum(view.paid))}. Tap for details`}
+                style={{ flex: 1, borderLeftWidth: 1, borderColor: colors.border, paddingLeft: 12 }}
+              >
+                <Text style={{ color: colors.muted, fontSize: 11 }}>Paid off ⓘ</Text>
+                <CountUp value={sum(view.paid)} format={compact} style={{ fontSize: 17, fontWeight: '900', color: colors.info }} numberOfLines={1} adjustsFontSizeToFit />
+                <Text style={{ fontSize: 10, color: colors.muted }}>card bills & loans</Text>
+              </Pressable>
             </Row>
+            <Text style={{ fontSize: 11, color: colors.muted, borderTopWidth: 1, borderColor: colors.border, paddingTop: 6 }}>
+              Card purchases count in <Text style={{ fontWeight: '800', color: colors.text }}>Spent</Text> when you buy. <Text style={{ fontWeight: '800', color: colors.text }}>Paid off</Text> is money sent to clear cards and loans, so it isn&apos;t counted twice.
+            </Text>
           </View>
 
           {/* Money in hand: what's on hold for bills, and the next two due */}
@@ -486,20 +505,22 @@ export default function Home() {
             {view.hold.items.length === 0 ? (
               <Text style={{ color: colors.muted, fontSize: 12 }}>Add your rent and school fees to keep them aside ›</Text>
             ) : (
-              view.hold.items.slice(0, 2).map((h) => {
-                const d = daysUntil(h.date, on);
-                return (
-                  <Row key={h.id} style={{ gap: 6 }}>
-                    <Text style={{ flex: 1, color: colors.text, fontSize: 12 }} numberOfLines={1}>
-                      {h.title} ·{' '}
-                      <Text style={{ fontWeight: '700', color: h.overdue ? L.red : L.goldText }}>{h.overdue ? `${-d} day${d === -1 ? '' : 's'} late` : d === 0 ? 'today' : `in ${d} day${d === 1 ? '' : 's'}`}</Text>
-                    </Text>
-                    <Text style={{ color: colors.text, fontWeight: '800', fontSize: 12 }}>{money(h.amount)}</Text>
-                  </Row>
-                );
-              })
+              // On hold, split: due to pay (anything with a due date) and card spends not billed yet
+              <Row style={{ gap: 6, alignItems: 'stretch' }}>
+                {(
+                  [
+                    ['📅 Due to pay', view.hold.dueTotal, 'bills, EMIs, rent', colors.warningSoft, L.goldText],
+                    ['🛒 Spent, not billed yet', view.hold.nextTotal, 'on next card bills', colors.infoSoft, colors.info],
+                  ] as const
+                ).map(([label, v, sub, bg, fg]) => (
+                  <View key={label} style={{ flex: 1, backgroundColor: bg, borderRadius: 10, padding: 8 }}>
+                    <Text style={{ fontSize: 11, color: fg }} numberOfLines={1}>{label}</Text>
+                    <Text style={{ fontSize: 15, fontWeight: '900', color: fg }} numberOfLines={1} adjustsFontSizeToFit>{money(v)}</Text>
+                    <Text style={{ fontSize: 10, color: fg }} numberOfLines={1}>{sub}</Text>
+                  </View>
+                ))}
+              </Row>
             )}
-            {view.hold.items.length > 2 ? <Text style={{ color: colors.muted, fontWeight: '700', fontSize: 11 }}>+ {view.hold.items.length - 2} more on hold</Text> : null}
             {view.hold.emergency ? (
               <Row style={{ gap: 6 }}>
                 <Text style={{ flex: 1, color: colors.text, fontSize: 12 }}>☂️ Emergency fund</Text>

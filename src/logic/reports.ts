@@ -1,4 +1,4 @@
-import { expenses, FIXED_CATEGORY_IDS, incomes, monthlyTotals, spendByCategory, spendByMember, spendByMerchant, spendByPaymentMode, sum, type Slice } from './analytics';
+import { expenses, FIXED_CATEGORY_IDS, incomes, monthlyTotals, paidOff, spendByCategory, spendByMember, spendByMerchant, spendByPaymentMode, sum, type Slice } from './analytics';
 import { computeBalances, computeNetWorth } from './balances';
 import { addDays, cycleBounds, monthLabel, parseDate, shiftMonthKey, toISODate } from './dates';
 import { dailyBarsSvg, donutSvg, esc, hBars, monthBarsSvg, PDF_CSS } from './pdfCharts';
@@ -145,12 +145,11 @@ function pdfPage(head: string, title: string, sub: string, body: string) {
   <div class="foot">Made with FamilyFin from your own entries · ${esc(longDate(toISODate(new Date())))}</div></body></html>`;
 }
 
-function tiles(income: number, spent: number, net: number, money: (n: number) => string, spentNote = '') {
-  const kept = income ? Math.round(((income - spent) / income) * 100) : null;
+function tiles(income: number, spent: number, paid: number, net: number, money: (n: number) => string, spentNote = '') {
   return `<div class="tiles">
     <div class="tile g1"><div class="k">Income</div><div class="v">${esc(money(income))}</div></div>
     <div class="tile g2"><div class="k">Spent</div><div class="v">${esc(money(spent))}</div>${spentNote ? `<div class="s">${spentNote}</div>` : ''}</div>
-    <div class="tile g3"><div class="k">Left</div><div class="v">${esc(money(income - spent))}</div>${kept !== null ? `<div class="s">${kept}% of income</div>` : ''}</div>
+    <div class="tile g3"><div class="k">Paid off</div><div class="v">${esc(money(paid))}</div><div class="s">card bills &amp; loans</div></div>
     <div class="tile g4"><div class="k">Net worth</div><div class="v">${esc(money(net))}</div></div>
   </div>`;
 }
@@ -172,7 +171,7 @@ export function reportHtml(data: AppData, from: string, to: string, title: strin
   const members = data.members.length > 1 ? spendByMember(inR, data.members).filter((m) => m.total > 0) : [];
   const budgets = days <= 31 ? data.budgets.map((b) => ({ label: cat(b.categoryId) || 'Budget', value: sum(expenses(inR).filter((t) => t.categoryId === b.categoryId)), max: b.monthlyLimit })) : [];
   const body = `
-  ${tiles(r.income, r.expense, nw.net, money)}
+  ${tiles(r.income, r.expense, sum(paidOff(inR, data.accounts)), nw.net, money)}
   <section><h2>Where the money went</h2>${donutSvg(r.byCategory, money, money(r.expense))}</section>
   <section><h2>Income vs spending · last ${months.length} months</h2>${monthBarsSvg(months, money)}</section>
   ${days <= 62 ? `<section><h2>Spending day by day</h2>${dailyBarsSvg(dailySpend(data.transactions, from, to))}<div class="key"><span class="dot" style="background:#C2414F"></span>Biggest day</div></section>` : ''}
@@ -232,7 +231,7 @@ export function monthlyReportHtml(data: AppData, key: string, startDay: number, 
   const inR = inRange(data.transactions, r.from, r.to);
   const pay = spendByPaymentMode(inR, data.accounts);
   const body = `
-  ${tiles(r.income, r.spent, nw.net, money, pct === null ? '' : `${pct > 0 ? '▲' : '▼'} ${Math.abs(pct)}% vs last month`)}
+  ${tiles(r.income, r.spent, sum(paidOff(inR, data.accounts)), nw.net, money, pct === null ? '' : `${pct > 0 ? '▲' : '▼'} ${Math.abs(pct)}% vs last month`)}
   ${r.wins.length || r.tips.length ? `<section><div class="cols">${r.wins.length ? `<div><h2>🎉 Wins</h2>${r.wins.map((w) => `<div class="note">${esc(w)}</div>`).join('')}</div>` : ''}${r.tips.length ? `<div><h2>💡 For next month</h2>${r.tips.map((w) => `<div class="note tip">${esc(w)}</div>`).join('')}</div>` : ''}</div></section>` : ''}
   <section><h2>Where the money went</h2>${donutSvg(r.cats, money, money(r.spent))}</section>
   <section><h2>Change from last month</h2>${hBars(r.changes.slice(0, 8).map((c) => ({ label: c.label, value: c.value, extra: c.diff === 0 ? '' : `<span class="${c.diff > 0 ? 'up' : 'down'}">${c.diff > 0 ? '+' : '−'}${esc(money(Math.abs(c.diff)))}</span>` })), money)}</section>

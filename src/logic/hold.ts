@@ -19,8 +19,10 @@ export interface HoldItem {
   overdue?: boolean;
   /** Bills that repeat every 2+ months: the full bill and how much is put aside each month */
   build?: { total: number; perMonth: number };
-  /** Card bills: spends since the last statement, included in amount */
-  unbilled?: number;
+  /** Card spends not on a statement yet: held, but shown apart from what's due now */
+  next?: boolean;
+  /** Next-bill item of a card whose last bill is fully paid */
+  lastPaid?: boolean;
 }
 
 export interface MoneyOnHold {
@@ -40,6 +42,9 @@ export interface MoneyOnHold {
   perDay: number;
   /** Held now, soonest first */
   items: HoldItem[];
+  /** Split of onHold: due to pay (bills, EMIs, rent, card bills on a statement…) and card spends not billed yet */
+  dueTotal: number;
+  nextTotal: number;
   /** Free plan: build-ups that Premium would keep aside */
   locked: HoldItem[];
   /** Bills and EMIs already paid this cycle */
@@ -122,24 +127,17 @@ export function moneyOnHold(data: AppData, on: Date = new Date()): MoneyOnHold {
     const info = cardCycleInfo(c, data.transactions, balances[c.id] ?? 0, on, data.emis);
     const amount = Math.round(info.outstanding);
     if (amount <= 0) continue;
-    const unbilled = amount - info.amountDue;
-    items.push({
-      id: `card-${c.id}`,
-      kind: 'card',
-      title: `${c.name} bill`,
-      sub: `Pay by ${toISODate(info.dueDate)}`,
-      unbilled: unbilled > 0 ? unbilled : undefined,
-      amount,
-      date: toISODate(info.dueDate),
-      icon: 'card-outline',
-      overdue: info.amountDue > 0 && info.daysToDue < 0,
-    });
+    const due = Math.min(amount, Math.max(0, Math.round(info.amountDue)));
+    if (due > 0) items.push({ id: `card-${c.id}`, kind: 'card', title: `${c.name} bill`, sub: `Statement ${toISODate(info.lastStatement)} · pay by ${toISODate(info.dueDate)}`, amount: due, date: toISODate(info.dueDate), icon: 'card-outline', overdue: info.daysToDue < 0 });
+    // Spends after the last statement: already spent, so still held, but they come on the next bill
+    if (amount > due) items.push({ id: `card-next-${c.id}`, kind: 'card', next: true, lastPaid: due === 0 && info.paidSince > 0, title: c.name, sub: `Next statement ${toISODate(info.nextStatement)}`, amount: amount - due, date: toISODate(info.nextStatement), icon: 'card-outline' });
   }
 
   items.sort((a, b) => a.date.localeCompare(b.date));
   const emergency = Math.round(data.accounts.filter((a) => liquidIds.has(a.id)).reduce((s, a) => s + keptAside(a, balances[a.id] ?? 0), 0));
   const onHold = items.reduce((s, i) => s + i.amount, 0) + emergency;
   const safe = Math.round(inHand - onHold);
+  const nextTotal = items.filter((i) => i.next).reduce((s, i) => s + i.amount, 0);
   const daysLeft = Math.max(1, diffDays(end, on) + 1);
   return {
     inHand: Math.round(inHand),
@@ -150,6 +148,8 @@ export function moneyOnHold(data: AppData, on: Date = new Date()): MoneyOnHold {
     accounts,
     onHold, safe, daysLeft, perDay: Math.max(0, Math.round(safe / daysLeft)),
     items,
+    dueTotal: onHold - emergency - nextTotal,
+    nextTotal,
     locked,
     paid: paid.sort((a, b) => b.date.localeCompare(a.date)),
   };

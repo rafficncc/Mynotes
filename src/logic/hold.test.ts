@@ -91,4 +91,16 @@ describe('money on hold', () => {
     const h = moneyOnHold(base({ bills: [passport, car] }), on);
     expect([...h.items, ...h.locked].filter((x) => /passport|Car service/.test(x.title))).toEqual([]);
   });
+
+  it('splits a card: the bill on the statement is due to pay, newer spends are not billed yet', () => {
+    // Statement on the 18th: the Nov 10 spend is on the Nov 18 bill, the Nov 25 spend comes on the next one
+    const data = base({ bills: [], transactions: [t({ type: 'income', amount: 250000 }), t({ amount: 1000, accountId: 'card', date: '2026-11-10' }), t({ amount: 400, accountId: 'card', date: '2026-11-25' })] });
+    const h = moneyOnHold(data, on);
+    expect(h).toMatchObject({ onHold: 1400, dueTotal: 1000, nextTotal: 400 });
+    expect(h.items.map((i) => [i.amount, !!i.next, !!i.lastPaid])).toEqual([[1000, false, false], [400, true, false]]);
+    const paid = { ...data, transactions: [...data.transactions, t({ type: 'transfer', amount: 1000, accountId: 'bank', toAccountId: 'card', date: '2026-12-01' })] };
+    const p = moneyOnHold(paid, on);
+    expect(p).toMatchObject({ onHold: 400, dueTotal: 0, nextTotal: 400 });
+    expect(p.items[0]).toMatchObject({ next: true, lastPaid: true });
+  });
 });

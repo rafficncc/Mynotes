@@ -254,3 +254,19 @@ describe('free monthly uses', async () => {
     expect(usesLeft(u, 'scans', new Date(2026, 11, 1))).toBe(FREE_MONTHLY);
   });
 });
+
+describe('paid off (card bills and loans)', () => {
+  const acc = (id: string, type: Account['type']): Account => ({ id, name: id, type, openingBalance: 0, createdAt: '' });
+  const accounts = [acc('bank', 'bank'), acc('cc', 'credit_card'), acc('cc2', 'credit_card'), acc('loan', 'loan'), acc('save', 'bank')];
+  it('counts money sent to clear cards and loans, never purchases, savings moves or card-to-card', async () => {
+    const { paidOff } = await import('./analytics');
+    const txns = [
+      txn({ id: 'buy', type: 'expense', amount: 500, accountId: 'cc' }),
+      txn({ id: 'bill', type: 'transfer', amount: 500, accountId: 'bank', toAccountId: 'cc' }),
+      txn({ id: 'emi', type: 'transfer', amount: 900, accountId: 'bank', toAccountId: 'loan' }),
+      txn({ id: 'sav', type: 'transfer', amount: 200, accountId: 'bank', toAccountId: 'save' }),
+      txn({ id: 'bt', type: 'transfer', amount: 300, accountId: 'cc2', toAccountId: 'cc' }),
+    ];
+    expect(paidOff(txns, accounts).map((t) => t.id)).toEqual(['bill', 'emi']);
+  });
+});

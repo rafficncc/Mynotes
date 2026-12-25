@@ -17,7 +17,7 @@ import { toast } from '../../components/Toast';
 import { DonutChart } from '../../components/charts';
 import { Button, Chip, DescribeBar, Icon, Row, styles } from '../../components/ui';
 import { ACCOUNT_TYPE_ICON } from '../../logic/balances';
-import { distinctColors, spendByCategory } from '../../logic/analytics';
+import { distinctColors, paidOff, spendByCategory } from '../../logic/analytics';
 import { addDays, cycleBounds, cycleKeyOf, cycleLabel, diffDays, formatDate, shiftMonthKey, toISODate } from '../../logic/dates';
 import { FREE_HISTORY_CYCLES } from '../../logic/premium';
 import type { TxnType } from '../../logic/types';
@@ -95,7 +95,10 @@ export default function Transactions() {
       .sort((a, b) => b.date.localeCompare(a.date) || b.createdAt.localeCompare(a.createdAt));
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [data, month, accountId, query, filter, tag, tagOf, day, cycle.startDay, range?.[0], range?.[1], historyFrom]);
-  const base = useMemo(() => (type === 'all' ? scoped : scoped.filter((t) => t.type === type)), [scoped, type]);
+  // Card bills and loan payments: shown in the header, and as a list when "Paid off" is tapped
+  const paid = useMemo(() => paidOff(scoped, data.accounts), [scoped, data.accounts]);
+  const [paidOnly, setPaidOnly] = useState(false);
+  const base = useMemo(() => (paidOnly ? paid : type === 'all' ? scoped : scoped.filter((t) => t.type === type)), [scoped, type, paid, paidOnly]);
 
   // Dots on the calendar: red = spent, green = income only
   const marks = useMemo(() => {
@@ -327,16 +330,27 @@ export default function Transactions() {
             <View style={{ flexDirection: 'row' }}>
               {(
                 [
-                  ['Spent', totalOut, '#FF9E8A', '−'],
                   ['Received', totalIn, '#7EE3B5', '+'],
-                  ['Left', totalIn - totalOut, '#FFD978', totalIn - totalOut < 0 ? '−' : '+'],
+                  ['Spent', totalOut, '#FF9E8A', '−'],
+                  ['Paid off', paid.reduce((s2, t) => s2 + t.amount, 0), '#AFC0FF', ''],
                 ] as const
-              ).map(([label, value, color, sign]) => (
-                <View key={label} style={{ flex: 1, alignItems: 'center' }}>
-                  <Text style={{ color: '#ffffffaa', fontSize: 11 }}>{label}</Text>
-                  <CountUp value={Math.abs(value)} format={(n) => `${sign}${compact(n)}`} style={{ color, fontSize: 16, fontWeight: '800' }} numberOfLines={1} />
-                </View>
-              ))}
+              ).map(([label, value, color, sign]) => {
+                const box = (
+                  <>
+                    <Text style={{ color: '#ffffffaa', fontSize: 11 }}>{label}</Text>
+                    <CountUp value={Math.abs(value)} format={(n) => `${sign}${compact(n)}`} style={{ color, fontSize: 16, fontWeight: '800' }} numberOfLines={1} />
+                  </>
+                );
+                return label === 'Paid off' ? (
+                  <Pressable key={label} onPress={() => setPaidOnly(!paidOnly)} accessibilityRole="button" accessibilityLabel={`Paid off, card bills and loans, ${compact(value)}. ${paidOnly ? 'Show all' : 'Show only these'}`} style={{ flex: 1, alignItems: 'center' }}>
+                    {box}
+                  </Pressable>
+                ) : (
+                  <View key={label} style={{ flex: 1, alignItems: 'center' }}>
+                    {box}
+                  </View>
+                );
+              })}
             </View>
             {showPulse ? (
               <>
@@ -350,6 +364,11 @@ export default function Transactions() {
         {searching ? <TextInput autoFocus value={query} onChangeText={setQuery} accessibilityLabel="Search transactions" placeholder="Search shop, note, category…" placeholderTextColor={colors.muted} style={styles.input} /> : null}
         {/* Filters: type with counts, and one accounts pill */}
         <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={{ gap: 6 }}>
+          {paidOnly ? (
+            <Pressable onPress={() => setPaidOnly(false)} accessibilityRole="button" accessibilityLabel="Showing card bills and loan payments only. Clear" style={{ flexDirection: 'row', alignItems: 'center', gap: 4, paddingHorizontal: 12, paddingVertical: 7, borderRadius: 999, borderWidth: 1, borderColor: colors.primary, backgroundColor: colors.primarySoft }}>
+              <Text style={{ color: colors.text, fontWeight: '700', fontSize: 13 }}>💳 Paid off ✕</Text>
+            </Pressable>
+          ) : null}
           {tag ? (
             <Pressable onPress={() => setTag(null)} accessibilityRole="button" accessibilityLabel={`Showing ${TAG_LABEL[tag].slice(2).trim()} only. Clear`} style={{ flexDirection: 'row', alignItems: 'center', gap: 4, paddingHorizontal: 12, paddingVertical: 7, borderRadius: 999, borderWidth: 1, borderColor: colors.primary, backgroundColor: colors.primarySoft }}>
               <Text style={{ color: colors.text, fontWeight: '700', fontSize: 13 }}>{TAG_LABEL[tag]} ✕</Text>
@@ -367,7 +386,7 @@ export default function Transactions() {
             return (
               <Pressable
                 key={k}
-                onPress={() => setType(k)}
+                onPress={() => { setType(k); setPaidOnly(false); }}
                 accessibilityRole="button"
                 accessibilityState={{ selected: on }}
                 style={{
